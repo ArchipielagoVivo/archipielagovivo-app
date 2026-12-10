@@ -1,0 +1,385 @@
+/**
+ * announce · Edge Function
+ *
+ * Difusión de las fichas verificadas. La llama cada 15 minutos la
+ * GitHub Action .github/workflows/announce.yml (o cualquier cron) con
+ * la cabecera x-notify-secret.
+ *
+ *  1. Redes: publica las bienvenidas con status = 'approved' cuya hora
+ *     (scheduled_for) ha llegado, en Bluesky y/o Mastodon si están
+ *     configurados, y en el canal o grupo de Telegram. La publicación menciona a la propia entidad y, en
+ *     respuestas encadenadas ("comentarios"), al resto de entidades
+ *     verificadas con perfil en esa red.
+ *  2. Correo periódico: cada newsletter_interval_days (14 por defecto)
+ *     crea en Brevo un BORRADOR de campaña con las fichas verificadas desde
+ *     el último envío. No lo envía: alguien lo revisa y lo envía desde Brevo.
+ *
+ * Instagram, X y WhatsApp no permiten publicar así de forma gratuita y
+ * sencilla: el panel ofrece el texto y las menciones para copiar.
+ *
+ * Secretos:
+ *   NOTIFY_SECRET                       mismo que notify-verifiers
+ *   BSKY_HANDLE, BSKY_APP_PASSWORD      opcional · cuenta de Bluesky (contraseña de aplicación)
+ *   MASTODON_URL, MASTODON_TOKEN        opcional · p. ej. https://mastodon.art + token con write:statuses
+ *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID opcional · bot (de @BotFather) administrador del canal o
+ *                                       grupo; CHAT_ID como @nombrecanal o id numérico
+ *   BREVO_API_KEY, MAIL_FROM            para el borrador del correo
+ *   SITE_NAME                           nombre en el asunto del correo
+ *   DRY_RUN                             "true" para no publicar nada (solo devuelve lo que haría)
+ */
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const env = (k: string, d = '') => Deno.env.get(k) ?? d;
+const DRY = env('DRY_RUN') === 'true';
+
+const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+  auth: { persistSession: false }
+});
+
+type Mention = { entity_id: string; name: string; handle: string };
+
+/* ------------------------------------------------------------------ */
+/* Utilidades                                                          */
+/* ------------------------------------------------------------------ */
+
+const escapeHtml = (v: unknown) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+export function chunkMentions(handles: string[], prefix: string, perChunk: number, maxChars: number): string[] {
+  const chunks: string[] = [];
+  let cur: string[] = [];
+  const text = (list: string[]) => list.map((h) => prefix + h).join(' ');
+  for (const h of handles) {
+    const next = [...cur, h];
+    if (cur.length && (next.length > perChunk || text(next).length > maxChars)) {
+      chunks.push(text(cur));
+      cur = [h];
+    } else {
+      cur = next;
+    }
+  }
+  if (cur.length) chunks.push(text(cur));
+  return chunks;
+}
+
+async function mentionsFor(network: string, excludeEntity: string): Promise<Mention[]> {
+  const { data, error } = await db.rpc('social_mentions', { network, exclude_entity: excludeEntity });
+  if (error) throw error;
+  return (data ?? []) as Mention[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Bluesky                                                             */
+/* ------------------------------------------------------------------ */
+
+const BSKY = 'https://bsky.social/xrpc';
+const enc = new TextEncoder();
+
+async function bskySession() {
+  const res = await fetch(`${BSKY}/com.atproto.server.createSession`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ identifier: env('BSKY_HANDLE'), password: env('BSKY_APP_PASSWORD') })
+  });
+  if (!res.ok) throw new Error(`Bluesky login ${res.status}`);
+  return (await res.json()) as { accessJwt: string; did: string };
+}
+
+async function resolveDid(handle: string): Promise<string | null> {
+  const res = await fetch(`${BSKY}/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`);
+  if (!res.ok) return null;
+  return ((await res.json()) as { did?: string }).did ?? null;
+}
+
+// Facetas (menciones y enlaces) con posiciones en bytes UTF-8.
+export async function bskyFacets(text: string, resolve = resolveDid) {
+  const facets: unknown[] = [];
+  const byteIndex = (i: number) => enc.encode(text.slice(0, i)).length;
+
+  for (const m of text.matchAll(/(^|\s)@([a-z0-9][a-z0-9.-]*\.[a-z]{2,})/gi)) {
+    const start = m.index! + m[1].length;
+    const did = await resolve(m[2].toLowerCase());
+    if (!did) continue;
+    facets.push({
+      index: { byteStart: byteIndex(start), byteEnd: byteIndex(start + 1 + m[2].length) },
+      features: [{ $type: 'app.bsky.richtext.facet#mention', did }]
+    });
+  }
+  for (const m of text.matchAll(/https?:\/\/[^\s)]+/g)) {
+    facets.push({
+      index: { byteStart: byteIndex(m.index!), byteEnd: byteIndex(m.index! + m[0].length) },
+      features: [{ $type: 'app.bsky.richtext.facet#link', uri: m[0] }]
+    });
+  }
+  return facets;
+}
+
+async function postBluesky(body: string, ownHandle: string | null, others: string[]) {
+  const s = await bskySession();
+  const create = async (text: string, reply?: unknown) => {
+    const record: Record<string, unknown> = {
+      $type: 'app.bsky.feed.post',
+      text,
+      facets: await bskyFacets(text),
+      createdAt: new Date().toISOString(),
+      langs: ['es']
+    };
+    if (reply) record.reply = reply;
+    const res = await fetch(`${BSKY}/com.atproto.repo.createRecord`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${s.accessJwt}` },
+      body: JSON.stringify({ repo: s.did, collection: 'app.bsky.feed.post', record })
+    });
+    if (!res.ok) throw new Error(`Bluesky post ${res.status}: ${await res.text()}`);
+    return (await res.json()) as { uri: string; cid: string };
+  };
+
+  let main = body;
+  if (ownHandle) main = `${main}\n\n@${ownHandle}`;
+  if (main.length > 300) main = main.slice(0, 297) + '…';
+
+  const root = await create(main);
+  let parent = root;
+  for (const chunk of chunkMentions(others, '@', 10, 280)) {
+    parent = await create(`Con ${chunk}`, { root, parent });
+  }
+  const rkey = root.uri.split('/').pop();
+  return { uri: root.uri, url: `https://bsky.app/profile/${s.did}/post/${rkey}` };
+}
+
+/* ------------------------------------------------------------------ */
+/* Mastodon                                                            */
+/* ------------------------------------------------------------------ */
+
+async function postMastodon(body: string, ownHandle: string | null, others: string[]) {
+  const base = env('MASTODON_URL').replace(/\/+$/, '');
+  const create = async (status: string, inReplyTo?: string) => {
+    const res = await fetch(`${base}/api/v1/statuses`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${env('MASTODON_TOKEN')}`,
+        'content-type': 'application/json',
+        'idempotency-key': crypto.randomUUID()
+      },
+      body: JSON.stringify({ status, in_reply_to_id: inReplyTo, visibility: 'public', language: 'es' })
+    });
+    if (!res.ok) throw new Error(`Mastodon ${res.status}: ${await res.text()}`);
+    return (await res.json()) as { id: string; url: string };
+  };
+
+  let main = body;
+  if (ownHandle) main = `${main}\n\n@${ownHandle}`;
+  const root = await create(main.slice(0, 500));
+  let parent = root.id;
+  for (const chunk of chunkMentions(others, '@', 10, 450)) {
+    parent = (await create(`Con ${chunk}`, parent)).id;
+  }
+  return { id: root.id, url: root.url };
+}
+
+/* ------------------------------------------------------------------ */
+/* Telegram (canal o grupo)                                            */
+/* ------------------------------------------------------------------ */
+
+async function postTelegram(body: string, ownHandle: string | null, others: string[], img?: string | null) {
+  const api = `https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}`;
+  const chat_id = env('TELEGRAM_CHAT_ID');
+  const call = async (method: string, payload: Record<string, unknown>) => {
+    const res = await fetch(`${api}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id, ...payload })
+    });
+    const json = await res.json() as { ok: boolean; result?: { message_id: number }; description?: string };
+    if (!json.ok) throw new Error(`Telegram ${method}: ${json.description}`);
+    return json.result!;
+  };
+
+  let text = body;
+  if (ownHandle) text = `${text}\n\n@${ownHandle}`;
+
+  // Con imagen pública se manda como foto con pie (máx. 1024 caracteres).
+  const root = img && /^https?:/.test(img) && text.length <= 1024
+    ? await call('sendPhoto', { photo: img, caption: text })
+    : await call('sendMessage', { text: text.slice(0, 4096) });
+
+  for (const chunk of chunkMentions(others, '@', 20, 3500)) {
+    await call('sendMessage', {
+      text: `Con ${chunk}`,
+      reply_parameters: { message_id: root.message_id },
+      disable_notification: true
+    });
+  }
+  return { message_id: root.message_id };
+}
+
+/* ------------------------------------------------------------------ */
+/* 1. Redes                                                            */
+/* ------------------------------------------------------------------ */
+
+async function publishSocial() {
+  const { data: due, error } = await db
+    .from('announcements')
+    .select('id, entity_id, body, results')
+    .eq('channel', 'social')
+    .eq('status', 'approved')
+    .lte('scheduled_for', new Date().toISOString())
+    .order('scheduled_for')
+    .limit(5);
+  if (error) throw error;
+
+  const report: unknown[] = [];
+
+  for (const a of due ?? []) {
+    const { data: e } = await db.from('public_entities').select('*').eq('entity_id', a.entity_id).maybeSingle();
+    if (!e) {
+      await db.from('announcements').update({ status: 'skipped', error: 'La ficha ya no es pública' }).eq('id', a.id);
+      continue;
+    }
+
+    const results: Record<string, unknown> = { ...(a.results ?? {}) };
+    const errors: string[] = [];
+
+    const networks: Array<[string, () => boolean, (b: string, own: string | null, o: string[]) => Promise<unknown>]> = [
+      ['bsky', () => !!(env('BSKY_HANDLE') && env('BSKY_APP_PASSWORD')), postBluesky],
+      ['mastodon', () => !!(env('MASTODON_URL') && env('MASTODON_TOKEN')), postMastodon],
+      ['telegram', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')),
+        (b, own, o) => postTelegram(b, own, o, e.img)]
+    ];
+
+    for (const [network, enabled, post] of networks) {
+      if (!enabled() || results[network]) continue; // ya publicado en un intento anterior
+      try {
+        const { data: own } = await db.rpc('social_handle', { network, raw: e[network] ?? null });
+        const others = (await mentionsFor(network, a.entity_id)).map((m) => m.handle);
+        results[network] = DRY
+          ? { dry_run: true, own, mentions: others.length }
+          : await post(a.body ?? '', (own as string | null) ?? null, others);
+      } catch (err) {
+        errors.push(`${network}: ${(err as Error).message}`);
+      }
+    }
+
+    if (!DRY) {
+      await db.from('announcements').update({
+        results,
+        status: errors.length ? 'failed' : 'published',
+        published_at: errors.length ? null : new Date().toISOString(),
+        error: errors.join('\n') || null
+      }).eq('id', a.id);
+    }
+    report.push({ entity_id: a.entity_id, results, errors });
+  }
+
+  return report;
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. Correo periódico (borrador en Brevo)                             */
+/* ------------------------------------------------------------------ */
+
+function entityCard(e: Record<string, any>, mapUrl: string | null): string {
+  const place = [e.municipality, e.island].filter(Boolean).join(', ');
+  const link = mapUrl ? `${mapUrl.replace(/\/+$/, '')}/?entity=${encodeURIComponent(e.entity_id)}` : '';
+  const img = e.img && /^https?:/.test(e.img)
+    ? `<img src="${escapeHtml(e.img)}" alt="" width="96" style="float:left;margin:0 16px 8px 0;border-radius:8px;max-width:96px">`
+    : '';
+  return `
+    <div style="margin:0 0 24px;overflow:hidden">
+      ${img}
+      <h3 style="margin:0 0 4px">${escapeHtml(e.name)}</h3>
+      <p style="margin:0 0 6px;color:#5f665f">${escapeHtml([e.format, place].filter(Boolean).join(' · '))}</p>
+      ${e.mission ? `<p style="margin:0 0 6px">${escapeHtml(e.mission)}</p>` : ''}
+      ${link ? `<p style="margin:0"><a href="${escapeHtml(link)}">Ver su ficha en el mapa</a></p>` : ''}
+    </div>`;
+}
+
+async function buildNewsletterDraft(force = false) {
+  const { data: settings, error: se } = await db.from('settings').select('*').single();
+  if (se) throw se;
+
+  const last = settings.newsletter_last_sent_at ? new Date(settings.newsletter_last_sent_at) : null;
+  const intervalMs = (settings.newsletter_interval_days ?? 14) * 86400000;
+  if (!force && last && Date.now() - last.getTime() < intervalMs) {
+    return { skipped: 'Aún no toca', next: new Date(last.getTime() + intervalMs).toISOString() };
+  }
+
+  const { data: queued, error } = await db
+    .from('announcements')
+    .select('id, entity_id')
+    .eq('channel', 'newsletter')
+    .eq('status', 'approved');
+  if (error) throw error;
+  if (!queued?.length) return { skipped: 'No hay fichas nuevas' };
+
+  const ids = queued.map((q) => q.entity_id);
+  const { data: entities } = await db.from('public_entities').select('*').in('entity_id', ids).order('name');
+  if (!entities?.length) return { skipped: 'Las fichas en cola ya no son públicas' };
+
+  const site = env('SITE_NAME', 'Mapa vivo');
+  const subject = entities.length === 1
+    ? `${site}: damos la bienvenida a ${entities[0].name}`
+    : `${site}: ${entities.length} nuevas incorporaciones al mapa`;
+
+  // Bloque pensado para pegarse en la plantilla del correo quincenal.
+  const html = `
+    <h2>Nuevas incorporaciones al mapa</h2>
+    <p>Desde el último correo se han sumado ${entities.length === 1 ? 'esta ficha' : `estas ${entities.length} fichas`}:</p>
+    ${entities.map((e) => entityCard(e, settings.public_map_url)).join('\n')}`;
+
+  if (DRY || !env('BREVO_API_KEY')) {
+    return { dry_run: true, subject, entities: ids, html_length: html.length };
+  }
+
+  const from = env('MAIL_FROM');
+  const m = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  const sender = m ? { name: m[1] || site, email: m[2] } : { name: site, email: from };
+
+  const res = await fetch('https://api.brevo.com/v3/emailCampaigns', {
+    method: 'POST',
+    headers: { 'api-key': env('BREVO_API_KEY'), 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      name: `${subject} (${new Date().toISOString().slice(0, 10)})`,
+      subject,
+      sender,
+      htmlContent: `<html><body style="font-family:system-ui,sans-serif;max-width:640px;margin:auto">${html}</body></html>`,
+      ...(settings.newsletter_list_ids?.length ? { recipients: { listIds: settings.newsletter_list_ids } } : {})
+      // Sin scheduledAt: queda como borrador en Brevo, nadie recibe nada hasta que se envíe a mano.
+    })
+  });
+  if (!res.ok) throw new Error(`Brevo ${res.status}: ${await res.text()}`);
+  const campaign = (await res.json()) as { id: number };
+
+  const now = new Date().toISOString();
+  await db.from('announcements')
+    .update({ status: 'published', published_at: now, results: { brevo_campaign_id: campaign.id } })
+    .in('id', queued.map((q) => q.id));
+  await db.from('settings').update({ newsletter_last_sent_at: now }).eq('id', true);
+
+  return { brevo_campaign_id: campaign.id, subject, entities: ids };
+}
+
+/* ------------------------------------------------------------------ */
+
+if (import.meta.main) {
+  Deno.serve(async (req) => {
+    const secret = env('NOTIFY_SECRET');
+    if (req.method !== 'POST' || !secret || req.headers.get('x-notify-secret') !== secret) {
+      return new Response('Unauthorized', { status: 401 });
+    }
+    const url = new URL(req.url);
+    const only = url.searchParams.get('only'); // 'social' | 'newsletter'
+    const force = url.searchParams.get('force') === 'true';
+
+    const out: Record<string, unknown> = { dry_run: DRY };
+    try {
+      if (only !== 'newsletter') out.social = await publishSocial();
+      if (only !== 'social') out.newsletter = await buildNewsletterDraft(force);
+      return Response.json(out);
+    } catch (err) {
+      console.error('announce', err);
+      return Response.json({ ...out, error: (err as Error).message }, { status: 500 });
+    }
+  });
+}

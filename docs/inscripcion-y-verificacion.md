@@ -99,3 +99,46 @@ etiqueta (`chipHtml`) para que se distinga.
 - Ocultar una ficha: `status = 'hidden'` (desaparece del mapa).
 - Rechazarla: `verification_status = 'rejected'`.
 - No mostrar pendientes en el mapa: `settings.show_unverified = false`.
+
+## Difusión al verificar
+
+Cuando una ficha pasa a `verified` (y tiene consentimiento de publicación),
+la migración `20261210000004_announcements.sql` crea tres anuncios en
+`public.announcements`:
+
+| Canal | Estado inicial | Qué pasa |
+| --- | --- | --- |
+| `newsletter` | `approved` | Entra en el siguiente resumen. Cada `settings.newsletter_interval_days` (14) la función `announce` crea un **borrador de campaña en Brevo** con todas las fichas nuevas. No se envía solo: se revisa y se envía desde Brevo. |
+| `social` | `draft` | Texto de bienvenida (`settings.social_welcome_template`) programado para la próxima `social_post_hour` (10:00 hora canaria). Al aprobarlo en el panel (`status = 'approved'`), `announce` lo publica en **Bluesky, Mastodon y Telegram** y responde con las menciones al resto de fichas verificadas, en bloques de 10. |
+| `whatsapp` | `draft` | Mismo texto, para copiar a mano en la comunidad (WhatsApp no permite publicar automáticamente sin pagar). |
+
+Si la ficha se oculta o se rechaza, sus anuncios pendientes pasan a `skipped`.
+
+Menciones: `public.social_mentions(red, excluir)` devuelve los perfiles
+(normalizados desde enlaces o @usuario) de las fichas públicas verificadas
+que no los marcaron como privados. Sirve también para copiar las menciones
+de Instagram desde el panel.
+
+A quien marque "quiero unirme a la comunidad de WhatsApp", el correo de
+confirmación le incluye `settings.whatsapp_invite_url`.
+
+### Puesta en marcha
+
+```sh
+supabase functions deploy announce --no-verify-jwt
+supabase secrets set \
+  BSKY_HANDLE=archplgvivo.bsky.social BSKY_APP_PASSWORD=<contraseña de aplicación> \
+  MASTODON_URL=https://mastodon.art MASTODON_TOKEN=<token con write:statuses> \
+  TELEGRAM_BOT_TOKEN=<de @BotFather> TELEGRAM_CHAT_ID=@<canal>
+```
+
+```sql
+update public.settings set
+  public_map_url      = 'https://archipielagovivo.org/map/',
+  newsletter_list_ids = '{<id de la lista de Brevo>}',
+  whatsapp_invite_url = 'https://chat.whatsapp.com/…';
+```
+
+En GitHub, secretos `SUPABASE_URL` y `NOTIFY_SECRET` para el workflow
+`.github/workflows/announce.yml` (cada 15 min). Con `DRY_RUN=true` en los
+secretos de la función no publica nada y devuelve lo que haría.

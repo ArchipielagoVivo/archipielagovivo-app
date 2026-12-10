@@ -151,8 +151,28 @@ async function notifyVerifiers(e: Entity): Promise<void> {
   await sendMail(to, subject, html, text);
 }
 
+// Enlace a la comunidad de WhatsApp si la persona lo pidió en el formulario.
+async function whatsappInvite(entityId: string): Promise<string | null> {
+  try {
+    const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+      auth: { persistSession: false }
+    });
+    const [{ data: consent }, { data: settings }] = await Promise.all([
+      admin.from('consents').select('status').eq('entity_id', entityId).eq('purpose', 'whatsapp')
+        .order('granted_at', { ascending: false }).limit(1).maybeSingle(),
+      admin.from('settings').select('whatsapp_invite_url').maybeSingle()
+    ]);
+    return consent?.status === 'granted' && settings?.whatsapp_invite_url
+      ? String(settings.whatsapp_invite_url)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function confirmToContributor(e: Entity): Promise<void> {
   if (env('SEND_CONFIRMATION') !== 'true' || !e.contributor_email) return;
+  const invite = await whatsappInvite(e.entity_id);
 
   const name = e.name || 'tu ficha';
   const subject = `${SITE_NAME}: hemos recibido tu inscripción`;
@@ -163,6 +183,7 @@ async function confirmToContributor(e: Entity): Promise<void> {
     `Hemos recibido la inscripción de "${name}" (código ${e.entity_id}).`,
     'Ya aparece en el mapa con una marca de "pendiente de verificación", que quitaremos cuando el equipo la revise.',
     'Si quieres cambiar algo o retirarla, responde a este correo indicando el código.',
+    invite ? `\nComo pediste, este es el enlace para unirte a la comunidad de WhatsApp: ${invite}` : '',
     '',
     SITE_NAME
   ].join('\n');
@@ -171,6 +192,7 @@ async function confirmToContributor(e: Entity): Promise<void> {
     <p>Hemos recibido la inscripción de <strong>${escapeHtml(name)}</strong> (código <code>${escapeHtml(e.entity_id)}</code>).</p>
     <p>Ya aparece en el mapa con una marca de <em>pendiente de verificación</em>, que quitaremos cuando el equipo la revise.</p>
     <p>Si quieres cambiar algo o retirarla, responde a este correo indicando el código.</p>
+    ${invite ? `<p>Como pediste, aquí tienes el enlace para <a href="${escapeHtml(invite)}">unirte a la comunidad de WhatsApp</a>.</p>` : ''}
     <p>${escapeHtml(SITE_NAME)}</p>`;
 
   await sendMail([e.contributor_email], subject, html, text);
