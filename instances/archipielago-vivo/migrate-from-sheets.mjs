@@ -143,6 +143,7 @@ const FIELDS = ['format', 'category', 'tags', 'mission', 'description', 'activit
   'instagram', 'facebook', 'bsky', 'linkedin', 'github', 'mastodon', 'pixelfed', 'telegram',
   'threads', 'tiktok', 'whatsapp', 'x', 'youtube'];
 const PRIVATE_FIELDS = ['name', ...FIELDS, 'img'];
+const MULTI = ['category', 'activity', 'audience', 'needs', 'offers']; // multiselect en types.sql
 const CONSENTS = ['publication', 'accuracy', 'contact', 'whatsapp', 'newsletter', 'youtube'];
 
 const findLocation = (island, municipality) => {
@@ -184,6 +185,8 @@ const entities = dataRows.filter((r) => nn(r.entity_id) && nn(r.name)).map((r) =
   }
 
   const data = Object.fromEntries(FIELDS.map((f) => [f, nn(r[f])]).filter(([, v]) => v !== null));
+  // En la hoja, las respuestas de varias opciones son texto separado por comas.
+  for (const k of MULTI) if (data[k]) data[k] = data[k].split(/\s*[,;]\s*/).filter(Boolean);
   if (nn(r.name_individual)) data.name_individual = nn(r.name_individual);
   const type = /persona|individual|person/i.test(r.registration_type || '') ? 'persona' : 'entidad';
 

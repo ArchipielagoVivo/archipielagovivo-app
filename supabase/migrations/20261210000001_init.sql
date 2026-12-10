@@ -107,6 +107,7 @@ $$;
 --     "required": false,
 --     "public": true,                -- false = solo lo ve el equipo
 --     "can_be_private": false,       -- quien da de alta puede ocultarlo
+--     "submit": true,                -- false = no se pregunta en el formulario público
 --     "section": "Qué es",           -- agrupa los campos en la ficha del mapa
 --     "help": "…", "placeholder": "…"
 --   }

@@ -704,8 +704,9 @@ function renderFields() {
     <td><input type="checkbox" data-k="required" ${fl.required ? 'checked' : ''}></td>
     <td><input type="checkbox" data-k="public" ${fl.public !== false ? 'checked' : ''}></td>
     <td><input type="checkbox" data-k="can_be_private" ${fl.can_be_private ? 'checked' : ''}></td>
+    <td><input type="checkbox" data-k="submit" ${fl.submit !== false ? 'checked' : ''}></td>
     <td class="mv"><button type="button" data-mv="-1" title="Subir">↑</button><button type="button" data-mv="1" title="Bajar">↓</button><button type="button" data-del class="danger" title="Quitar">✕</button></td>
-  </tr>`).join('') || '<tr><td colspan="9" class="hint">Sin campos todavía: el nombre, la ubicación y la imagen ya vienen incluidos.</td></tr>';
+  </tr>`).join('') || '<tr><td colspan="10" class="hint">Sin campos todavía: el nombre, la ubicación y la imagen ya vienen incluidos.</td></tr>';
 }
 
 $('#fields-body').addEventListener('input', (ev) => {
@@ -771,6 +772,7 @@ $('#type-form').addEventListener('submit', async (ev) => {
       if (fl.required) out.required = true;
       if (fl.public === false) out.public = false;
       if (fl.can_be_private) out.can_be_private = true;
+      if (fl.submit === false) out.submit = false;
       ['help', 'placeholder', 'show_label'].forEach((k) => { if (fl[k]) out[k] = fl[k]; });
       return out;
     })
