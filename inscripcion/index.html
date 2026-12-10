@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inscripción</title>
+  <meta name="description" content="Inscribe a una persona, colectivo, proyecto o iniciativa en el mapa. Aparece al momento y el equipo la verifica después.">
+
+  <!-- Configuración del sitio (window.MAPA_CONFIG) -->
+  <script src="../config/site.js"></script>
+
+  <link rel="stylesheet" href="../map/pending-badge.css">
+  <link rel="stylesheet" href="form.css">
+  <script>
+    // Estilos y colores del sitio.
+    (function () {
+      var c = window.MAPA_CONFIG || {};
+      (c.stylesheets || []).forEach(function (href) {
+        var l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = href;
+        document.head.appendChild(l);
+      });
+      if (c.theme && c.theme.primary) {
+        document.documentElement.style.setProperty('--color-primary-dark', c.theme.primary);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" data-site="home">
+      <img data-site="logo" alt="" hidden>
+      <span data-site="name">Archipiélago Vivo</span>
+    </a>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container narrow">
+        <p class="eyebrow">Inscripción</p>
+        <h1 data-site="signupTitle">Añade algo al mapa.</h1>
+        <p data-site="signupIntro">
+          Rellena el formulario y aparecerá en el mapa al momento. Lleva unos cinco minutos.
+        </p>
+        <p class="av-how">
+          Aparece en el mapa nada más enviarlo, con este icono
+          <span class="av-pending-chip" data-site="pendingLabel">Pendiente de verificación</span>.
+          Cuando alguien del equipo la revisa, el icono desaparece.
+        </p>
+      </div>
+    </section>
+
+    <section class="section section-muted" id="formulario">
+      <div class="container narrow">
+        <div id="inscripcion-chooser">
+          <h2>¿Qué quieres inscribir?</h2>
+          <div class="av-chooser"></div>
+        </div>
+
+        <div id="inscripcion-form" class="av-form-root" aria-live="polite">
+          <p>Cargando formulario…</p>
+        </div>
+        <noscript>
+          <p>Este formulario necesita JavaScript. Si no puedes usarlo, escríbenos y te ayudamos.</p>
+        </noscript>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var c = window.MAPA_CONFIG || {};
+      var set = function (key, fn) {
+        document.querySelectorAll('[data-site=' + key + ']').forEach(fn);
+      };
+      if (c.name) {
+        set('name', function (n) { n.textContent = c.name; });
+        document.title = 'Inscripción — ' + c.name;
+      }
+      if (c.siteUrl) set('home', function (n) { n.href = c.siteUrl; });
+      if (c.theme && c.theme.logo) {
+        set('logo', function (n) { n.src = c.theme.logo; n.hidden = false; });
+      }
+      if (c.signupTitle) set('signupTitle', function (n) { n.textContent = c.signupTitle; });
+      if (c.signupIntro) set('signupIntro', function (n) { n.textContent = c.signupIntro; });
+      if (c.pendingLabel) set('pendingLabel', function (n) { n.textContent = c.pendingLabel; });
+    })();
+  </script>
+  <script src="form.js" defer></script>
+</body>
+</html>

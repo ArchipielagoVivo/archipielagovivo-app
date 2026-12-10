@@ -1,0 +1,53 @@
+name: Difusión de fichas verificadas
+
+# Llama cada 15 minutos a la Edge Function `announce`, que publica las
+# bienvenidas aprobadas (Bluesky, Mastodon, Telegram) y, cada dos semanas,
+# deja en Brevo el borrador del correo con las nuevas incorporaciones.
+#
+# Secretos del repositorio (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL   https://<proyecto>.supabase.co
+#   NOTIFY_SECRET  el mismo valor que en los secretos de la función
+# Si no existen, el workflow no hace nada.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "social, newsletter o vacío para ambos"
+        required: false
+        default: ""
+      force:
+        description: "Crear ya el borrador del correo aunque no hayan pasado 14 días"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: announce
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Llamar a announce
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+          ONLY: ${{ inputs.only }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${NOTIFY_SECRET:-}" ]; then
+            echo "Sin SUPABASE_URL o NOTIFY_SECRET: nada que hacer."
+            exit 0
+          fi
+          query="?force=${FORCE:-false}"
+          if [ -n "${ONLY:-}" ]; then query="${query}&only=${ONLY}"; fi
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            -X POST "${SUPABASE_URL%/}/functions/v1/announce${query}" \
+            -H "x-notify-secret: ${NOTIFY_SECRET}"

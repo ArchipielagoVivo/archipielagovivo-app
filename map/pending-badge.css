@@ -1,0 +1,97 @@
+/*
+ * Marca "pendiente de verificación"
+ *
+ * Uso en el mapa (Leaflet) y en cualquier página:
+ *
+ *   <span class="av-pending-img" title="Pendiente de verificación">
+ *     <img src="…" alt="…">
+ *   </span>
+ *
+ *   Marcador: añade la clase `av-pending` al icono (L.divIcon className
+ *   o marker.getElement().classList.add('av-pending')).
+ *
+ * El icono es un círculo ámbar con un reloj, en la esquina superior
+ * derecha de la imagen. Solo se ve mientras verification_status = 'pending'.
+ */
+
+:root {
+  --av-pending-bg: #f2a900;
+  --av-pending-fg: #1d1d1b;
+  --av-pending-ring: #ffffff;
+  --av-pending-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1d1b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/svg%3E");
+}
+
+/* Imagen de la ficha */
+
+.av-pending-img {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.av-pending-img img {
+  max-width: 100%;
+  height: auto;
+}
+
+.av-pending-img::after {
+  content: "";
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: clamp(1.25rem, 14%, 2rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--av-pending-bg) var(--av-pending-icon) center / 72% no-repeat;
+  box-shadow: 0 0 0 2px var(--av-pending-ring), 0 1px 4px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+/* Marcador del mapa */
+
+.av-pending {
+  position: relative;
+}
+
+.av-pending::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--av-pending-bg) var(--av-pending-icon) center / 80% no-repeat;
+  box-shadow: 0 0 0 1.5px var(--av-pending-ring);
+  pointer-events: none;
+}
+
+/* Etiqueta de texto (popup, listados, panel) */
+
+.av-pending-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.1em 0.6em 0.1em 0.35em;
+  border-radius: 999px;
+  background: #fff4d6;
+  color: var(--av-pending-fg);
+  font-size: 0.85em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.av-pending-chip::before {
+  content: "";
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: var(--av-pending-bg) var(--av-pending-icon) center / 75% no-repeat;
+}
+
+/* Si el marcador es una <img> (L.Icon por defecto) no admite ::after:
+   se atenúa un poco. Con L.divIcon se ve el icono completo. */
+img.av-pending {
+  filter: saturate(0.55);
+}

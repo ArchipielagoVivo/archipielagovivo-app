@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Panel</title>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header class="ad-top">
+    <div class="ad-brand"><img id="ad-logo" alt=""><span id="ad-name">Panel</span></div>
+    <nav id="ad-nav" hidden>
+      <button data-view="pending" class="active">Por verificar <span id="ad-n-pending" class="pill"></span></button>
+      <button data-view="all">Todas</button>
+      <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
+      <button data-view="types" data-admin>Tipos</button>
+      <button data-view="locations">Ubicaciones</button>
+      <button data-view="team">Equipo</button>
+      <button data-view="settings" data-admin>Ajustes</button>
+    </nav>
+    <div id="ad-user" class="ad-user"></div>
+  </header>
+
+  <main id="ad-main">
+    <section id="view-login" class="card narrow" hidden>
+      <h1>Entrar al panel</h1>
+      <p>Escribe tu correo y te enviaremos un enlace para entrar. No hace falta contraseña.</p>
+      <form id="login-form">
+        <label>Correo <input type="email" name="email" required autocomplete="email"></label>
+        <button type="submit" class="primary">Enviarme el enlace</button>
+      </form>
+      <p id="login-msg" class="msg" role="status"></p>
+    </section>
+
+    <section id="view-noaccess" class="card narrow" hidden>
+      <h1>Aún no tienes acceso</h1>
+      <p>Has entrado como <strong id="noaccess-email"></strong>, pero todavía no formas parte del equipo. Pide a alguien de administración que te añada desde la pestaña Equipo.</p>
+      <p id="claim-box" hidden>Parece que el panel aún no tiene a nadie. <button id="claim-btn" class="primary">Ser la primera persona administradora</button></p>
+      <button id="logout-2">Salir</button>
+    </section>
+
+    <section id="view-list" hidden>
+      <div class="toolbar">
+        <input id="list-search" type="search" placeholder="Buscar por nombre, lugar, correo…">
+        <select id="list-filter" aria-label="Filtrar">
+          <option value="pending">Por verificar</option>
+          <option value="verified">Verificadas</option>
+          <option value="hidden">Ocultas o archivadas</option>
+          <option value="rejected">Rechazadas</option>
+          <option value="all">Todas</option>
+        </select>
+        <select id="list-type" aria-label="Tipo" hidden></select>
+        <button id="new-entity" class="primary">+ Añadir a mano</button>
+      </div>
+      <div id="list" class="grid" aria-live="polite"></div>
+    </section>
+
+    <section id="view-types" hidden>
+      <div class="card">
+        <h2>Qué se mapea</h2>
+        <p class="hint">Cada tipo es una clase de cosa en el mapa (personas, colectivos, puntos de recogida, herramientas…) con sus propios campos. El formulario público y las fichas del mapa se construyen solos a partir de aquí.</p>
+        <div id="types-list" class="grid"></div>
+        <button id="type-new" class="primary">+ Nuevo tipo</button>
+      </div>
+      <form id="type-form" class="card" hidden>
+        <h2 id="type-title">Tipo</h2>
+        <div class="two">
+          <label>Nombre (singular) <input name="label" required placeholder="Punto de recogida"></label>
+          <label>Nombre (plural) <input name="label_plural" placeholder="Puntos de recogida"></label>
+          <label>Identificador <input name="slug" required pattern="[a-z0-9][a-z0-9_-]{0,40}" placeholder="punto-recogida"></label>
+          <label>Icono (emoji) <input name="icon" maxlength="4" placeholder="♻️"></label>
+          <label>Color <input name="color" type="color" value="#0f5c6e"></label>
+          <label>Orden <input name="sort" type="number" value="0"></label>
+          <label>Quién lo ve
+            <select name="visibility"><option value="public">Todo el mundo, en el mapa</option><option value="staff">Solo el equipo</option></select></label>
+          <label>Precisión de la ubicación pública
+            <select name="public_precision">
+              <option value="exact">Punto exacto</option>
+              <option value="locality">Solo el municipio o barrio</option>
+              <option value="area">Solo la zona</option>
+              <option value="region">Solo el territorio</option>
+            </select></label>
+        </div>
+        <label class="check"><input type="checkbox" name="public_submission"> Se puede dar de alta desde el formulario público</label>
+        <label class="check"><input type="checkbox" name="requires_publication_consent"> Pedir autorización de publicación (cuando representa a personas)</label>
+        <label>Descripción para el formulario <textarea name="description" rows="2"></textarea></label>
+        <h3>Campos</h3>
+        <table class="table fields-table">
+          <thead><tr><th>Nombre visible</th><th>Clave</th><th>Tipo</th><th>Opciones</th><th>Sección</th><th title="Obligatorio">Oblig.</th><th title="Se publica">Público</th><th title="Quien da de alta puede ocultarlo">Puede ocultarse</th><th title="Se pregunta en el formulario público">En formulario</th><th></th></tr></thead>
+          <tbody id="fields-body"></tbody>
+        </table>
+        <button type="button" id="field-add">+ Añadir campo</button>
+        <div class="row-end">
+          <span id="type-msg" class="msg" role="status"></span>
+          <button type="button" id="type-cancel">Cancelar</button>
+          <button class="primary">Guardar tipo</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="view-locations" hidden>
+      <div class="card">
+        <h2>Ubicaciones del territorio</h2>
+        <p class="hint">Cada entidad se coloca en la ubicación que eligió. La capa decide en qué filtro del mapa aparece.</p>
+        <table class="table"><thead><tr><th>Nombre</th><th>Zona</th><th>Capa</th><th>Nivel</th><th>Lat</th><th>Lon</th><th></th></tr></thead><tbody id="loc-body"></tbody></table>
+        <form id="loc-form" class="inline-form">
+          <input name="label" placeholder="Nombre (p. ej. La Oliva)" required>
+          <input name="area" placeholder="Zona (p. ej. Fuerteventura)">
+          <input name="layer" placeholder="Capa (p. ej. fuerteventura)" required>
+          <select name="level"><option value="locality">Localidad</option><option value="area">Zona</option><option value="region">Región</option></select>
+          <input name="lat" placeholder="Lat" required inputmode="decimal">
+          <input name="lon" placeholder="Lon" required inputmode="decimal">
+          <button class="primary">Añadir</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="view-outreach" hidden>
+      <div class="toolbar">
+        <select id="out-filter" aria-label="Filtrar difusión">
+          <option value="draft">Por revisar</option>
+          <option value="approved">Aprobadas</option>
+          <option value="published">Publicadas</option>
+          <option value="failed">Con error</option>
+          <option value="skipped">Descartadas</option>
+        </select>
+        <select id="out-channel" aria-label="Canal">
+          <option value="">Redes y WhatsApp</option>
+          <option value="social">Redes sociales</option>
+          <option value="whatsapp">WhatsApp</option>
+          <option value="newsletter">Correo</option>
+        </select>
+      </div>
+      <div id="out-list" class="stack" aria-live="polite"></div>
+    </section>
+
+    <section id="view-settings" hidden>
+      <form id="settings-form" class="card">
+        <h2>Ajustes</h2>
+        <label class="check"><input type="checkbox" name="show_unverified"> Mostrar en el mapa las altas pendientes de verificar (con icono)</label>
+        <div class="two">
+          <label>Dirección pública del mapa <input name="public_map_url" type="url" placeholder="https://example.org/map/"></label>
+          <label>Enlace de invitación a WhatsApp <input name="whatsapp_invite_url" type="url"></label>
+          <label>Hora de publicación en redes <input name="social_post_hour" type="number" min="0" max="23"></label>
+          <label>Zona horaria <input name="social_timezone" placeholder="Europe/Madrid"></label>
+          <label>Menciones por comentario <input name="social_mentions_per_comment" type="number" min="1" max="20"></label>
+          <label>Días entre correos <input name="newsletter_interval_days" type="number" min="1" max="90"></label>
+          <label>Listas de correo (ids separados por comas) <input name="newsletter_list_ids"></label>
+          <label>Versión de los textos de consentimiento <input name="consent_version"></label>
+        </div>
+        <label>Plantilla de bienvenida en redes
+          <textarea name="social_welcome_template" rows="5"></textarea>
+        </label>
+        <p class="hint">Huecos disponibles: {name}, {place}, {place_suffix}, {format}, {mission}, {map_url}. Último correo enviado: <span id="set-last-sent">nunca</span>.</p>
+        <button class="primary">Guardar ajustes</button> <span id="set-msg" class="msg" role="status"></span>
+      </form>
+    </section>
+
+    <section id="view-team" hidden>
+      <div class="card">
+        <h2>Equipo</h2>
+        <p class="hint">Para añadir a alguien, primero tiene que entrar una vez al panel con su correo. Después escríbelo aquí.</p>
+        <table class="table"><thead><tr><th>Correo</th><th>Rol</th><th>Desde</th></tr></thead><tbody id="team-body"></tbody></table>
+        <form id="team-form" class="inline-form">
+          <input type="email" name="email" placeholder="correo@ejemplo.org" required>
+          <select name="role"><option value="verifier">Verificador/a</option><option value="admin">Administración</option></select>
+          <button class="primary">Dar acceso</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="editor">
+    <form id="edit-form" method="dialog">
+      <header class="ed-head">
+        <h2 id="ed-title">Entidad</h2>
+        <button type="button" class="ghost" id="ed-close" aria-label="Cerrar">✕</button>
+      </header>
+      <div class="ed-body">
+        <div class="ed-side">
+          <div class="ed-img"><img id="ed-img" alt=""></div>
+          <label class="file">Cambiar imagen <input type="file" id="ed-file" accept="image/webp,image/png,image/jpeg"></label>
+          <dl class="ed-facts" id="ed-facts"></dl>
+        </div>
+        <div class="ed-fields" id="ed-fields"></div>
+      </div>
+      <footer class="ed-foot">
+        <span id="ed-msg" class="msg" role="status"></span>
+        <button type="button" id="ed-reject" class="danger">Rechazar</button>
+        <button type="button" id="ed-hide">Ocultar</button>
+        <button type="button" id="ed-save">Guardar</button>
+        <button type="button" id="ed-verify" class="primary">✓ Verificar y publicar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="../config/site.js"></script>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

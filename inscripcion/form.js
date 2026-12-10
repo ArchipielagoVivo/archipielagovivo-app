@@ -1,0 +1,774 @@
+/**
+ * Formulario de inscripción · Archipiélago Vivo
+ *
+ * - Lee la configuración del sitio (window.MAPA_CONFIG, ../config/site.js).
+ * - Construye el formulario por pasos a partir de forms/<tipo>.json (?tipo=persona|entidad).
+ * - Sube la imagen (opcional) al bucket público `entity-images` en pending/<uuid>.webp.
+ * - Envía la inscripción al RPC `submit_entity(payload jsonb) → entity_id`.
+ *
+ * La ficha entra en el mapa al momento como "pendiente de verificación"
+ * (verification_status = 'pending') hasta que un verificador la apruebe.
+ */
+
+(() => {
+  'use strict';
+
+  const CFG = window.MAPA_CONFIG || {};
+  const SUPABASE_URL = String(CFG.supabaseUrl || '').replace(/\/+$/, '');
+  const SUPABASE_KEY = CFG.supabaseAnonKey || '';
+  const IMAGE_BUCKET = CFG.imagesBucket || CFG.imageBucket || 'item-images';
+  const PENDING_LABEL = CFG.pendingLabel || 'Pendiente de verificación';
+
+  // Sustituye {clave} por valores de MAPA_CONFIG (p. ej. {privacyUrl}).
+  const fillConfig = (text) =>
+    String(text).replace(/\{(\w+)\}/g, (m, k) => (CFG[k] !== undefined && CFG[k] !== null ? String(CFG[k]) : m));
+
+  const root = document.getElementById('inscripcion-form');
+  if (!root) return;
+  const chooser = document.getElementById('inscripcion-chooser');
+  const requestedType = new URLSearchParams(location.search).get('tipo');
+
+  let formConfig = null;
+  let currentType = null;
+  let currentStep = 0;
+  const imageState = { file: null, blob: null, previewUrl: '', warned: false, lowRes: false };
+
+  /* ---------------------------------------------------------------
+   * Utilidades
+   * ------------------------------------------------------------- */
+
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (value === null || value === undefined || value === false) continue;
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value === true ? '' : value);
+    }
+    for (const child of children.flat()) {
+      if (child === null || child === undefined) continue;
+      node.append(child.nodeType ? child : document.createTextNode(child));
+    }
+    return node;
+  }
+
+  const optionValue = (o) => (typeof o === 'string' ? o : o.value);
+  const optionLabel = (o) => (typeof o === 'string' ? o : o.label);
+
+  const uuid = () =>
+    (crypto.randomUUID && crypto.randomUUID()) ||
+    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+    });
+
+  const allFields = () =>
+    formConfig.steps.flatMap((s) =>
+      s.fields.flatMap((f) => (f.type === 'group' ? f.fields : [f]))
+    );
+
+  /* ---------------------------------------------------------------
+   * Render
+   * ------------------------------------------------------------- */
+
+  function renderField(field) {
+    const id = 'f-' + field.name;
+    const help = field.help ? el('p', { class: 'av-help', id: id + '-help', text: field.help }) : null;
+    const describedBy = field.help ? id + '-help' : null;
+    const req = field.required ? el('span', { class: 'av-req', 'aria-hidden': 'true', text: ' *' }) : null;
+
+    let control;
+
+    switch (field.type) {
+      case 'group': {
+        const details = el('details', { class: 'av-group', open: field.collapsed ? null : true },
+          el('summary', { text: field.label }),
+          el('div', { class: 'av-group-body' }, field.fields.map(renderField))
+        );
+        return details;
+      }
+
+      case 'textarea':
+        control = el('textarea', {
+          id, name: field.name, rows: 5, required: field.required,
+          maxlength: field.maxlength, 'aria-describedby': describedBy
+        });
+        break;
+
+      case 'select':
+        control = el('select', { id, name: field.name, required: field.required, 'aria-describedby': describedBy },
+          el('option', { value: '', text: 'Elige una opción…' }),
+          renderSelectOptions(field.options)
+        );
+        break;
+
+      case 'radio':
+      case 'checkboxes': {
+        const type = field.type === 'radio' ? 'radio' : 'checkbox';
+        return el('fieldset', {
+          class: 'av-field av-choices' + (field.options.length > 8 ? ' av-choices-grid' : ''),
+          'data-field': field.name, 'data-required': field.required ? '1' : null,
+          'aria-describedby': describedBy
+        },
+          el('legend', {}, field.label, req),
+          help,
+          el('div', { class: 'av-options' },
+            field.options.map((o, i) =>
+              el('label', { class: 'av-option' },
+                el('input', {
+                  type, name: field.name, value: optionValue(o),
+                  required: type === 'radio' && field.required && i === 0 ? true : null
+                }),
+                el('span', { text: optionLabel(o) })
+              )
+            )
+          ),
+          el('p', { class: 'av-error', role: 'alert', hidden: true })
+        );
+      }
+
+      case 'yesno':
+        return el('fieldset', {
+          class: 'av-field av-choices av-yesno', 'data-field': field.name,
+          'data-required': field.required ? '1' : null,
+          'data-show-if-filled': field.showIfFilled || null
+        },
+          el('legend', {}, field.label, req),
+          help,
+          el('div', { class: 'av-options av-options-inline' },
+            el('label', { class: 'av-option' },
+              el('input', { type: 'radio', name: field.name, value: 'true', required: field.required }),
+              el('span', { text: 'Sí' })),
+            el('label', { class: 'av-option' },
+              el('input', { type: 'radio', name: field.name, value: 'false' }),
+              el('span', { text: 'No' }))
+          ),
+          el('p', { class: 'av-error', role: 'alert', hidden: true })
+        );
+
+      case 'consent':
+        return el('div', { class: 'av-field av-consent', 'data-field': field.name },
+          el('label', { class: 'av-option' },
+            el('input', { type: 'checkbox', id, name: field.name, value: 'true', required: field.required }),
+            el('span', {}, field.label, req)
+          ),
+          help,
+          field.link && !/\{\w+\}/.test(fillConfig(field.link.href))
+            ? el('p', { class: 'av-help' },
+                el('a', { href: fillConfig(field.link.href), target: '_blank', rel: 'noopener', text: fillConfig(field.link.label) }))
+            : null
+        );
+
+      case 'image':
+        return renderImageField(field, id, req, help);
+
+      default:
+        control = el('input', {
+          id, name: field.name,
+          type: ['email', 'url', 'tel', 'number'].includes(field.type) ? field.type : 'text',
+          required: field.required, maxlength: field.maxlength, min: field.min, max: field.max,
+          placeholder: field.placeholder, 'aria-describedby': describedBy,
+          inputmode: field.type === 'number' ? 'numeric' : null,
+          autocomplete: field.name === 'contributor_email' ? 'email'
+            : field.name === 'contributor_creator' ? 'name' : 'off'
+        });
+    }
+
+    return el('div', {
+      class: 'av-field', 'data-field': field.name,
+      'data-show-if': field.showIf ? JSON.stringify(field.showIf) : null
+    },
+      el('label', { for: id }, field.label, req),
+      help,
+      control
+    );
+  }
+
+  function renderSelectOptions(options) {
+    const out = [];
+    let group = null;
+    let groupName = null;
+    for (const o of options) {
+      const option = el('option', { value: optionValue(o), text: optionLabel(o) });
+      const g = typeof o === 'object' ? o.group || '' : '';
+      if (!g) { out.push(option); group = null; groupName = null; continue; }
+      if (g !== groupName) { group = el('optgroup', { label: g }); out.push(group); groupName = g; }
+      group.append(option);
+    }
+    return out;
+  }
+
+  function renderImageField(field, id, req, help) {
+    const preview = el('div', { class: 'av-image-preview', hidden: true },
+      el('span', { class: 'av-pending-img' }, el('img', { alt: 'Vista previa de la imagen' })),
+      el('button', { type: 'button', class: 'av-link-button', text: 'Quitar imagen', onclick: clearImage })
+    );
+
+    const fileInput = el('input', {
+      type: 'file', id, accept: 'image/png,image/jpeg,image/webp',
+      'aria-describedby': id + '-help',
+      onchange: (e) => handleImageFile(e.target.files && e.target.files[0], field, preview)
+    });
+
+    const urlInput = el('input', {
+      type: 'url', id: id + '-url', name: 'img_url', placeholder: 'https://… (o pega un enlace)',
+      'aria-label': 'Enlace a la imagen',
+      onchange: (e) => checkImageUrl(e.target, field)
+    });
+
+    return el('div', { class: 'av-field', 'data-field': field.name },
+      el('label', { for: id }, field.label, req),
+      help ? el('p', { class: 'av-help', id: id + '-help', text: field.help }) : null,
+      fileInput,
+      urlInput,
+      preview,
+      el('p', { class: 'av-warning', role: 'status', hidden: true }),
+      el('p', { class: 'av-error', role: 'alert', hidden: true })
+    );
+  }
+
+  // Comprueba el tamaño de una imagen enlazada (no hace falta CORS para leer sus dimensiones).
+  function checkImageUrl(input, field) {
+    const wrapper = input.closest('.av-field');
+    const warning = wrapper.querySelector('.av-warning');
+    const url = input.value.trim();
+    warning.hidden = true;
+    if (!url || imageState.blob) return;
+    const probe = new Image();
+    probe.onload = () => {
+      const w = probe.naturalWidth, h = probe.naturalHeight, short = Math.min(w, h);
+      const min = field.recommendedSide || field.minSide;
+      if (min && short < min) {
+        warning.textContent = `La imagen del enlace mide ${w}×${h} px y puede verse borrosa. ` +
+          `Si tienes una de ${min} px o más, mejor súbela.`;
+        warning.hidden = false;
+      }
+    };
+    probe.onerror = () => {
+      warning.textContent = 'No hemos podido abrir la imagen de ese enlace. Comprueba que es una imagen pública, o súbela directamente.';
+      warning.hidden = false;
+    };
+    probe.src = url;
+  }
+
+  function clearImage() {
+    imageState.file = null;
+    imageState.blob = null;
+    imageState.lowRes = false;
+    const warning = root.querySelector('.av-warning');
+    if (warning) warning.hidden = true;
+    if (imageState.previewUrl) URL.revokeObjectURL(imageState.previewUrl);
+    imageState.previewUrl = '';
+    const input = document.getElementById('f-img');
+    if (input) input.value = '';
+    const preview = root.querySelector('.av-image-preview');
+    if (preview) preview.hidden = true;
+  }
+
+  async function handleImageFile(file, field, preview) {
+    const wrapper = preview.closest('.av-field');
+    const error = wrapper.querySelector('.av-error');
+    error.hidden = true;
+    if (!file) return clearImage();
+
+    try {
+      const { blob, width, height } = await resizeToWebp(file, field.maxSide || 1200);
+      const shortSide = Math.min(width, height);
+      if (field.minSide && shortSide < field.minSide) {
+        throw new Error(
+          `La imagen es demasiado pequeña (${width}×${height} px). ` +
+          `Necesitamos al menos ${field.minSide} px de lado; mejor ${field.recommendedSide || field.minSide} px o más.`
+        );
+      }
+      imageState.lowRes = !!(field.recommendedSide && shortSide < field.recommendedSide);
+      imageState.warned = false;
+      const warning = wrapper.querySelector('.av-warning');
+      if (warning) {
+        warning.hidden = !imageState.lowRes;
+        warning.textContent = imageState.lowRes
+          ? `La imagen tiene poca resolución (${width}×${height} px) y puede verse borrosa en el mapa. ` +
+            `Si tienes una de ${field.recommendedSide} px o más, súbela; si no, puedes seguir con esta.`
+          : '';
+      }
+      if (blob.size > (field.maxBytes || 2000000)) {
+        throw new Error('La imagen sigue pesando más de 2 MB después de reducirla. Prueba con otra.');
+      }
+      imageState.file = file;
+      imageState.blob = blob;
+      if (imageState.previewUrl) URL.revokeObjectURL(imageState.previewUrl);
+      imageState.previewUrl = URL.createObjectURL(blob);
+      preview.querySelector('img').src = imageState.previewUrl;
+      preview.hidden = false;
+    } catch (err) {
+      clearImage();
+      error.textContent = err.message || 'No se ha podido leer la imagen.';
+      error.hidden = false;
+    }
+  }
+
+  function resizeToWebp(file, maxSide) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(
+          (blob) => (blob
+            ? resolve({ blob, width: img.naturalWidth, height: img.naturalHeight })
+            : reject(new Error('No se ha podido convertir la imagen.'))),
+          'image/webp', 0.85
+        );
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Formato de imagen no válido.')); };
+      img.src = url;
+    });
+  }
+
+  function render() {
+    const steps = formConfig.steps;
+
+    const progress = el('ol', { class: 'av-progress', 'aria-label': 'Pasos del formulario' },
+      steps.map((s, i) => el('li', { 'data-step': i, text: s.title }))
+    );
+
+    const form = el('form', { class: 'av-form', novalidate: true, onsubmit: onSubmit },
+      // Honeypot: invisible para personas, los bots suelen rellenarlo.
+      el('div', { class: 'av-hp', 'aria-hidden': 'true' },
+        el('label', { for: 'f-website_confirm', text: 'No rellenes este campo' }),
+        el('input', { id: 'f-website_confirm', name: 'website_confirm', type: 'text', tabindex: '-1', autocomplete: 'off' })
+      ),
+      steps.map((s, i) =>
+        el('section', { class: 'av-step', 'data-step': i, hidden: i !== 0, 'aria-labelledby': 'step-title-' + i },
+          el('h3', { id: 'step-title-' + i, tabindex: '-1' },
+            el('span', { class: 'av-step-count', text: `Paso ${i + 1} de ${steps.length}` }),
+            s.title),
+          s.description ? el('p', { class: 'av-help', text: s.description }) : null,
+          s.fields.map(renderField)
+        )
+      ),
+      el('div', { class: 'av-nav' },
+        el('button', { type: 'button', class: 'button button-secondary', 'data-action': 'prev', text: 'Atrás', onclick: () => go(-1) }),
+        el('button', { type: 'button', class: 'button button-primary', 'data-action': 'next', text: 'Siguiente', onclick: () => go(1) }),
+        el('button', { type: 'submit', class: 'button button-primary', 'data-action': 'submit', text: 'Enviar inscripción' })
+      ),
+      el('p', { class: 'av-form-error', role: 'alert', hidden: true })
+    );
+
+    const header = el('div', { class: 'av-form-head' },
+      formConfig.title ? el('h2', { text: formConfig.title }) : null,
+      (window.__avTypeCount || 0) > 1
+        ? el('a', { href: location.pathname, class: 'av-help', text: '← Cambiar tipo de inscripción' })
+        : null
+    );
+
+    root.replaceChildren(header, progress, form);
+    form.addEventListener('change', (e) => {
+      const fs = e.target.closest('fieldset');
+      if (fs) { const err = fs.querySelector('.av-error'); if (err) err.hidden = true; }
+      e.target.removeAttribute('aria-invalid');
+      updateConditionals();
+    });
+    form.addEventListener('input', updateConditionals);
+    updateConditionals();
+    updateNav();
+  }
+
+  function updateConditionals() {
+    const form = root.querySelector('form');
+    if (!form) return;
+    const data = new FormData(form);
+
+    form.querySelectorAll('[data-show-if]').forEach((node) => {
+      const cond = JSON.parse(node.getAttribute('data-show-if'));
+      const visible = Object.entries(cond).every(([k, v]) => data.get(k) === v);
+      node.hidden = !visible;
+      node.querySelectorAll('input,select,textarea').forEach((c) => { c.disabled = !visible; });
+    });
+
+    form.querySelectorAll('[data-show-if-filled]').forEach((node) => {
+      const other = node.getAttribute('data-show-if-filled');
+      const visible = String(data.get(other) || '').trim() !== '';
+      node.hidden = !visible;
+      node.querySelectorAll('input').forEach((c) => { c.disabled = !visible; });
+    });
+  }
+
+  function updateNav() {
+    const last = formConfig.steps.length - 1;
+    root.querySelectorAll('.av-step').forEach((s, i) => { s.hidden = i !== currentStep; });
+    root.querySelectorAll('.av-progress li').forEach((li, i) => {
+      li.classList.toggle('is-current', i === currentStep);
+      li.classList.toggle('is-done', i < currentStep);
+      if (i === currentStep) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    });
+    root.querySelector('[data-action=prev]').hidden = currentStep === 0;
+    root.querySelector('[data-action=next]').hidden = currentStep === last;
+    root.querySelector('[data-action=submit]').hidden = currentStep !== last;
+  }
+
+  function validateStep(index) {
+    const section = root.querySelector(`.av-step[data-step="${index}"]`);
+    let firstInvalid = null;
+
+    section.querySelectorAll('.av-error').forEach((e) => { e.hidden = true; });
+
+    section.querySelectorAll('input:not([type=radio]):not([type=checkbox]):not([type=file]),select,textarea,input[type=checkbox][required]')
+      .forEach((c) => {
+        if (c.disabled || c.closest('[hidden]')) return;
+        if (c.type !== 'checkbox' && c.value) c.value = c.value.trim();
+        if (!c.checkValidity()) {
+          c.setAttribute('aria-invalid', 'true');
+          firstInvalid = firstInvalid || c;
+        } else {
+          c.removeAttribute('aria-invalid');
+        }
+      });
+
+    section.querySelectorAll('fieldset[data-required]').forEach((fs) => {
+      if (fs.closest('[hidden]') || fs.hidden) return;
+      const checked = fs.querySelector('input:checked');
+      const error = fs.querySelector('.av-error');
+      if (!checked) {
+        error.textContent = 'Elige al menos una opción.';
+        error.hidden = false;
+        firstInvalid = firstInvalid || fs.querySelector('input');
+      }
+    });
+
+    if (firstInvalid) {
+      firstInvalid.focus();
+      if (firstInvalid.reportValidity) firstInvalid.reportValidity();
+      return false;
+    }
+    return true;
+  }
+
+  function go(delta) {
+    if (delta > 0 && !validateStep(currentStep)) return;
+    currentStep = Math.max(0, Math.min(formConfig.steps.length - 1, currentStep + delta));
+    updateNav();
+    const title = root.querySelector(`#step-title-${currentStep}`);
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (title) title.focus({ preventScroll: true });
+  }
+
+  /* ---------------------------------------------------------------
+   * Envío
+   * ------------------------------------------------------------- */
+
+  /**
+   * Payload de submit_item:
+   * { type, name, location, img, data: {…}, private_fields: [], contributor_name,
+   *   contributor_email, consents: { publication: true, … }, website_confirm }
+   */
+  function buildPayload(form) {
+    const data = new FormData(form);
+    const payload = { type: currentType.slug, data: {}, consents: {}, private_fields: [] };
+
+    for (const field of allFields()) {
+      if (field.type === 'image') continue;
+      const inputs = form.querySelectorAll(`[name="${field.name}"]`);
+      if (!inputs.length || [...inputs].every((i) => i.disabled)) continue;
+
+      let value;
+      if (field.type === 'checkboxes') {
+        value = data.getAll(field.name);
+        if (!value.length) continue;
+      } else if (field.type === 'yesno' || field.type === 'consent') {
+        const v = data.get(field.name);
+        if (v === null) continue;
+        value = v === 'true';
+      } else {
+        const v = String(data.get(field.name) || '').trim();
+        if (!v) continue;
+        value = field.type === 'number' ? Number(v) : v;
+      }
+
+      switch (field.target) {
+        case 'top': payload[field.name] = value; break;
+        case 'consent': payload.consents[field.name.replace(/^consent_/, '')] = value; break;
+        case 'private': payload.private_fields = value; break;
+        case 'none': break;
+        default: payload.data[field.name] = value;
+      }
+    }
+
+    payload.website_confirm = String(data.get('website_confirm') || '');
+    const imgUrl = String(data.get('img_url') || '').trim();
+    if (imgUrl) payload.img = imgUrl;
+    return payload;
+  }
+
+  async function uploadImage() {
+    if (!imageState.blob) return null;
+    const path = `pending/${uuid()}.webp`;
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${IMAGE_BUCKET}/${path}`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'image/webp',
+        'x-upsert': 'false'
+      },
+      body: imageState.blob
+    });
+    if (!res.ok) throw new Error('No se ha podido subir la imagen (' + res.status + ').');
+    return `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${path}`;
+  }
+
+  async function submitEntity(payload) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_item`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ payload })
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let message = '';
+      try { message = JSON.parse(text).message || ''; } catch (_) { /* ignore */ }
+      throw new Error(message || 'El servidor ha rechazado la inscripción (' + res.status + ').');
+    }
+    try { return JSON.parse(text); } catch (_) { return text; }
+  }
+
+  async function onSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const errorBox = form.querySelector('.av-form-error');
+    errorBox.hidden = true;
+
+    for (let i = 0; i < formConfig.steps.length; i++) {
+      if (!validateStep(i)) {
+        currentStep = i;
+        updateNav();
+        validateStep(i);
+        return;
+      }
+    }
+
+    const button = form.querySelector('[data-action=submit]');
+    button.disabled = true;
+    button.textContent = 'Enviando…';
+
+    try {
+      if (!SUPABASE_URL || !SUPABASE_KEY) {
+        throw new Error('El formulario no está configurado (falta config/site.js).');
+      }
+      const payload = buildPayload(form);
+      const uploaded = await uploadImage();
+      if (uploaded) payload.img = uploaded;
+      const entityId = await submitEntity(payload);
+      showSuccess(payload, entityId);
+    } catch (err) {
+      errorBox.textContent = (err && err.message) || 'Algo ha fallado. Inténtalo de nuevo.';
+      errorBox.hidden = false;
+      button.disabled = false;
+      button.textContent = 'Enviar inscripción';
+    }
+  }
+
+  function showSuccess(payload, entityId) {
+    const published = !!(payload.consents && payload.consents.publication) || currentType.requires_publication_consent === false;
+    const mapUrl = CFG.mapUrl || '/mapa.html';
+    root.replaceChildren(
+      el('div', { class: 'av-success', role: 'status', tabindex: '-1' },
+        el('h3', { text: '¡Gracias! Hemos recibido tu inscripción.' }),
+        published
+          ? el('p', {},
+              'Tu ficha ya aparece en el mapa con una marca de ',
+              el('span', { class: 'av-pending-chip', text: 'pendiente de verificar' }),
+              '. La quitaremos en cuanto alguien del equipo la revise.')
+          : el('p', { text: 'Como no has autorizado la publicación, la guardamos sin mostrarla en el mapa.' }),
+        entityId ? el('p', { class: 'av-help' }, 'Código de tu ficha: ', el('code', { text: String(entityId) })) : null,
+        el('p', { class: 'av-help', text:
+          'Para cambiar algo o retirarla, escríbenos indicando ese código' +
+          (CFG.contactEmail ? ' a ' + CFG.contactEmail : '') + '.' }),
+        published ? el('a', { class: 'button button-primary', href: mapUrl, text: 'Ver el mapa' }) : null
+      )
+    );
+    root.querySelector('.av-success').focus();
+  }
+
+  /* ---------------------------------------------------------------
+   * Del tipo (item_types) al formulario
+   * ------------------------------------------------------------- */
+
+  const rest = (path) =>
+    fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+    }).then((r) => {
+      if (!r.ok) throw new Error('No se ha podido conectar con la base de datos (' + r.status + ').');
+      return r.json();
+    });
+
+  async function loadTypes() {
+    if (Array.isArray(CFG.itemTypes)) return CFG.itemTypes; // demo o pruebas sin base de datos
+    return rest('item_types?select=*&public_submission=eq.true&order=sort.asc,label.asc');
+  }
+
+  async function loadLocations() {
+    try {
+      const rows = (await rest('locations?select=label,area,locality,level&order=label.asc')).filter((r) => r.label);
+      const rank = { region: 0, area: 1, locality: 2 };
+      const collator = new Intl.Collator(CFG.locale || 'es');
+      rows.sort((a, b) =>
+        (a.level === 'region' ? -1 : 0) - (b.level === 'region' ? -1 : 0) ||
+        collator.compare(a.area || '', b.area || '') ||
+        (rank[a.level] ?? 3) - (rank[b.level] ?? 3) ||
+        collator.compare(a.label, b.label));
+      return rows.map((r) => ({
+        value: r.label,
+        label: r.level === 'locality' ? (r.locality || r.label) : r.level === 'area' ? `${r.label} (toda la zona)` : r.label,
+        group: r.level === 'region' ? '' : (r.area || '')
+      }));
+    } catch (err) {
+      console.warn('Sin ubicaciones', err);
+      return [];
+    }
+  }
+
+  // Tipos de campo de item_types.fields → tipos del formulario.
+  const FIELD_TYPE = {
+    text: 'text', textarea: 'textarea', url: 'url', email: 'email', phone: 'tel',
+    number: 'number', date: 'date', select: 'select', multiselect: 'checkboxes',
+    boolean: 'yesno', social: 'text'
+  };
+
+  const SOCIAL_PLACEHOLDER = '@usuario o enlace';
+
+  function buildFormConfig(type, locations) {
+    const fields = Array.isArray(type.fields) ? type.fields : [];
+    const sections = [];
+    const bySection = new Map();
+    const socials = [];
+
+    for (const f of fields) {
+      if (!f || !f.key) continue;
+      if (f.staff_only === true || f.submit === false) continue; // lo rellena el equipo
+      const field = {
+        name: f.key,
+        label: f.label || f.key,
+        type: FIELD_TYPE[f.type] || 'text',
+        options: f.options,
+        required: !!f.required,
+        help: f.help,
+        placeholder: f.placeholder || (f.type === 'social' ? SOCIAL_PLACEHOLDER : undefined),
+        target: 'data'
+      };
+      if (f.type === 'social') { socials.push(field); continue; }
+      const section = f.section || 'Detalles';
+      if (!bySection.has(section)) { bySection.set(section, []); sections.push(section); }
+      bySection.get(section).push(field);
+    }
+
+    const privatizable = [
+      { value: 'location', label: 'Ubicación exacta (se mostrará solo la zona general)' },
+      { value: 'img', label: 'Imagen' },
+      ...fields.filter((f) => f && f.key && f.public !== false && f.can_be_private)
+        .map((f) => ({ value: f.key, label: f.label || f.key }))
+    ];
+
+    const consentTexts = CFG.consents || {};
+    const consentFields = [];
+    consentFields.push({
+      name: 'consent_accuracy', target: 'consent', type: 'consent', required: true,
+      label: consentTexts.accuracy || 'Confirmo que la información es correcta y que puedo compartirla (textos, imágenes y enlaces).'
+    });
+    if (type.requires_publication_consent !== false) {
+      consentFields.push({
+        name: 'consent_publication', target: 'consent', type: 'consent', required: true,
+        label: consentTexts.publication || 'Autorizo que se publique en el mapa la información que no he marcado como privada.'
+      });
+    }
+    for (const [key, text] of Object.entries(consentTexts)) {
+      if (['publication', 'accuracy'].includes(key)) continue;
+      consentFields.push({ name: 'consent_' + key, target: 'consent', type: 'yesno', label: text });
+    }
+    consentFields.push({
+      name: 'privacy_acknowledged', target: 'none', type: 'consent', required: true,
+      label: 'He leído la información sobre protección de datos.',
+      link: CFG.privacyUrl ? { href: CFG.privacyUrl, label: 'Leer política de privacidad' } : null
+    });
+
+    const steps = [
+      {
+        id: 'basico',
+        title: 'Lo básico',
+        fields: [
+          { name: 'name', target: 'top', type: 'text', required: true, maxlength: 160, label: type.name_label || 'Nombre' },
+          { name: 'location', target: 'top', type: 'select', required: true, options: locations,
+            label: '¿Dónde está?', help: 'Elige la zona o la localidad.' },
+          { name: 'img', type: 'image', label: 'Imagen', maxBytes: 2000000, maxSide: 1200, minSide: 300, recommendedSide: 600,
+            help: 'Sube una foto o pega un enlace. Mínimo 600 px de lado para que se vea bien.' }
+        ]
+      },
+      ...sections.map((name, i) => ({ id: 'sec' + i, title: name, fields: bySection.get(name) })),
+      ...(socials.length ? [{ id: 'redes', title: 'Redes y enlaces', fields: [
+        { type: 'group', label: 'Redes sociales', collapsed: socials.length > 4, fields: socials }
+      ] }] : []),
+      {
+        id: 'permisos',
+        title: 'Tus datos y permisos',
+        fields: [
+          { name: 'contributor_name', target: 'top', type: 'text', label: 'Tu nombre',
+            help: 'Solo para gestionar la inscripción. No se publica.' },
+          { name: 'contributor_email', target: 'top', type: 'email', required: true, label: 'Tu correo electrónico',
+            help: 'Para avisarte y poder verificar la ficha. No se publica.' },
+          { name: 'private_fields', target: 'private', type: 'checkboxes', options: privatizable,
+            label: '¿Qué NO quieres que se publique?' },
+          ...consentFields
+        ]
+      }
+    ];
+
+    return { title: type.label, steps };
+  }
+
+  function showChooser(types) {
+    root.hidden = true;
+    if (!chooser) return;
+    chooser.hidden = false;
+    const list = chooser.querySelector('.av-chooser');
+    list.replaceChildren(...types.map((t) =>
+      el('a', { href: `?tipo=${encodeURIComponent(t.slug)}#formulario`, style: t.color ? `border-left: 6px solid ${t.color}` : null },
+        el('h3', {}, t.icon && t.icon.length <= 4 ? t.icon + ' ' : '', t.label || t.slug),
+        t.description ? el('p', { text: t.description }) : null)));
+  }
+
+  /* ---------------------------------------------------------------
+   * Arranque
+   * ------------------------------------------------------------- */
+
+  (async () => {
+    try {
+      if (!SUPABASE_URL || !SUPABASE_KEY) {
+        if (!Array.isArray(CFG.itemTypes)) throw new Error('El formulario no está configurado (falta config/site.js).');
+      }
+      const types = (await loadTypes()).filter((t) => t && t.slug);
+      window.__avTypeCount = types.length;
+      if (!types.length) throw new Error('No hay tipos de inscripción abiertos al público.');
+
+      currentType = types.find((t) => t.slug === requestedType) || (types.length === 1 ? types[0] : null);
+      if (!currentType) return showChooser(types);
+      if (chooser) chooser.hidden = true;
+
+      const locations = await loadLocations();
+      formConfig = buildFormConfig(currentType, locations);
+      render();
+    } catch (err) {
+      if (chooser) chooser.hidden = true;
+      root.hidden = false;
+      root.replaceChildren(el('p', { class: 'av-form-error', role: 'alert', text: err.message }));
+    }
+  })();
+})();
