@@ -44,6 +44,14 @@ window.MAPA_CONFIG = {
     spreadMeters: { locality: 350, area: 3000, region: 15000 }
   },
 
+  // Blog: publicUrl es la página pública donde se lee (sirve para el
+  // enlace «Ver en la web» del panel). Las imágenes van al bucket blog-images.
+  blog: {
+    title: 'Blog',
+    publicUrl: 'https://archipielagovivo.org/blog.html',
+    imagesBucket: 'blog-images'
+  },
+
   pendingLabel: 'Pendiente de verificación',
 
   consents: {
