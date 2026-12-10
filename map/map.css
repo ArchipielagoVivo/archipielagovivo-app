@@ -1,4 +1,5 @@
 :root { --mv-primary: #0f5c6e; --mv-accent: #f4a259; }
+[hidden] { display: none !important; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 body { display: flex; flex-direction: column; }

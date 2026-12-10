@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Panel</title>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header class="ad-top">
+    <div class="ad-brand"><img id="ad-logo" alt=""><span id="ad-name">Panel</span></div>
+    <nav id="ad-nav" hidden>
+      <button data-view="pending" class="active">Por verificar <span id="ad-n-pending" class="pill"></span></button>
+      <button data-view="all">Todas</button>
+      <button data-view="locations">Ubicaciones</button>
+      <button data-view="team">Equipo</button>
+    </nav>
+    <div id="ad-user" class="ad-user"></div>
+  </header>
+
+  <main id="ad-main">
+    <section id="view-login" class="card narrow" hidden>
+      <h1>Entrar al panel</h1>
+      <p>Escribe tu correo y te enviaremos un enlace para entrar. No hace falta contraseña.</p>
+      <form id="login-form">
+        <label>Correo <input type="email" name="email" required autocomplete="email"></label>
+        <button type="submit" class="primary">Enviarme el enlace</button>
+      </form>
+      <p id="login-msg" class="msg" role="status"></p>
+    </section>
+
+    <section id="view-noaccess" class="card narrow" hidden>
+      <h1>Aún no tienes acceso</h1>
+      <p>Has entrado como <strong id="noaccess-email"></strong>, pero todavía no formas parte del equipo. Pide a alguien de administración que te añada desde la pestaña Equipo.</p>
+      <p id="claim-box" hidden>Parece que el panel aún no tiene a nadie. <button id="claim-btn" class="primary">Ser la primera persona administradora</button></p>
+      <button id="logout-2">Salir</button>
+    </section>
+
+    <section id="view-list" hidden>
+      <div class="toolbar">
+        <input id="list-search" type="search" placeholder="Buscar por nombre, lugar, correo…">
+        <select id="list-filter" aria-label="Filtrar">
+          <option value="pending">Por verificar</option>
+          <option value="verified">Verificadas</option>
+          <option value="hidden">Ocultas o archivadas</option>
+          <option value="rejected">Rechazadas</option>
+          <option value="all">Todas</option>
+        </select>
+        <button id="new-entity" class="primary">+ Añadir a mano</button>
+      </div>
+      <div id="list" class="grid" aria-live="polite"></div>
+    </section>
+
+    <section id="view-locations" hidden>
+      <div class="card">
+        <h2>Ubicaciones del territorio</h2>
+        <p class="hint">Cada entidad se coloca en la ubicación que eligió. La capa decide en qué filtro del mapa aparece.</p>
+        <table class="table"><thead><tr><th>Nombre</th><th>Zona</th><th>Capa</th><th>Nivel</th><th>Lat</th><th>Lon</th><th></th></tr></thead><tbody id="loc-body"></tbody></table>
+        <form id="loc-form" class="inline-form">
+          <input name="label" placeholder="Nombre (p. ej. La Oliva)" required>
+          <input name="area" placeholder="Zona (p. ej. Fuerteventura)">
+          <input name="layer" placeholder="Capa (p. ej. fuerteventura)" required>
+          <select name="level"><option value="locality">Localidad</option><option value="area">Zona</option><option value="region">Región</option></select>
+          <input name="lat" placeholder="Lat" required inputmode="decimal">
+          <input name="lon" placeholder="Lon" required inputmode="decimal">
+          <button class="primary">Añadir</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="view-team" hidden>
+      <div class="card">
+        <h2>Equipo</h2>
+        <p class="hint">Para añadir a alguien, primero tiene que entrar una vez al panel con su correo. Después escríbelo aquí.</p>
+        <table class="table"><thead><tr><th>Correo</th><th>Rol</th><th>Desde</th></tr></thead><tbody id="team-body"></tbody></table>
+        <form id="team-form" class="inline-form">
+          <input type="email" name="email" placeholder="correo@ejemplo.org" required>
+          <select name="role"><option value="verifier">Verificador/a</option><option value="admin">Administración</option></select>
+          <button class="primary">Dar acceso</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="editor">
+    <form id="edit-form" method="dialog">
+      <header class="ed-head">
+        <h2 id="ed-title">Entidad</h2>
+        <button type="button" class="ghost" id="ed-close" aria-label="Cerrar">✕</button>
+      </header>
+      <div class="ed-body">
+        <div class="ed-side">
+          <div class="ed-img"><img id="ed-img" alt=""></div>
+          <label class="file">Cambiar imagen <input type="file" id="ed-file" accept="image/webp,image/png,image/jpeg"></label>
+          <dl class="ed-facts" id="ed-facts"></dl>
+        </div>
+        <div class="ed-fields" id="ed-fields"></div>
+      </div>
+      <footer class="ed-foot">
+        <span id="ed-msg" class="msg" role="status"></span>
+        <button type="button" id="ed-reject" class="danger">Rechazar</button>
+        <button type="button" id="ed-hide">Ocultar</button>
+        <button type="button" id="ed-save">Guardar</button>
+        <button type="button" id="ed-verify" class="primary">✓ Verificar y publicar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="../config/instance.js"></script>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

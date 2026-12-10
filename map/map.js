@@ -91,7 +91,7 @@
   };
 
   const popupHtml = function (e) {
-    const pending = e.verification_status !== 'verified';
+    const pending = e.verification_status === 'pending';
     const img = imageUrl(e.img);
     const place = [e.municipality, e.island].filter(Boolean).join(', ');
     const links = SOCIAL.map(function (pair) {
@@ -103,7 +103,7 @@
     return '<div class="mv-popup">' +
       (img ? '<div class="mv-img' + (pending ? ' av-pending-img' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>' : '') +
       '<h3>' + esc(e.name) + '</h3>' +
-      (pending ? '<span class="av-pending-note">' + esc(cfg.pendingLabel || 'Pendiente de verificación') + '</span>' : '') +
+      (window.AVPending ? window.AVPending.chipHtml(e) : '') +
       '<p class="mv-meta">' + esc([e.category, place].filter(Boolean).join(' · ')) + '</p>' +
       (e.description ? '<p>' + esc(e.description) + '</p>' : '') +
       (e.needs ? '<p><strong>Necesita:</strong> ' + esc(e.needs) + '</p>' : '') +
@@ -114,9 +114,8 @@
   };
 
   const markerIcon = function (e) {
-    const pending = e.verification_status !== 'verified';
     const img = imageUrl(e.img);
-    const cls = 'mv-marker' + (img ? '' : ' no-img') + (pending ? ' av-pending' : '');
+    const cls = 'mv-marker' + (img ? '' : ' no-img');
     const style = img ? ' style="background-image:url(\'' + esc(img).replace(/'/g, '%27') + '\')"' : '';
     const initial = img ? '' : esc((e.name || '?').trim().charAt(0).toUpperCase());
     return L.divIcon({
@@ -185,6 +184,7 @@
     rows.forEach(function (e) {
       if (typeof e.lat !== 'number' || typeof e.lon !== 'number') return;
       const marker = L.marker(spread(e), { icon: markerIcon(e), title: e.name });
+      if (window.AVPending) window.AVPending.decorateMarker(marker, e);
       marker.bindPopup(function () { return popupHtml(e); }, { maxWidth: 280 });
       const text = [e.name, e.category, e.tags, e.description, e.municipality, e.island, e.activity]
         .join(' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
