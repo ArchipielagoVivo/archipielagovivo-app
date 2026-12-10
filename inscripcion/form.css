@@ -1,0 +1,140 @@
+/* Formulario de inscripción por pasos */
+
+.av-form-root {
+  background: #fff;
+  border: 1px solid var(--color-border, #d8ddd5);
+  border-radius: var(--radius, 1rem);
+  padding: clamp(1rem, 4vw, 2rem);
+  scroll-margin-top: 90px;
+}
+
+.av-how { color: var(--color-muted, #5f665f); }
+
+.av-progress {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  overflow-x: auto;
+}
+
+.av-progress li {
+  flex: 1 1 0;
+  min-width: 4.5rem;
+  padding-top: 0.5rem;
+  border-top: 4px solid var(--color-border, #d8ddd5);
+  font-size: 0.8rem;
+  color: var(--color-muted, #5f665f);
+}
+
+.av-progress li.is-done { border-color: var(--color-primary, #d8ead3); }
+.av-progress li.is-current {
+  border-color: var(--color-primary-dark, #23442c);
+  color: var(--color-text, #111);
+  font-weight: 700;
+}
+
+.av-step h3 { margin-top: 0; outline: none; }
+.av-step-count {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--color-muted, #5f665f);
+}
+
+.av-field { margin: 0 0 1.25rem; border: 0; padding: 0; }
+.av-field > label,
+.av-field > legend { display: block; font-weight: 650; margin-bottom: 0.35rem; }
+.av-req { color: #b3261e; }
+
+.av-help {
+  margin: 0 0 0.45rem;
+  font-size: 0.9rem;
+  color: var(--color-muted, #5f665f);
+}
+
+.av-field input[type=text],
+.av-field input[type=email],
+.av-field input[type=url],
+.av-field input[type=tel],
+.av-field input[type=number],
+.av-field input[type=file],
+.av-field select,
+.av-field textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--color-border, #d8ddd5);
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.av-field input + input { margin-top: 0.5rem; }
+
+.av-field [aria-invalid=true] { border-color: #b3261e; }
+
+.av-options { display: grid; gap: 0.35rem; }
+.av-choices-grid .av-options { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); }
+.av-options-inline { display: flex; gap: 1rem; }
+
+.av-option {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.av-option:hover { background: var(--color-soft, #f4f7f2); }
+.av-option input { margin-top: 0.3rem; accent-color: var(--color-primary-dark, #23442c); }
+
+.av-group {
+  margin: 0 0 1.25rem;
+  border: 1px solid var(--color-border, #d8ddd5);
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.9rem;
+}
+.av-group summary { cursor: pointer; font-weight: 650; }
+.av-group-body { padding-top: 0.75rem; }
+
+.av-image-preview { margin-top: 0.75rem; display: flex; gap: 1rem; align-items: center; }
+.av-image-preview img { max-height: 160px; border-radius: 0.5rem; }
+
+.av-link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  color: var(--color-primary-dark, #23442c);
+}
+
+.av-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.av-nav [data-action=next],
+.av-nav [data-action=submit] { margin-left: auto; }
+.av-nav button[disabled] { opacity: 0.6; cursor: progress; }
+
+.av-error,
+.av-form-error { color: #b3261e; font-weight: 600; margin: 0.4rem 0 0; }
+
+.av-success { outline: none; }
+.av-success h3 { margin-top: 0; }
+
+/* Honeypot anti-spam */
+.av-hp {
+  position: absolute !important;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+[hidden] { display: none !important; }

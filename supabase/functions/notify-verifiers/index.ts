@@ -1,0 +1,206 @@
+/**
+ * notify-verifiers · Edge Function
+ *
+ * Se llama desde el trigger de la migración *_notify_verifiers.sql cada vez
+ * que entra una inscripción nueva (verification_status = 'pending').
+ *
+ *  1. Avisa por correo al equipo verificador (staff con rol admin o verifier,
+ *     o la lista VERIFIER_EMAILS si se define).
+ *  2. Opcionalmente confirma la recepción a quien se ha inscrito.
+ *
+ * Secretos (supabase secrets set …):
+ *   NOTIFY_SECRET        obligatorio · el mismo valor guardado en Vault
+ *                        como 'notify_verifiers_secret'
+ *   BREVO_API_KEY        o RESEND_API_KEY · proveedor de correo
+ *   MAIL_FROM            p. ej. "Archipiélago Vivo <hola@archipielagovivo.org>"
+ *                        (dominio o remitente validado en el proveedor)
+ *   ADMIN_URL            URL del panel, p. ej. https://archipielagovivo.org/admin/
+ *   SITE_NAME            nombre que aparece en los correos (por defecto "Mapa vivo")
+ *   VERIFIER_EMAILS      opcional · lista separada por comas; si no existe se
+ *                        usan los correos de public.staff
+ *   SEND_CONFIRMATION    opcional · "true" para escribir a contributor_email
+ *
+ * SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY los inyecta Supabase.
+ */
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+type Entity = {
+  entity_id: string;
+  name?: string | null;
+  format?: string | null;
+  mission?: string | null;
+  island?: string | null;
+  municipality?: string | null;
+  location_text?: string | null;
+  contributor_email?: string | null;
+  contributor_creator?: string | null;
+  verification_status?: string | null;
+};
+
+const env = (key: string, fallback = '') => Deno.env.get(key) ?? fallback;
+
+const SITE_NAME = env('SITE_NAME', 'Mapa vivo');
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]!));
+}
+
+function parseFrom(from: string): { name: string; email: string } {
+  const m = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  return m ? { name: m[1] || SITE_NAME, email: m[2] } : { name: SITE_NAME, email: from.trim() };
+}
+
+async function sendMail(to: string[], subject: string, html: string, text: string): Promise<void> {
+  if (!to.length) return;
+  const from = parseFrom(env('MAIL_FROM'));
+  if (!from.email) throw new Error('Falta MAIL_FROM');
+
+  const brevo = env('BREVO_API_KEY');
+  const resend = env('RESEND_API_KEY');
+
+  let res: Response;
+  if (brevo) {
+    res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': brevo, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        sender: from,
+        to: to.map((email) => ({ email })),
+        subject,
+        htmlContent: html,
+        textContent: text
+      })
+    });
+  } else if (resend) {
+    res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${resend}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: `${from.name} <${from.email}>`, to, subject, html, text })
+    });
+  } else {
+    throw new Error('Falta BREVO_API_KEY o RESEND_API_KEY');
+  }
+
+  if (!res.ok) {
+    throw new Error(`El proveedor de correo respondió ${res.status}: ${await res.text()}`);
+  }
+}
+
+async function verifierEmails(): Promise<string[]> {
+  const fixed = env('VERIFIER_EMAILS')
+    .split(/[,;\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (fixed.length) return fixed;
+
+  const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+    auth: { persistSession: false }
+  });
+
+  const { data: staff, error } = await admin
+    .from('staff')
+    .select('user_id, role')
+    .in('role', ['admin', 'verifier']);
+  if (error) throw error;
+
+  const emails: string[] = [];
+  for (const row of staff ?? []) {
+    const { data } = await admin.auth.admin.getUserById(row.user_id);
+    if (data?.user?.email) emails.push(data.user.email);
+  }
+  return [...new Set(emails)];
+}
+
+function place(e: Entity): string {
+  return [e.municipality, e.island].filter(Boolean).join(', ') || e.location_text || '';
+}
+
+async function notifyVerifiers(e: Entity): Promise<void> {
+  const to = await verifierEmails();
+  if (!to.length) return;
+
+  const adminUrl = env('ADMIN_URL');
+  const link = adminUrl ? `${adminUrl.replace(/\/+$/, '')}/#/entity/${encodeURIComponent(e.entity_id)}` : '';
+  const name = e.name || '(sin nombre)';
+  const subject = `[${SITE_NAME}] Nueva inscripción pendiente: ${name}`;
+
+  const text = [
+    `Nueva inscripción: ${name}`,
+    e.format ? `Tipo: ${e.format}` : '',
+    place(e) ? `Lugar: ${place(e)}` : '',
+    e.mission ? `\n${e.mission}\n` : '',
+    'Ya aparece en el mapa con el icono de "pendiente de verificación".',
+    link ? `Revisarla: ${link}` : 'Revísala en el panel de administración.',
+    `ID: ${e.entity_id}`
+  ].filter(Boolean).join('\n');
+
+  const html = `
+    <p><strong>Nueva inscripción:</strong> ${escapeHtml(name)}</p>
+    <ul>
+      ${e.format ? `<li>Tipo: ${escapeHtml(e.format)}</li>` : ''}
+      ${place(e) ? `<li>Lugar: ${escapeHtml(place(e))}</li>` : ''}
+      <li>ID: <code>${escapeHtml(e.entity_id)}</code></li>
+    </ul>
+    ${e.mission ? `<blockquote>${escapeHtml(e.mission)}</blockquote>` : ''}
+    <p>Ya aparece en el mapa con el icono de <em>pendiente de verificación</em>.</p>
+    ${link ? `<p><a href="${escapeHtml(link)}">Revisar y verificar</a></p>` : ''}`;
+
+  await sendMail(to, subject, html, text);
+}
+
+async function confirmToContributor(e: Entity): Promise<void> {
+  if (env('SEND_CONFIRMATION') !== 'true' || !e.contributor_email) return;
+
+  const name = e.name || 'tu ficha';
+  const subject = `${SITE_NAME}: hemos recibido tu inscripción`;
+  const hello = e.contributor_creator ? `Hola, ${e.contributor_creator}:` : 'Hola:';
+  const text = [
+    hello,
+    '',
+    `Hemos recibido la inscripción de "${name}" (código ${e.entity_id}).`,
+    'Ya aparece en el mapa con una marca de "pendiente de verificación", que quitaremos cuando el equipo la revise.',
+    'Si quieres cambiar algo o retirarla, responde a este correo indicando el código.',
+    '',
+    SITE_NAME
+  ].join('\n');
+  const html = `
+    <p>${escapeHtml(hello)}</p>
+    <p>Hemos recibido la inscripción de <strong>${escapeHtml(name)}</strong> (código <code>${escapeHtml(e.entity_id)}</code>).</p>
+    <p>Ya aparece en el mapa con una marca de <em>pendiente de verificación</em>, que quitaremos cuando el equipo la revise.</p>
+    <p>Si quieres cambiar algo o retirarla, responde a este correo indicando el código.</p>
+    <p>${escapeHtml(SITE_NAME)}</p>`;
+
+  await sendMail([e.contributor_email], subject, html, text);
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+
+  const secret = env('NOTIFY_SECRET');
+  if (!secret || req.headers.get('x-notify-secret') !== secret) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  let body: { type?: string; record?: Entity };
+  try {
+    body = await req.json();
+  } catch {
+    return new Response('Bad request', { status: 400 });
+  }
+
+  const e = body.record;
+  if (!e?.entity_id || body.type !== 'INSERT' || e.verification_status !== 'pending') {
+    return Response.json({ skipped: true });
+  }
+
+  const results = await Promise.allSettled([notifyVerifiers(e), confirmToContributor(e)]);
+  const errors = results
+    .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    .map((r) => String(r.reason?.message ?? r.reason));
+
+  if (errors.length) console.error('notify-verifiers', e.entity_id, errors);
+  return Response.json({ ok: errors.length === 0, errors }, { status: errors.length ? 502 : 200 });
+});

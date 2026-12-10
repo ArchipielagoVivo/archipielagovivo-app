@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inscripción — Archipiélago Vivo</title>
+  <meta name="description" content="Inscribe a una persona, colectivo, proyecto o iniciativa en el mapa vivo. Aparece al momento y el equipo la verifica después.">
+
+  <!-- Configuración de la instancia (window.MAPA_CONFIG) -->
+  <script src="../config/instance.js"></script>
+
+  <link rel="stylesheet" href="https://archipielagovivo.org/styles.css">
+  <link rel="stylesheet" href="../map/pending-badge.css">
+  <link rel="stylesheet" href="form.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" data-instance="name">Archipiélago Vivo</a>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container narrow">
+        <p class="eyebrow">Inscripción</p>
+        <h1>Ponte en el mapa.</h1>
+        <p>
+          Personas, colectivos, proyectos, espacios e iniciativas. No hace falta
+          tener web ni forma jurídica. Rellenar el formulario lleva unos cinco minutos.
+        </p>
+        <p class="av-how">
+          Tu ficha aparece en el mapa nada más enviarla, con este icono
+          <span class="av-pending-chip">Pendiente de verificación</span>.
+          Cuando alguien del equipo la revisa, el icono desaparece.
+        </p>
+      </div>
+    </section>
+
+    <section class="section section-muted" id="formulario">
+      <div class="container narrow">
+        <div id="inscripcion-form" class="av-form-root" aria-live="polite">
+          <p>Cargando formulario…</p>
+        </div>
+        <noscript>
+          <p>Este formulario necesita JavaScript. Si no puedes usarlo, escríbenos y te ayudamos.</p>
+        </noscript>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var c = window.MAPA_CONFIG || {};
+      if (c.name) {
+        document.querySelectorAll('[data-instance=name]').forEach(function (n) { n.textContent = c.name; });
+        document.title = 'Inscripción — ' + c.name;
+      }
+    })();
+  </script>
+  <script src="form.js" defer></script>
+</body>
+</html>

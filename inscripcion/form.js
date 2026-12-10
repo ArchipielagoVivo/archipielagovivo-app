@@ -1,0 +1,591 @@
+/**
+ * Formulario de inscripción · Mapa vivo
+ *
+ * - Lee la configuración de instancia (window.MAPA_CONFIG, ../config/instance.js).
+ * - Construye el formulario por pasos a partir de form.config.json.
+ * - Sube la imagen (opcional) al bucket público `entity-images` en pending/<uuid>.webp.
+ * - Envía la inscripción al RPC `submit_entity(payload jsonb) → entity_id`.
+ *
+ * La ficha entra en el mapa al momento como "pendiente de verificación"
+ * (verification_status = 'pending') hasta que un verificador la apruebe.
+ */
+
+(() => {
+  'use strict';
+
+  const CFG = window.MAPA_CONFIG || {};
+  const SUPABASE_URL = String(CFG.supabaseUrl || '').replace(/\/+$/, '');
+  const SUPABASE_KEY = CFG.supabaseAnonKey || '';
+  const IMAGE_BUCKET = CFG.imagesBucket || CFG.imageBucket || 'entity-images';
+  const FORM_CONFIG_URL = CFG.formConfigUrl || 'form.config.json';
+
+  const SOCIAL_FIELDS = [
+    'instagram', 'facebook', 'bsky', 'linkedin', 'github', 'mastodon',
+    'pixelfed', 'telegram', 'threads', 'tiktok', 'whatsapp', 'x', 'youtube'
+  ];
+
+  const root = document.getElementById('inscripcion-form');
+  if (!root) return;
+
+  let formConfig = null;
+  let currentStep = 0;
+  const imageState = { file: null, blob: null, previewUrl: '' };
+
+  /* ---------------------------------------------------------------
+   * Utilidades
+   * ------------------------------------------------------------- */
+
+  const el = (tag, attrs = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (value === null || value === undefined || value === false) continue;
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value === true ? '' : value);
+    }
+    for (const child of children.flat()) {
+      if (child === null || child === undefined) continue;
+      node.append(child.nodeType ? child : document.createTextNode(child));
+    }
+    return node;
+  };
+
+  const optionValue = (o) => (typeof o === 'string' ? o : o.value);
+  const optionLabel = (o) => (typeof o === 'string' ? o : o.label);
+
+  const uuid = () =>
+    (crypto.randomUUID && crypto.randomUUID()) ||
+    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+    });
+
+  const allFields = () =>
+    formConfig.steps.flatMap((s) =>
+      s.fields.flatMap((f) => (f.type === 'group' ? f.fields : [f]))
+    );
+
+  /* ---------------------------------------------------------------
+   * Render
+   * ------------------------------------------------------------- */
+
+  function renderField(field) {
+    const id = 'f-' + field.name;
+    const help = field.help ? el('p', { class: 'av-help', id: id + '-help', text: field.help }) : null;
+    const describedBy = field.help ? id + '-help' : null;
+    const req = field.required ? el('span', { class: 'av-req', 'aria-hidden': 'true', text: ' *' }) : null;
+
+    let control;
+
+    switch (field.type) {
+      case 'group': {
+        const details = el('details', { class: 'av-group', open: field.collapsed ? null : true },
+          el('summary', { text: field.label }),
+          el('div', { class: 'av-group-body' }, field.fields.map(renderField))
+        );
+        return details;
+      }
+
+      case 'textarea':
+        control = el('textarea', {
+          id, name: field.name, rows: 5, required: field.required,
+          maxlength: field.maxlength, 'aria-describedby': describedBy
+        });
+        break;
+
+      case 'select':
+        control = el('select', { id, name: field.name, required: field.required, 'aria-describedby': describedBy },
+          el('option', { value: '', text: 'Elige una opción…' }),
+          renderSelectOptions(field.options)
+        );
+        break;
+
+      case 'radio':
+      case 'checkboxes': {
+        const type = field.type === 'radio' ? 'radio' : 'checkbox';
+        return el('fieldset', {
+          class: 'av-field av-choices' + (field.options.length > 8 ? ' av-choices-grid' : ''),
+          'data-field': field.name, 'data-required': field.required ? '1' : null,
+          'aria-describedby': describedBy
+        },
+          el('legend', {}, field.label, req),
+          help,
+          el('div', { class: 'av-options' },
+            field.options.map((o, i) =>
+              el('label', { class: 'av-option' },
+                el('input', {
+                  type, name: field.name, value: optionValue(o),
+                  required: type === 'radio' && field.required && i === 0 ? true : null
+                }),
+                el('span', { text: optionLabel(o) })
+              )
+            )
+          ),
+          el('p', { class: 'av-error', role: 'alert', hidden: true })
+        );
+      }
+
+      case 'yesno':
+        return el('fieldset', {
+          class: 'av-field av-choices av-yesno', 'data-field': field.name,
+          'data-required': field.required ? '1' : null,
+          'data-show-if-filled': field.showIfFilled || null
+        },
+          el('legend', {}, field.label, req),
+          help,
+          el('div', { class: 'av-options av-options-inline' },
+            el('label', { class: 'av-option' },
+              el('input', { type: 'radio', name: field.name, value: 'true', required: field.required }),
+              el('span', { text: 'Sí' })),
+            el('label', { class: 'av-option' },
+              el('input', { type: 'radio', name: field.name, value: 'false' }),
+              el('span', { text: 'No' }))
+          ),
+          el('p', { class: 'av-error', role: 'alert', hidden: true })
+        );
+
+      case 'consent':
+        return el('div', { class: 'av-field av-consent', 'data-field': field.name },
+          el('label', { class: 'av-option' },
+            el('input', { type: 'checkbox', id, name: field.name, value: 'true', required: field.required }),
+            el('span', {}, field.label, req)
+          ),
+          help,
+          field.link
+            ? el('p', { class: 'av-help' },
+                el('a', { href: field.link.href, target: '_blank', rel: 'noopener', text: field.link.label }))
+            : null
+        );
+
+      case 'image':
+        return renderImageField(field, id, req, help);
+
+      default:
+        control = el('input', {
+          id, name: field.name,
+          type: ['email', 'url', 'tel', 'number'].includes(field.type) ? field.type : 'text',
+          required: field.required, maxlength: field.maxlength, min: field.min, max: field.max,
+          placeholder: field.placeholder, 'aria-describedby': describedBy,
+          inputmode: field.type === 'number' ? 'numeric' : null,
+          autocomplete: field.name === 'contributor_email' ? 'email'
+            : field.name === 'contributor_creator' ? 'name' : 'off'
+        });
+    }
+
+    return el('div', {
+      class: 'av-field', 'data-field': field.name,
+      'data-show-if': field.showIf ? JSON.stringify(field.showIf) : null
+    },
+      el('label', { for: id }, field.label, req),
+      help,
+      control
+    );
+  }
+
+  function renderSelectOptions(options) {
+    const out = [];
+    let group = null;
+    let groupName = null;
+    for (const o of options) {
+      const option = el('option', { value: optionValue(o), text: optionLabel(o) });
+      const g = typeof o === 'object' ? o.group || '' : '';
+      if (!g) { out.push(option); group = null; groupName = null; continue; }
+      if (g !== groupName) { group = el('optgroup', { label: g }); out.push(group); groupName = g; }
+      group.append(option);
+    }
+    return out;
+  }
+
+  function renderImageField(field, id, req, help) {
+    const preview = el('div', { class: 'av-image-preview', hidden: true },
+      el('span', { class: 'av-pending-img' }, el('img', { alt: 'Vista previa de la imagen' })),
+      el('button', { type: 'button', class: 'av-link-button', text: 'Quitar imagen', onclick: clearImage })
+    );
+
+    const fileInput = el('input', {
+      type: 'file', id, accept: 'image/png,image/jpeg,image/webp',
+      'aria-describedby': id + '-help',
+      onchange: (e) => handleImageFile(e.target.files && e.target.files[0], field, preview)
+    });
+
+    const urlInput = el('input', {
+      type: 'url', id: id + '-url', name: 'img_url', placeholder: 'https://… (o pega un enlace)',
+      'aria-label': 'Enlace a la imagen'
+    });
+
+    return el('div', { class: 'av-field', 'data-field': field.name },
+      el('label', { for: id }, field.label, req),
+      help ? el('p', { class: 'av-help', id: id + '-help', text: field.help }) : null,
+      fileInput,
+      urlInput,
+      preview,
+      el('p', { class: 'av-error', role: 'alert', hidden: true })
+    );
+  }
+
+  function clearImage() {
+    imageState.file = null;
+    imageState.blob = null;
+    if (imageState.previewUrl) URL.revokeObjectURL(imageState.previewUrl);
+    imageState.previewUrl = '';
+    const input = document.getElementById('f-img');
+    if (input) input.value = '';
+    const preview = root.querySelector('.av-image-preview');
+    if (preview) preview.hidden = true;
+  }
+
+  async function handleImageFile(file, field, preview) {
+    const wrapper = preview.closest('.av-field');
+    const error = wrapper.querySelector('.av-error');
+    error.hidden = true;
+    if (!file) return clearImage();
+
+    try {
+      const blob = await resizeToWebp(file, field.maxSide || 1200);
+      if (blob.size > (field.maxBytes || 2000000)) {
+        throw new Error('La imagen sigue pesando más de 2 MB después de reducirla. Prueba con otra.');
+      }
+      imageState.file = file;
+      imageState.blob = blob;
+      if (imageState.previewUrl) URL.revokeObjectURL(imageState.previewUrl);
+      imageState.previewUrl = URL.createObjectURL(blob);
+      preview.querySelector('img').src = imageState.previewUrl;
+      preview.hidden = false;
+    } catch (err) {
+      clearImage();
+      error.textContent = err.message || 'No se ha podido leer la imagen.';
+      error.hidden = false;
+    }
+  }
+
+  function resizeToWebp(file, maxSide) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error('No se ha podido convertir la imagen.'))),
+          'image/webp', 0.85
+        );
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Formato de imagen no válido.')); };
+      img.src = url;
+    });
+  }
+
+  function render() {
+    const steps = formConfig.steps;
+
+    const progress = el('ol', { class: 'av-progress', 'aria-label': 'Pasos del formulario' },
+      steps.map((s, i) => el('li', { 'data-step': i, text: s.title }))
+    );
+
+    const form = el('form', { class: 'av-form', novalidate: true, onsubmit: onSubmit },
+      // Honeypot: invisible para personas, los bots suelen rellenarlo.
+      el('div', { class: 'av-hp', 'aria-hidden': 'true' },
+        el('label', { for: 'f-website_confirm', text: 'No rellenes este campo' }),
+        el('input', { id: 'f-website_confirm', name: 'website_confirm', type: 'text', tabindex: '-1', autocomplete: 'off' })
+      ),
+      steps.map((s, i) =>
+        el('section', { class: 'av-step', 'data-step': i, hidden: i !== 0, 'aria-labelledby': 'step-title-' + i },
+          el('h3', { id: 'step-title-' + i, tabindex: '-1' },
+            el('span', { class: 'av-step-count', text: `Paso ${i + 1} de ${steps.length}` }),
+            s.title),
+          s.description ? el('p', { class: 'av-help', text: s.description }) : null,
+          s.fields.map(renderField)
+        )
+      ),
+      el('div', { class: 'av-nav' },
+        el('button', { type: 'button', class: 'button button-secondary', 'data-action': 'prev', text: 'Atrás', onclick: () => go(-1) }),
+        el('button', { type: 'button', class: 'button button-primary', 'data-action': 'next', text: 'Siguiente', onclick: () => go(1) }),
+        el('button', { type: 'submit', class: 'button button-primary', 'data-action': 'submit', text: 'Enviar inscripción' })
+      ),
+      el('p', { class: 'av-form-error', role: 'alert', hidden: true })
+    );
+
+    root.replaceChildren(progress, form);
+    form.addEventListener('change', (e) => {
+      const fs = e.target.closest('fieldset');
+      if (fs) { const err = fs.querySelector('.av-error'); if (err) err.hidden = true; }
+      e.target.removeAttribute('aria-invalid');
+      updateConditionals();
+    });
+    form.addEventListener('input', updateConditionals);
+    updateConditionals();
+    updateNav();
+  }
+
+  function updateConditionals() {
+    const form = root.querySelector('form');
+    if (!form) return;
+    const data = new FormData(form);
+
+    form.querySelectorAll('[data-show-if]').forEach((node) => {
+      const cond = JSON.parse(node.getAttribute('data-show-if'));
+      const visible = Object.entries(cond).every(([k, v]) => data.get(k) === v);
+      node.hidden = !visible;
+      node.querySelectorAll('input,select,textarea').forEach((c) => { c.disabled = !visible; });
+    });
+
+    form.querySelectorAll('[data-show-if-filled]').forEach((node) => {
+      const other = node.getAttribute('data-show-if-filled');
+      const visible = String(data.get(other) || '').trim() !== '';
+      node.hidden = !visible;
+      node.querySelectorAll('input').forEach((c) => { c.disabled = !visible; });
+    });
+  }
+
+  function updateNav() {
+    const last = formConfig.steps.length - 1;
+    root.querySelectorAll('.av-step').forEach((s, i) => { s.hidden = i !== currentStep; });
+    root.querySelectorAll('.av-progress li').forEach((li, i) => {
+      li.classList.toggle('is-current', i === currentStep);
+      li.classList.toggle('is-done', i < currentStep);
+      if (i === currentStep) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    });
+    root.querySelector('[data-action=prev]').hidden = currentStep === 0;
+    root.querySelector('[data-action=next]').hidden = currentStep === last;
+    root.querySelector('[data-action=submit]').hidden = currentStep !== last;
+  }
+
+  function validateStep(index) {
+    const section = root.querySelector(`.av-step[data-step="${index}"]`);
+    let firstInvalid = null;
+
+    section.querySelectorAll('.av-error').forEach((e) => { e.hidden = true; });
+
+    section.querySelectorAll('input:not([type=radio]):not([type=checkbox]):not([type=file]),select,textarea,input[type=checkbox][required]')
+      .forEach((c) => {
+        if (c.disabled || c.closest('[hidden]')) return;
+        if (c.type !== 'checkbox' && c.value) c.value = c.value.trim();
+        if (!c.checkValidity()) {
+          c.setAttribute('aria-invalid', 'true');
+          firstInvalid = firstInvalid || c;
+        } else {
+          c.removeAttribute('aria-invalid');
+        }
+      });
+
+    section.querySelectorAll('fieldset[data-required]').forEach((fs) => {
+      if (fs.closest('[hidden]') || fs.hidden) return;
+      const checked = fs.querySelector('input:checked');
+      const error = fs.querySelector('.av-error');
+      if (!checked) {
+        error.textContent = 'Elige al menos una opción.';
+        error.hidden = false;
+        firstInvalid = firstInvalid || fs.querySelector('input');
+      }
+    });
+
+    if (firstInvalid) {
+      firstInvalid.focus();
+      if (firstInvalid.reportValidity) firstInvalid.reportValidity();
+      return false;
+    }
+    return true;
+  }
+
+  function go(delta) {
+    if (delta > 0 && !validateStep(currentStep)) return;
+    currentStep = Math.max(0, Math.min(formConfig.steps.length - 1, currentStep + delta));
+    updateNav();
+    const title = root.querySelector(`#step-title-${currentStep}`);
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (title) title.focus({ preventScroll: true });
+  }
+
+  /* ---------------------------------------------------------------
+   * Envío
+   * ------------------------------------------------------------- */
+
+  function buildPayload(form) {
+    const data = new FormData(form);
+    const payload = {};
+
+    for (const field of allFields()) {
+      if (field.type === 'image') continue;
+      const inputs = form.querySelectorAll(`[name="${field.name}"]`);
+      if ([...inputs].every((i) => i.disabled)) continue;
+
+      if (field.type === 'checkboxes') {
+        const values = data.getAll(field.name);
+        if (field.name === 'private_fields') {
+          payload.private_fields = values.flatMap((v) => (v === 'social' ? SOCIAL_FIELDS : [v]));
+        } else if (values.length) {
+          payload[field.name] = values.join(', ');
+        }
+      } else if (field.type === 'yesno' || field.type === 'consent') {
+        const v = data.get(field.name);
+        if (v !== null) payload[field.name] = v === 'true';
+      } else {
+        const v = String(data.get(field.name) || '').trim();
+        if (v) payload[field.name] = field.type === 'number' ? Number(v) : v;
+      }
+    }
+
+    if (payload.registration_type === 'person' && !payload.format) payload.format = 'Persona';
+    payload.private_fields = payload.private_fields || [];
+    payload.website_confirm = String(data.get('website_confirm') || '');
+    payload.source = 'Formulario de inscripción';
+    payload.submitted_from = location.origin + location.pathname;
+
+    const imgUrl = String(data.get('img_url') || '').trim();
+    if (imgUrl) payload.img = imgUrl;
+
+    return payload;
+  }
+
+  async function uploadImage() {
+    if (!imageState.blob) return null;
+    const path = `pending/${uuid()}.webp`;
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${IMAGE_BUCKET}/${path}`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'image/webp',
+        'x-upsert': 'false'
+      },
+      body: imageState.blob
+    });
+    if (!res.ok) throw new Error('No se ha podido subir la imagen (' + res.status + ').');
+    return `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${path}`;
+  }
+
+  async function submitEntity(payload) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_entity`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ payload })
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let message = '';
+      try { message = JSON.parse(text).message || ''; } catch (_) { /* ignore */ }
+      throw new Error(message || 'El servidor ha rechazado la inscripción (' + res.status + ').');
+    }
+    try { return JSON.parse(text); } catch (_) { return text; }
+  }
+
+  async function onSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const errorBox = form.querySelector('.av-form-error');
+    errorBox.hidden = true;
+
+    for (let i = 0; i < formConfig.steps.length; i++) {
+      if (!validateStep(i)) {
+        currentStep = i;
+        updateNav();
+        validateStep(i);
+        return;
+      }
+    }
+
+    const button = form.querySelector('[data-action=submit]');
+    button.disabled = true;
+    button.textContent = 'Enviando…';
+
+    try {
+      if (!SUPABASE_URL || !SUPABASE_KEY) {
+        throw new Error('El formulario no está configurado (falta config/instance.js).');
+      }
+      const payload = buildPayload(form);
+      const uploaded = await uploadImage();
+      if (uploaded) payload.img = uploaded;
+      const entityId = await submitEntity(payload);
+      showSuccess(payload, entityId);
+    } catch (err) {
+      errorBox.textContent = (err && err.message) || 'Algo ha fallado. Inténtalo de nuevo.';
+      errorBox.hidden = false;
+      button.disabled = false;
+      button.textContent = 'Enviar inscripción';
+    }
+  }
+
+  function showSuccess(payload, entityId) {
+    const published = payload.consent_publication === true;
+    const mapUrl = CFG.mapUrl || '/mapa.html';
+    root.replaceChildren(
+      el('div', { class: 'av-success', role: 'status', tabindex: '-1' },
+        el('h3', { text: '¡Gracias! Hemos recibido tu inscripción.' }),
+        published
+          ? el('p', {},
+              'Tu ficha ya aparece en el mapa con una marca de ',
+              el('span', { class: 'av-pending-chip', text: 'pendiente de verificar' }),
+              '. La quitaremos en cuanto alguien del equipo la revise.')
+          : el('p', { text: 'Como no has autorizado la publicación, la guardamos sin mostrarla en el mapa.' }),
+        entityId ? el('p', { class: 'av-help' }, 'Código de tu ficha: ', el('code', { text: String(entityId) })) : null,
+        el('p', { class: 'av-help', text:
+          'Para cambiar algo o retirarla, escríbenos indicando ese código' +
+          (CFG.contactEmail ? ' a ' + CFG.contactEmail : '') + '.' }),
+        published ? el('a', { class: 'button button-primary', href: mapUrl, text: 'Ver el mapa' }) : null
+      )
+    );
+    root.querySelector('.av-success').focus();
+  }
+
+  /**
+   * Campos con optionsFrom: 'locations' cargan sus opciones de la tabla
+   * pública locations de Supabase. Si falla, se usan las del JSON.
+   */
+  async function loadRemoteOptions(json) {
+    const fields = json.steps.flatMap((s) => s.fields).filter((f) => f.optionsFrom === 'locations');
+    if (!fields.length || !SUPABASE_URL || !SUPABASE_KEY) return json;
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/locations?select=label,area,locality,level&order=label.asc`, {
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const rows = (await res.json()).filter((r) => r.label);
+      if (rows.length) {
+        // Región general primero, luego cada isla/área seguida de sus municipios.
+        const rank = { region: 0, area: 1, locality: 2 };
+        const collator = new Intl.Collator('es');
+        rows.sort((a, b) =>
+          (a.level === 'region' ? -1 : 0) - (b.level === 'region' ? -1 : 0) ||
+          collator.compare(a.area || '', b.area || '') ||
+          (rank[a.level] ?? 3) - (rank[b.level] ?? 3) ||
+          collator.compare(a.label, b.label));
+        const options = rows.map((r) => ({
+          value: r.label,
+          label: r.level === 'locality' ? (r.locality || r.label) : r.level === 'area' ? `${r.label} (toda la isla)` : r.label,
+          group: r.level === 'region' ? '' : (r.area || '')
+        }));
+        fields.forEach((f) => { f.options = options; });
+      }
+    } catch (err) {
+      console.warn('No se han podido cargar las ubicaciones; se usan las del formulario.', err);
+    }
+    return json;
+  }
+
+  /* ---------------------------------------------------------------
+   * Arranque
+   * ------------------------------------------------------------- */
+
+  fetch(FORM_CONFIG_URL)
+    .then((r) => {
+      if (!r.ok) throw new Error('No se ha podido cargar el formulario.');
+      return r.json();
+    })
+    .then((json) => loadRemoteOptions(json))
+    .then((json) => {
+      formConfig = json;
+      render();
+    })
+    .catch((err) => {
+      root.replaceChildren(el('p', { class: 'av-form-error', role: 'alert', text: err.message }));
+    });
+})();

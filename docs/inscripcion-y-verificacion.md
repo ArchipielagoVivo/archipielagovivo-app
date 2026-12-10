@@ -1,0 +1,94 @@
+# Inscripción automática y verificación
+
+Una inscripción aparece en el mapa **en cuanto se envía**, marcada con un
+icono de *pendiente de verificación* sobre su imagen. Cuando alguien del
+equipo la verifica en el panel, el icono desaparece.
+
+```text
+inscripcion/ (formulario por pasos)
+   │  imagen opcional → storage entity-images/pending/<uuid>.webp
+   │  RPC submit_entity(payload) → entity_id
+   ▼
+public.entities  (verification_status = 'pending')
+   │  trigger entities_notify_verifiers → pg_net → Edge Function notify-verifiers
+   │        ├─ correo al equipo verificador (staff admin/verifier o VERIFIER_EMAILS)
+   │        └─ correo de confirmación a quien se inscribe (opcional)
+   ▼
+public.public_entities  (incluye verification_status)
+   ▼
+mapa Leaflet  → map/pending-badge.css + map/pending-badge.js pintan el icono
+   ▲
+panel admin → verificar (verification_status = 'verified') → sin icono
+```
+
+## Piezas de este directorio
+
+| Ruta | Qué es |
+| --- | --- |
+| `inscripcion/index.html` | Página del formulario. Carga `../config/instance.js`. |
+| `inscripcion/form.config.json` | Preguntas, pasos y opciones. **Se edita aquí** para adaptar el formulario a otra instancia. |
+| `inscripcion/form.js` | Motor del formulario: pasos, validación, subida de imagen (redimensiona a WebP ≤1200 px), envío al RPC. Sin dependencias. |
+| `inscripcion/form.css` | Estilos del formulario. |
+| `map/pending-badge.css` | Icono de pendiente: `.av-pending-img` (sobre la imagen), `.av-pending` (marcador), `.av-pending-chip` (etiqueta). |
+| `map/pending-badge.js` | `AVPending.imageHtml(entity)`, `chipHtml`, `decorateMarker`, `isPending`. |
+| `supabase/functions/notify-verifiers/` | Edge Function de avisos por correo (Brevo o Resend). |
+| `supabase/migrations/20261210000002_notify_verifiers.sql` | Trigger que llama a la función al entrar un alta pendiente. |
+
+El esquema base (`entities`, `public_entities`, `submit_entity`, bucket
+`entity-images`, `settings.show_unverified`) está en
+`supabase/migrations/20261210000001_init.sql`.
+
+## Formulario: tipos de campo en `form.config.json`
+
+`text`, `textarea`, `email`, `url`, `tel`, `number`, `select`, `radio`,
+`checkboxes` (se envía como texto separado por comas), `yesno` (true/false),
+`consent` (casilla obligatoria), `image` (archivo o enlace), `group`
+(desplegable con subcampos). Opciones extra: `required`, `help`,
+`maxlength`, `showIf: {campo: valor}`, `showIfFilled: "campo"`,
+`optionsFrom: "locations"` (carga las ubicaciones de Supabase, agrupadas por isla).
+
+Anti-spam: campo trampa oculto `website_confirm` + límite de 5 altas por
+correo y hora en `submit_entity`.
+
+## Mapa: cómo pintar el icono
+
+```html
+<link rel="stylesheet" href="map/pending-badge.css">
+<script src="map/pending-badge.js"></script>
+```
+
+```js
+const marker = L.marker([e.lat, e.lon], {
+  icon: L.divIcon({ className: 'av-marker' + (AVPending.isPending(e) ? ' av-pending' : ''), html: '' })
+});
+marker.bindPopup(`<h3>${e.name}</h3>${AVPending.imageHtml(e)} ${AVPending.chipHtml(e)}`);
+```
+
+Si una ficha pendiente no tiene imagen, conviene mostrar igualmente la
+etiqueta (`chipHtml`) para que se distinga.
+
+## Puesta en marcha de los avisos (una vez por instancia)
+
+1. Desplegar la función: `supabase functions deploy notify-verifiers --no-verify-jwt`
+2. Secretos de la función:
+   ```sh
+   supabase secrets set NOTIFY_SECRET=<valor aleatorio largo> \
+     BREVO_API_KEY=<clave de Brevo>   # o RESEND_API_KEY
+     MAIL_FROM="Archipiélago Vivo <remitente-validado@dominio>" \
+     ADMIN_URL=https://<sitio>/admin/ SITE_NAME="Archipiélago Vivo" \
+     SEND_CONFIRMATION=true
+   ```
+   `VERIFIER_EMAILS` es opcional: si no se pone, se avisa a todo el `staff`
+   con rol `admin` o `verifier`.
+3. En el SQL Editor:
+   ```sql
+   select vault.create_secret('https://<proyecto>.supabase.co/functions/v1/notify-verifiers', 'notify_verifiers_url');
+   select vault.create_secret('<el mismo NOTIFY_SECRET>', 'notify_verifiers_secret');
+   ```
+   Sin estos dos secretos no se envía nada y las altas siguen funcionando.
+
+## Moderación
+
+- Ocultar una ficha: `status = 'hidden'` (desaparece del mapa).
+- Rechazarla: `verification_status = 'rejected'`.
+- No mostrar pendientes en el mapa: `settings.show_unverified = false`.
