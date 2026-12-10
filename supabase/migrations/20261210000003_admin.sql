@@ -78,7 +78,7 @@ as $$
     count(*) filter (where verification_status = 'verified' and status = 'active'),
     count(*) filter (where status <> 'active'),
     count(*) filter (where verification_status = 'rejected')
-  from public.entities
+  from public.items
   where public.is_staff();
 $$;
 

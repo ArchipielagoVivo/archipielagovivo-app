@@ -7,17 +7,18 @@ Este repositorio contiene el código, configuraciones, esquemas de datos, docume
 > **Este repositorio contiene el sistema. No contiene los datos privados de las personas o entidades registradas.**
 
 
-> **Nueva arquitectura (en migración):** el sistema pasa de Google Sheets + Apps Script a **Supabase + páginas estáticas**, y queda como plantilla que cualquiera puede clonar para mapear personas y colectivos de su territorio.
-> Guía paso a paso: [`docs/CLONAR.md`](docs/CLONAR.md).
+> **Nueva arquitectura (en migración):** el sistema pasa de Google Sheets + Apps Script a un **kit genérico sobre Supabase + páginas estáticas**, que sirve para mapear cualquier cosa y que cualquiera puede clonar. Archipiélago Vivo es una instancia más del kit.
+> Guía: [`docs/CLONAR.md`](docs/CLONAR.md).
 >
 > | Carpeta | Contenido |
 > |---|---|
-> | `supabase/` | Esquema, seguridad (RLS), alta pública y almacenamiento de imágenes |
-> | `config/instance.js` | Lo único específico de cada instancia: marca, territorio, capas y textos |
-> | `map/` | Mapa Leaflet con marca de *pendiente de verificación* |
-> | `admin/` | Panel del equipo: entrar con correo, verificar, editar, imágenes, ubicaciones y equipo |
-> | `inscripcion/` | Formulario de alta |
-> | `scripts/` | Migración desde Google Sheets y exportación de datos estáticos |
+> | `supabase/` | Esquema genérico: tipos con campos configurables, elementos, ubicaciones, consentimientos, RLS, alta pública e imágenes |
+> | `config/instance.js` | Marca, encuadre del mapa, capas y textos de la instancia |
+> | `map/` | Mapa Leaflet con filtros por tipo y zona y marca de *pendiente* |
+> | `admin/` | Panel: verificar, editar, imágenes, tipos y campos, ubicaciones, equipo, difusión y ajustes |
+> | `inscripcion/` | Formulario de alta construido a partir de los tipos |
+> | `scripts/` | Importar CSV y exportar datos estáticos |
+> | `instances/archipielago-vivo/` | Lo específico de Archipiélago Vivo: tipos persona y entidad, islas y migración desde la Sheet |
 > | `apps-script/` | Sistema anterior (se mantiene hasta completar la migración) |
 
 ---

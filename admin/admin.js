@@ -8,7 +8,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { initBlog } from './blog.js';
 
 const cfg = window.MAPA_CONFIG;
-const BUCKET = cfg.imagesBucket || 'entity-images';
+const BUCKET = cfg.imagesBucket || 'item-images';
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 
 const $ = (sel) => document.querySelector(sel);
@@ -23,48 +23,20 @@ if (cfg.theme?.logo) $('#ad-logo').src = cfg.theme.logo;
 if (cfg.theme?.primary) document.documentElement.style.setProperty('--p', cfg.theme.primary);
 if (cfg.theme?.accent) document.documentElement.style.setProperty('--a', cfg.theme.accent);
 
-// ---------- Campos editables ----------
-const FIELDS = [
-  ['name', 'Nombre', 'text', 'wide'],
-  ['registration_type', 'Tipo de registro', 'text'],
-  ['category', 'Categoría', 'text'],
-  ['format', 'Formato', 'text'],
-  ['tags', 'Etiquetas', 'text'],
-  ['location_id', 'Ubicación', 'location'],
-  ['founded', 'Fundación', 'text'],
-  ['description', 'Descripción', 'textarea', 'wide'],
-  ['mission', 'Misión', 'textarea', 'wide'],
-  ['activity', 'Actividad', 'textarea'],
-  ['audience', 'Público', 'textarea'],
-  ['needs', 'Necesita', 'textarea'],
-  ['offers', 'Ofrece', 'textarea'],
-  ['territory', 'Territorio de acción', 'text'],
-  ['url', 'Web', 'text'],
-  ['email', 'Correo público', 'email'],
-  ['phone', 'Teléfono', 'text'],
-  ['video', 'Vídeo', 'text'],
-  ['instagram', 'Instagram', 'text'],
-  ['facebook', 'Facebook', 'text'],
-  ['bsky', 'Bluesky', 'text'],
-  ['mastodon', 'Mastodon', 'text'],
-  ['linkedin', 'LinkedIn', 'text'],
-  ['youtube', 'YouTube', 'text'],
-  ['tiktok', 'TikTok', 'text'],
-  ['telegram', 'Telegram', 'text'],
-  ['whatsapp', 'WhatsApp', 'text'],
-  ['x', 'X', 'text'],
-  ['threads', 'Threads', 'text'],
-  ['pixelfed', 'Pixelfed', 'text'],
-  ['github', 'GitHub', 'text'],
-  ['verification_notes', 'Notas internas de verificación', 'textarea', 'wide']
-];
-const PRIVATE_OPTIONS = ['name', 'location', 'description', 'img', 'url', 'email', 'phone', 'video',
-  'instagram', 'facebook', 'whatsapp', 'telegram'];
+// ---------- Tipos de elemento ----------
+// Los campos de cada elemento salen de item_types.fields.
+let types = [];
+const typeOf = (slug) => types.find((t) => t.slug === slug) || { slug, label: slug, fields: [] };
+const FIELD_TYPES = {
+  text: 'Texto corto', textarea: 'Texto largo', url: 'Enlace', email: 'Correo', phone: 'Teléfono',
+  number: 'Número', date: 'Fecha', select: 'Lista (una opción)', multiselect: 'Lista (varias opciones)',
+  boolean: 'Sí / No', social: 'Red social'
+};
 
 // ---------- Estado ----------
 let session = null;
 let me = null; // fila de staff
-let entities = [];
+let entities = []; // elementos (tabla items)
 let locations = [];
 let current = null; // entidad abierta en el editor
 
@@ -75,7 +47,7 @@ const imageUrl = (img) => {
 };
 
 const show = (id) => {
-  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings'].forEach((v) => { $(v).hidden = v !== id; });
+  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types'].forEach((v) => { $(v).hidden = v !== id; });
 };
 
 const flash = (el, text, kind = '') => { el.textContent = text; el.className = 'msg ' + kind; };
@@ -115,17 +87,18 @@ async function route() {
 
   $('#ad-nav').hidden = false;
   $$('#ad-nav [data-admin]').forEach((b) => { b.hidden = me.role !== 'admin'; });
-  await loadLocations();
+  await Promise.all([loadLocations(), loadTypes()]);
   loadOutreachCount();
   await openView('pending');
   openFromHash();
 }
 
-// Enlace directo desde el aviso por correo: …/admin/#/entity/<entity_id>
+// Enlace directo (aviso por correo, «cerca»): …/admin/#/item/<id>
 function openFromHash() {
-  const m = location.hash.match(/^#\/entity\/([A-Za-z0-9-]+)/);
+  const m = location.hash.match(/^#\/(?:item|entity)\/([A-Za-z0-9-]+)/);
   if (!m) return;
-  const e = entities.find((x) => x.entity_id === m[1].toUpperCase());
+  if ($('#editor').open) $('#editor').close();
+  const e = entities.find((x) => x.id === m[1].toUpperCase());
   if (e) openEditor(e);
 }
 window.addEventListener('hashchange', () => { if (me) openFromHash(); });
@@ -174,16 +147,31 @@ async function openView(view) {
   } else if (view === 'outreach') {
     show('#view-outreach');
     await loadOutreach();
+  } else if (view === 'types') {
+    show('#view-types');
+    await loadTypes();
+    renderTypes();
   } else if (view === 'settings') {
     show('#view-settings');
     await loadSettings();
   }
 }
 
-// ---------- Entidades ----------
+// ---------- Elementos ----------
+async function loadTypes() {
+  const { data } = await sb.from('item_types').select('*').order('sort').order('label');
+  types = data || [];
+  const sel = $('#list-type');
+  if (sel) {
+    sel.innerHTML = '<option value="">Todos los tipos</option>' +
+      types.map((t) => `<option value="${esc(t.slug)}">${esc((t.icon ? t.icon + ' ' : '') + (t.label_plural || t.label))}</option>`).join('');
+    sel.hidden = types.length < 2;
+  }
+}
+
 async function loadEntities() {
   $('#list').innerHTML = '<p class="empty">Cargando…</p>';
-  const { data, error } = await sb.from('entities').select('*').order('created_at', { ascending: false });
+  const { data, error } = await sb.from('items').select('*').order('created_at', { ascending: false });
   if (error) { $('#list').innerHTML = `<p class="empty">Error: ${esc(error.message)}</p>`; return; }
   entities = data;
   updateCounts();
@@ -215,23 +203,28 @@ function locLabel(id) {
 
 function renderList() {
   const f = $('#list-filter').value;
+  const ty = $('#list-type')?.value || '';
   const q = norm($('#list-search').value);
-  const rows = entities.filter((e) => matchesFilter(e, f)).filter((e) =>
-    !q || norm([e.name, e.entity_id, e.municipality, e.island, e.category, e.contributor_email, e.email].join(' ')).includes(q));
+  const rows = entities
+    .filter((e) => matchesFilter(e, f))
+    .filter((e) => !ty || e.type === ty)
+    .filter((e) => !q || norm([e.name, e.id, e.locality, e.area, e.contributor_email, e.contributor_name,
+      ...Object.values(e.data || {}).map((v) => [].concat(v).join(' '))].join(' ')).includes(q));
 
   if (!rows.length) {
     $('#list').innerHTML = `<p class="empty">${f === 'pending' ? 'No hay nada pendiente de verificar. 🎉' : 'Sin resultados.'}</p>`;
     return;
   }
   $('#list').innerHTML = rows.map((e) => {
+    const t = typeOf(e.type);
     const img = imageUrl(e.img);
-    const place = [e.municipality, e.island].filter(Boolean).join(', ') || locLabel(e.location_id);
+    const place = [e.locality, e.area].filter(Boolean).join(', ') || locLabel(e.location_id);
     const when = new Date(e.created_at).toLocaleDateString(cfg.locale || 'es');
-    return `<button class="item" data-id="${esc(e.entity_id)}">
-      ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span class="noimg">${esc((e.name || '?')[0].toUpperCase())}</span>`}
+    return `<button class="item" data-id="${esc(e.id)}">
+      ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span class="noimg" style="color:${esc(t.color || '')}">${esc(t.icon || (e.name || '?')[0].toUpperCase())}</span>`}
       <span><h3>${esc(e.name)}</h3>
-      <span class="sub">${esc([e.category, place].filter(Boolean).join(' · '))}</span><br>
-      <span class="sub">Alta: ${esc(when)} · ${esc(e.entity_id)}</span><br>
+      <span class="sub">${esc([t.label, place].filter(Boolean).join(' · '))}</span><br>
+      <span class="sub">Alta: ${esc(when)} · ${esc(e.id)}</span><br>
       ${statusBadge(e)}</span>
     </button>`;
   }).join('');
@@ -239,94 +232,170 @@ function renderList() {
 
 $('#list').addEventListener('click', (ev) => {
   const b = ev.target.closest('.item');
-  if (b) openEditor(entities.find((e) => e.entity_id === b.dataset.id));
+  if (b) openEditor(entities.find((e) => e.id === b.dataset.id));
 });
 $('#list-filter').addEventListener('change', renderList);
+$('#list-type')?.addEventListener('change', renderList);
 $('#list-search').addEventListener('input', renderList);
 $('#new-entity').addEventListener('click', () => openEditor(null));
 
 // ---------- Editor ----------
-function fieldHtml([key, label, type, cls]) {
-  const v = current?.[key] ?? '';
-  const wrap = (inner) => `<label class="${cls || ''}">${esc(label)}${inner}</label>`;
-  if (type === 'textarea') return wrap(`<textarea name="${key}">${esc(v)}</textarea>`);
-  if (type === 'location') {
-    const opts = locations.map((l) => `<option value="${l.id}" ${l.id === v ? 'selected' : ''}>${esc(l.label)}${l.area && l.area !== l.label ? ' (' + esc(l.area) + ')' : ''}</option>`).join('');
-    return wrap(`<select name="${key}"><option value="">—</option>${opts}</select>`);
+function inputFor(f, v) {
+  const name = 'data.' + f.key;
+  const req = f.required ? ' required' : '';
+  const ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : '';
+  switch (f.type) {
+    case 'textarea': return `<textarea name="${name}"${req}${ph}>${esc(v ?? '')}</textarea>`;
+    case 'select': return `<select name="${name}"${req}><option value="">—</option>${(f.options || []).map((o) =>
+      `<option ${String(v) === String(o) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    case 'multiselect': {
+      const set = new Set([].concat(v || []));
+      return `<span class="opts">${(f.options || []).map((o) =>
+        `<label class="check"><input type="checkbox" name="${name}" value="${esc(o)}" ${set.has(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</span>`;
+    }
+    case 'boolean': return `<select name="${name}"><option value="">—</option><option value="true" ${v === true ? 'selected' : ''}>Sí</option><option value="false" ${v === false ? 'selected' : ''}>No</option></select>`;
+    case 'number': return `<input type="number" step="any" name="${name}" value="${esc(v ?? '')}"${req}>`;
+    case 'date': return `<input type="date" name="${name}" value="${esc(v ?? '')}"${req}>`;
+    case 'email': return `<input type="email" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
+    case 'url': return `<input type="url" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
+    case 'phone': return `<input type="tel" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
+    default: return `<input type="text" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
   }
-  return wrap(`<input type="${type}" name="${key}" value="${esc(v)}">`);
 }
 
-function openEditor(entity) {
-  current = entity ? { ...entity } : { private_fields: [], status: 'active', verification_status: 'pending', source: 'manual' };
-  $('#ed-title').textContent = entity ? entity.name : 'Nueva entidad';
+function renderEditorFields() {
+  const t = typeOf(current.type);
+  const data = current.data || {};
   const priv = new Set(current.private_fields || []);
-  $('#ed-fields').innerHTML = FIELDS.map(fieldHtml).join('') +
-    `<fieldset><legend>No publicar estos datos</legend>${PRIVATE_OPTIONS.map((k) =>
-      `<label><input type="checkbox" name="private" value="${k}" ${priv.has(k) ? 'checked' : ''}> ${esc(labelFor(k))}</label>`).join('')}</fieldset>`;
+  const locOpts = locations.map((l) => `<option value="${l.id}" ${l.id === current.location_id ? 'selected' : ''}>${esc(l.label)}${l.area && l.area !== l.label ? ' (' + esc(l.area) + ')' : ''}</option>`).join('');
+  const privOptions = [['location', 'Ubicación exacta'], ['img', 'Imagen'],
+    ...t.fields.filter((f) => f.can_be_private).map((f) => [f.key, f.label])];
+
+  let lastSection = null;
+  const fieldsHtml = t.fields.map((f) => {
+    const head = f.section && f.section !== lastSection ? `<h3 class="wide sec">${esc(f.section)}</h3>` : '';
+    lastSection = f.section || lastSection;
+    const wide = f.type === 'textarea' || f.type === 'multiselect' ? 'wide' : '';
+    const note = f.public === false ? ' <small>(solo equipo)</small>' : '';
+    return head + `<label class="${wide}">${esc(f.label)}${f.required ? ' *' : ''}${note}${inputFor(f, data[f.key])}</label>`;
+  }).join('');
+
+  $('#ed-fields').innerHTML =
+    `<label class="wide">Nombre *<input name="name" value="${esc(current.name ?? '')}" required></label>
+     <label>Tipo<select name="type">${types.map((x) => `<option value="${esc(x.slug)}" ${x.slug === current.type ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+     <label>Ubicación<select name="location_id"><option value="">—</option>${locOpts}</select></label>
+     <label>Latitud exacta (opcional)<input name="lat" inputmode="decimal" value="${esc(current.lat ?? '')}"></label>
+     <label>Longitud exacta (opcional)<input name="lon" inputmode="decimal" value="${esc(current.lon ?? '')}"></label>` +
+    fieldsHtml +
+    `<fieldset><legend>No publicar estos datos</legend>${privOptions.map(([k, l]) =>
+      `<label><input type="checkbox" name="private" value="${esc(k)}" ${priv.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>
+     <label class="wide">Notas internas de verificación<textarea name="verification_notes">${esc(current.verification_notes ?? '')}</textarea></label>`;
+
+  $('#ed-fields [name="type"]').onchange = (ev) => {
+    Object.assign(current, readForm());
+    current.type = ev.target.value;
+    renderEditorFields();
+  };
+}
+
+function openEditor(item) {
+  current = item
+    ? { ...item, data: { ...(item.data || {}) } }
+    : { type: types[0]?.slug, data: {}, private_fields: [], status: 'active', verification_status: 'pending', source: 'manual' };
+  if (!types.length) { alert('Primero crea al menos un tipo en la pestaña Tipos.'); return; }
+  $('#ed-title').textContent = item ? item.name : 'Nuevo elemento';
+  renderEditorFields();
   const img = imageUrl(current.img);
   if (img) { $('#ed-img').src = img; $('#ed-img').alt = 'Imagen de ' + (current.name || ''); }
   else { $('#ed-img').removeAttribute('src'); $('#ed-img').alt = ''; }
-  $('#ed-facts').innerHTML = entity ? [
-    ['ID', entity.entity_id],
-    ['Estado', entity.verification_status + ' / ' + entity.status],
-    ['Ubicación escrita', entity.location_text],
-    ['Quién la dio de alta', [entity.contributor_creator, entity.contributor_email].filter(Boolean).join(' · ')],
-    ['Origen', entity.source],
-    ['Alta', new Date(entity.created_at).toLocaleString(cfg.locale || 'es')],
-    ['Verificada', entity.verified_at ? new Date(entity.verified_at).toLocaleString(cfg.locale || 'es') : '']
-  ].filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') : '';
+  $('#ed-facts').innerHTML = item ? [
+    ['ID', item.id],
+    ['Estado', item.verification_status + ' / ' + item.status],
+    ['Ubicación escrita', item.location_text],
+    ['Quién lo dio de alta', [item.contributor_name, item.contributor_email].filter(Boolean).join(' · ')],
+    ['Origen', item.source],
+    ['Alta', new Date(item.created_at).toLocaleString(cfg.locale || 'es')],
+    ['Verificado', item.verified_at ? new Date(item.verified_at).toLocaleString(cfg.locale || 'es') : '']
+  ].filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') +
+    `<dt>Cerca (2 km)</dt><dd><button type="button" id="ed-near" class="linklike">Ver qué hay cerca</button><span id="ed-near-out"></span></dd>` : '';
+  $('#ed-near')?.addEventListener('click', showNear);
   $('#ed-file').value = '';
   flash($('#ed-msg'), '');
   $('#ed-verify').hidden = current.verification_status === 'verified' && current.status === 'active';
-  $('#ed-reject').hidden = !entity || current.verification_status === 'rejected';
+  $('#ed-reject').hidden = !item || current.verification_status === 'rejected';
   $('#ed-hide').textContent = current.status === 'active' ? 'Ocultar' : 'Volver a mostrar';
-  $('#ed-hide').hidden = !entity;
+  $('#ed-hide').hidden = !item;
   $('#editor').showModal();
 }
 
-function labelFor(k) {
-  return (FIELDS.find((f) => f[0] === k)?.[1]) || ({ location: 'Ubicación exacta', img: 'Imagen' }[k]) || k;
+async function showNear() {
+  const out = $('#ed-near-out');
+  out.textContent = ' Buscando…';
+  const { data, error } = await sb.rpc('items_near', { p_item: current.id, p_radius_m: 2000 });
+  if (error) { out.textContent = ' ' + error.message; return; }
+  out.innerHTML = data.length
+    ? '<ul class="near">' + data.map((n) => `<li><a href="#/item/${esc(n.id)}">${esc(n.name)}</a> · ${esc(typeOf(n.type).label)} · ${n.distance_m < 1000 ? n.distance_m + ' m' : (n.distance_m / 1000).toFixed(1) + ' km'}</li>`).join('') + '</ul>'
+    : ' Nada a menos de 2 km.';
 }
 
 function readForm() {
-  const fd = new FormData($('#edit-form'));
-  const patch = {};
-  FIELDS.forEach(([key, , type]) => {
-    let v = fd.get(key);
-    v = typeof v === 'string' ? v.trim() : v;
-    if (type === 'location') {
-      patch.location_id = v ? Number(v) : null;
-      const loc = locations.find((l) => l.id === patch.location_id);
-      patch.island = loc?.area || null;
-      patch.municipality = loc?.locality || null;
-    } else {
-      patch[key] = v === '' ? null : v;
+  const form = $('#edit-form');
+  const fd = new FormData(form);
+  const t = typeOf(fd.get('type') || current.type);
+  const num = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null; };
+  const data = {};
+  t.fields.forEach((f) => {
+    const name = 'data.' + f.key;
+    let v;
+    if (f.type === 'multiselect') v = fd.getAll(name);
+    else {
+      v = fd.get(name);
+      v = typeof v === 'string' ? v.trim() : v;
+      if (f.type === 'number') v = num(v);
+      if (f.type === 'boolean') v = v === 'true' ? true : v === 'false' ? false : null;
     }
+    if (v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)) data[f.key] = v;
   });
-  patch.private_fields = fd.getAll('private');
-  return patch;
+  const locId = fd.get('location_id') ? Number(fd.get('location_id')) : null;
+  const loc = locations.find((l) => l.id === locId);
+  return {
+    name: String(fd.get('name') || '').trim(),
+    type: t.slug,
+    location_id: locId,
+    area: loc?.area || null,
+    locality: loc?.locality || null,
+    lat: num(fd.get('lat')),
+    lon: num(fd.get('lon')),
+    data,
+    private_fields: fd.getAll('private'),
+    verification_notes: String(fd.get('verification_notes') || '').trim() || null
+  };
 }
 
 async function save(extra = {}) {
   const msg = $('#ed-msg');
   const patch = { ...readForm(), ...extra };
   if (!patch.name) { flash(msg, 'El nombre es obligatorio.', 'err'); return false; }
+  const missing = typeOf(patch.type).fields.filter((f) => f.required && patch.data[f.key] === undefined).map((f) => f.label);
+  if (missing.length) { flash(msg, 'Falta: ' + missing.join(', '), 'err'); return false; }
+  if ((patch.lat === null) !== (patch.lon === null)) { flash(msg, 'Pon latitud y longitud, o ninguna.', 'err'); return false; }
   flash(msg, 'Guardando…');
 
-  let id = current.entity_id;
+  let id = current.id;
   if (id) {
-    const { error } = await sb.from('entities').update(patch).eq('entity_id', id);
+    const { error } = await sb.from('items').update(patch).eq('id', id);
     if (error) { flash(msg, error.message, 'err'); return false; }
   } else {
-    const { data, error } = await sb.from('entities').insert({ ...patch, source: 'manual' }).select('entity_id').single();
+    const { data, error } = await sb.from('items').insert({ ...patch, source: 'manual' }).select('id').single();
     if (error) { flash(msg, error.message, 'err'); return false; }
-    id = data.entity_id;
+    id = data.id;
     // Alta manual: queda constancia de quién la autoriza.
-    await sb.from('consents').insert({
-      entity_id: id, purpose: 'publication', status: 'granted', source: 'manual',
-      recorded_by: session.user.email, notes: 'Alta manual desde el panel'
-    });
+    if (typeOf(patch.type).requires_publication_consent) {
+      await sb.from('consents').insert({
+        item_id: id, purpose: 'publication', status: 'granted', source: 'manual',
+        recorded_by: session.user.email, notes: 'Alta manual desde el panel'
+      });
+    }
   }
 
   const file = $('#ed-file').files[0];
@@ -335,17 +404,17 @@ async function save(extra = {}) {
     const path = `${id}/logo.${ext}`;
     const up = await sb.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type });
     if (up.error) { flash(msg, 'Datos guardados, pero la imagen falló: ' + up.error.message, 'err'); return false; }
-    await sb.from('entities').update({ img: path }).eq('entity_id', id);
+    await sb.from('items').update({ img: path }).eq('id', id);
   }
 
-  current.entity_id = id;
+  current.id = id;
   return true;
 }
 
 // Al verificar, la imagen subida desde el formulario (pending/…) se mueve
-// a <entity_id>/logo.<ext> para que tenga una URL estable.
+// a <id>/logo.<ext> para que tenga una URL estable.
 async function adoptPendingImage(id) {
-  const { data } = await sb.from('entities').select('img').eq('entity_id', id).single();
+  const { data } = await sb.from('items').select('img').eq('id', id).single();
   // Acepta la ruta (pending/…) o la URL pública completa de este bucket.
   const marker = `/storage/v1/object/public/${BUCKET}/`;
   let img = data?.img || '';
@@ -355,7 +424,7 @@ async function adoptPendingImage(id) {
   const target = `${id}/logo.${ext}`;
   await sb.storage.from(BUCKET).remove([target]);
   const { error } = await sb.storage.from(BUCKET).move(img, target);
-  if (!error) await sb.from('entities').update({ img: target }).eq('entity_id', id);
+  if (!error) await sb.from('items').update({ img: target }).eq('id', id);
 }
 
 async function closeAndRefresh() {
@@ -364,11 +433,11 @@ async function closeAndRefresh() {
 }
 
 $('#ed-close').onclick = () => $('#editor').close();
-$('#editor').addEventListener('close', () => { if (location.hash.startsWith('#/entity/')) history.replaceState(null, '', location.pathname); });
+$('#editor').addEventListener('close', () => { if (/^#\/(item|entity)\//.test(location.hash)) history.replaceState(null, '', location.pathname); });
 $('#ed-save').onclick = async () => { if (await save()) closeAndRefresh(); };
 $('#ed-verify').onclick = async () => {
   if (!(await save({ verification_status: 'verified', status: 'active' }))) return;
-  await adoptPendingImage(current.entity_id);
+  await adoptPendingImage(current.id);
   closeAndRefresh();
 };
 $('#ed-hide').onclick = async () => {
@@ -472,13 +541,13 @@ async function loadOutreach() {
   announcements = data;
   loadOutreachCount();
   if (!data.length) { box.innerHTML = '<p class="empty">Nada por aquí.</p>'; return; }
-  const names = new Map(entities.map((e) => [e.entity_id, e.name]));
+  const names = new Map(entities.map((e) => [e.id, e.name]));
   box.innerHTML = data.map((a) => {
     const editable = a.status === 'draft' || a.status === 'approved';
     const results = a.results && Object.keys(a.results).length ? `<pre>${esc(JSON.stringify(a.results, null, 2))}</pre>` : '';
     return `<article class="ann" data-id="${a.id}">
       <header>
-        <strong>${esc(names.get(a.entity_id) || a.entity_id)}</strong>
+        <strong>${esc(names.get(a.item_id) || a.item_id)}</strong>
         <span class="badge">${esc(CHANNEL[a.channel] || a.channel)}</span>
         <span class="badge b-${esc(a.status)}">${esc(ANN_STATUS[a.status] || a.status)}</span>
         <button data-act="open" class="ghost" title="Abrir ficha">↗</button>
@@ -522,7 +591,7 @@ $('#out-list').addEventListener('click', async (ev) => {
     if (error) alert(error.message); else loadOutreach();
   };
   switch (btn.dataset.act) {
-    case 'open': { const e = entities.find((x) => x.entity_id === a.entity_id); if (e) openEditor(e); break; }
+    case 'open': { const e = entities.find((x) => x.id === a.item_id); if (e) openEditor(e); break; }
     case 'copy': copy(body, btn); break;
     case 'save': update({}); break;
     case 'approve': update({ status: 'approved' }); break;
@@ -530,7 +599,7 @@ $('#out-list').addEventListener('click', async (ev) => {
     case 'retry': update({ status: 'draft', error: null }); break;
     case 'mentions': {
       const box = card.querySelector('.mentions');
-      const { data, error } = await sb.rpc('social_mentions', { network: 'instagram', exclude_entity: a.entity_id });
+      const { data, error } = await sb.rpc('social_mentions', { network: 'instagram', exclude_item: a.item_id });
       if (error) { alert(error.message); return; }
       if (!settings) settings = (await sb.from('settings').select('*').single()).data;
       const per = settings?.social_mentions_per_comment || 10;
@@ -579,6 +648,144 @@ $('#settings-form').addEventListener('submit', async (ev) => {
   const { error } = await sb.from('settings').update(patch).eq('id', true);
   if (error) flash($('#set-msg'), error.message, 'err');
   else { flash($('#set-msg'), 'Guardado.', 'ok'); loadSettings(); }
+});
+
+// ---------- Tipos (editor) ----------
+let editingType = null;
+
+function renderTypes() {
+  $('#type-form').hidden = true;
+  $('#types-list').innerHTML = types.length ? types.map((t) => {
+    const n = entities.filter((e) => e.type === t.slug).length;
+    return `<button class="type-card" data-slug="${esc(t.slug)}" style="border-left-color:${esc(t.color)}">
+      <span class="ic">${esc(t.icon || '•')}</span>
+      <span><strong>${esc(t.label_plural || t.label)}</strong><br>
+      <span class="sub">${t.fields.length} campos · ${n} en el mapa · ${t.visibility === 'staff' ? 'solo equipo' : 'público'}</span></span>
+    </button>`;
+  }).join('') : '<p class="empty">Aún no hay tipos. Crea el primero.</p>';
+}
+
+$('#types-list').addEventListener('click', (ev) => {
+  const b = ev.target.closest('.type-card');
+  if (b) openType(types.find((t) => t.slug === b.dataset.slug));
+});
+$('#type-new').addEventListener('click', () => openType(null));
+$('#type-cancel').addEventListener('click', () => { $('#type-form').hidden = true; });
+
+const slugify = (s) => norm(s).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+
+function openType(t) {
+  editingType = t ? { ...structuredClone(t), fields: t.fields.map((x) => ({ ...x, _saved: true })) } : {
+    slug: '', label: '', label_plural: '', icon: '', color: cfg.theme?.primary || '#0f5c6e', sort: (types.length + 1) * 10,
+    visibility: 'public', public_precision: 'exact', public_submission: true, requires_publication_consent: true,
+    description: '', fields: []
+  };
+  const f = $('#type-form');
+  ['slug', 'label', 'label_plural', 'icon', 'color', 'sort', 'visibility', 'public_precision', 'description'].forEach((k) => {
+    f.elements[k].value = editingType[k] ?? '';
+  });
+  f.elements.public_submission.checked = !!editingType.public_submission;
+  f.elements.requires_publication_consent.checked = !!editingType.requires_publication_consent;
+  f.elements.slug.readOnly = !!t;
+  $('#type-title').textContent = t ? 'Editar «' + t.label + '»' : 'Nuevo tipo';
+  flash($('#type-msg'), '');
+  renderFields();
+  f.hidden = false;
+  f.scrollIntoView({ behavior: 'smooth' });
+}
+
+$('#type-form').elements.label.addEventListener('input', (ev) => {
+  const f = $('#type-form');
+  if (!f.elements.slug.readOnly) f.elements.slug.value = slugify(ev.target.value).replace(/_/g, '-');
+});
+
+function renderFields() {
+  const opts = (sel) => Object.entries(FIELD_TYPES).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  $('#fields-body').innerHTML = editingType.fields.map((fl, i) => `<tr data-i="${i}">
+    <td><input data-k="label" value="${esc(fl.label)}" required></td>
+    <td><input data-k="key" value="${esc(fl.key)}" pattern="[a-z0-9_]+" required size="10"></td>
+    <td><select data-k="type">${opts(fl.type || 'text')}</select></td>
+    <td><input data-k="options" value="${esc((fl.options || []).join(', '))}" placeholder="a, b, c" ${['select', 'multiselect'].includes(fl.type) ? '' : 'disabled'}></td>
+    <td><input data-k="section" value="${esc(fl.section || '')}" size="10"></td>
+    <td><input type="checkbox" data-k="required" ${fl.required ? 'checked' : ''}></td>
+    <td><input type="checkbox" data-k="public" ${fl.public !== false ? 'checked' : ''}></td>
+    <td><input type="checkbox" data-k="can_be_private" ${fl.can_be_private ? 'checked' : ''}></td>
+    <td class="mv"><button type="button" data-mv="-1" title="Subir">↑</button><button type="button" data-mv="1" title="Bajar">↓</button><button type="button" data-del class="danger" title="Quitar">✕</button></td>
+  </tr>`).join('') || '<tr><td colspan="9" class="hint">Sin campos todavía: el nombre, la ubicación y la imagen ya vienen incluidos.</td></tr>';
+}
+
+$('#fields-body').addEventListener('input', (ev) => {
+  const tr = ev.target.closest('tr[data-i]');
+  if (!tr) return;
+  const fl = editingType.fields[+tr.dataset.i];
+  const k = ev.target.dataset.k;
+  if (ev.target.type === 'checkbox') fl[k] = ev.target.checked;
+  else if (k === 'options') fl.options = ev.target.value.split(',').map((x) => x.trim()).filter(Boolean);
+  else fl[k] = ev.target.value;
+  if (k === 'label' && !fl._keyTouched && !fl._saved) {
+    fl.key = slugify(ev.target.value);
+    tr.querySelector('[data-k="key"]').value = fl.key;
+  }
+  if (k === 'key') fl._keyTouched = true;
+  if (k === 'type') renderFields();
+});
+$('#fields-body').addEventListener('click', (ev) => {
+  const tr = ev.target.closest('tr[data-i]');
+  if (!tr) return;
+  const i = +tr.dataset.i;
+  const list = editingType.fields;
+  if (ev.target.dataset.del !== undefined) {
+    if (list[i]._saved && !confirm('Si quitas este campo, sus datos dejan de verse (no se borran). ¿Seguir?')) return;
+    list.splice(i, 1);
+  } else if (ev.target.dataset.mv) {
+    const j = i + Number(ev.target.dataset.mv);
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+  } else return;
+  renderFields();
+});
+$('#field-add').addEventListener('click', () => {
+  const last = editingType.fields[editingType.fields.length - 1];
+  editingType.fields.push({ key: '', label: '', type: 'text', section: last?.section || '', public: true });
+  renderFields();
+  $('#fields-body tr:last-child [data-k="label"]').focus();
+});
+
+$('#type-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const msg = $('#type-msg');
+  const keys = editingType.fields.map((x) => x.key);
+  if (keys.some((k) => !/^[a-z0-9_]+$/.test(k))) { flash(msg, 'Cada campo necesita una clave con minúsculas, números o _.', 'err'); return; }
+  if (new Set(keys).size !== keys.length) { flash(msg, 'Hay dos campos con la misma clave.', 'err'); return; }
+  const row = {
+    slug: f.elements.slug.value.trim(),
+    label: f.elements.label.value.trim(),
+    label_plural: f.elements.label_plural.value.trim() || null,
+    icon: f.elements.icon.value.trim() || null,
+    color: f.elements.color.value,
+    sort: Number(f.elements.sort.value) || 0,
+    visibility: f.elements.visibility.value,
+    public_precision: f.elements.public_precision.value,
+    public_submission: f.elements.public_submission.checked,
+    requires_publication_consent: f.elements.requires_publication_consent.checked,
+    description: f.elements.description.value.trim() || null,
+    fields: editingType.fields.map(({ _keyTouched, _saved, ...fl }) => {
+      const out = { key: fl.key, label: fl.label, type: fl.type || 'text' };
+      if (['select', 'multiselect'].includes(out.type)) out.options = fl.options || [];
+      if (fl.section) out.section = fl.section;
+      if (fl.required) out.required = true;
+      if (fl.public === false) out.public = false;
+      if (fl.can_be_private) out.can_be_private = true;
+      ['help', 'placeholder', 'show_label'].forEach((k) => { if (fl[k]) out[k] = fl[k]; });
+      return out;
+    })
+  };
+  flash(msg, 'Guardando…');
+  const { error } = await sb.from('item_types').upsert(row, { onConflict: 'slug' });
+  if (error) { flash(msg, error.message, 'err'); return; }
+  await loadTypes();
+  renderTypes();
 });
 
 boot();

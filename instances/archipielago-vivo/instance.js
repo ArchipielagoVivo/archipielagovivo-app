@@ -14,7 +14,7 @@ window.MAPA_CONFIG = {
 
   supabaseUrl: 'https://TU-PROYECTO.supabase.co',
   supabaseAnonKey: 'TU-CLAVE-ANON',
-  imagesBucket: 'entity-images',
+  imagesBucket: 'item-images',
 
   theme: {
     primary: '#0f5c6e',

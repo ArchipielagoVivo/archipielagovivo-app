@@ -14,6 +14,7 @@
       <button data-view="pending" class="active">Por verificar <span id="ad-n-pending" class="pill"></span></button>
       <button data-view="all">Todas</button>
       <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
+      <button data-view="types" data-admin>Tipos</button>
       <button data-view="blog">Blog</button>
       <button data-view="locations">Ubicaciones</button>
       <button data-view="team">Equipo</button>
@@ -50,9 +51,53 @@
           <option value="rejected">Rechazadas</option>
           <option value="all">Todas</option>
         </select>
+        <select id="list-type" aria-label="Tipo" hidden></select>
         <button id="new-entity" class="primary">+ Añadir a mano</button>
       </div>
       <div id="list" class="grid" aria-live="polite"></div>
+    </section>
+
+    <section id="view-types" hidden>
+      <div class="card">
+        <h2>Qué se mapea</h2>
+        <p class="hint">Cada tipo es una clase de cosa en el mapa (personas, colectivos, puntos de recogida, herramientas…) con sus propios campos. El formulario público y las fichas del mapa se construyen solos a partir de aquí.</p>
+        <div id="types-list" class="grid"></div>
+        <button id="type-new" class="primary">+ Nuevo tipo</button>
+      </div>
+      <form id="type-form" class="card" hidden>
+        <h2 id="type-title">Tipo</h2>
+        <div class="two">
+          <label>Nombre (singular) <input name="label" required placeholder="Punto de recogida"></label>
+          <label>Nombre (plural) <input name="label_plural" placeholder="Puntos de recogida"></label>
+          <label>Identificador <input name="slug" required pattern="[a-z0-9][a-z0-9_-]{0,40}" placeholder="punto-recogida"></label>
+          <label>Icono (emoji) <input name="icon" maxlength="4" placeholder="♻️"></label>
+          <label>Color <input name="color" type="color" value="#0f5c6e"></label>
+          <label>Orden <input name="sort" type="number" value="0"></label>
+          <label>Quién lo ve
+            <select name="visibility"><option value="public">Todo el mundo, en el mapa</option><option value="staff">Solo el equipo</option></select></label>
+          <label>Precisión de la ubicación pública
+            <select name="public_precision">
+              <option value="exact">Punto exacto</option>
+              <option value="locality">Solo el municipio o barrio</option>
+              <option value="area">Solo la zona</option>
+              <option value="region">Solo el territorio</option>
+            </select></label>
+        </div>
+        <label class="check"><input type="checkbox" name="public_submission"> Se puede dar de alta desde el formulario público</label>
+        <label class="check"><input type="checkbox" name="requires_publication_consent"> Pedir autorización de publicación (cuando representa a personas)</label>
+        <label>Descripción para el formulario <textarea name="description" rows="2"></textarea></label>
+        <h3>Campos</h3>
+        <table class="table fields-table">
+          <thead><tr><th>Nombre visible</th><th>Clave</th><th>Tipo</th><th>Opciones</th><th>Sección</th><th title="Obligatorio">Oblig.</th><th title="Se publica">Público</th><th title="Quien da de alta puede ocultarlo">Puede ocultarse</th><th></th></tr></thead>
+          <tbody id="fields-body"></tbody>
+        </table>
+        <button type="button" id="field-add">+ Añadir campo</button>
+        <div class="row-end">
+          <span id="type-msg" class="msg" role="status"></span>
+          <button type="button" id="type-cancel">Cancelar</button>
+          <button class="primary">Guardar tipo</button>
+        </div>
+      </form>
     </section>
 
     <section id="view-blog" hidden>

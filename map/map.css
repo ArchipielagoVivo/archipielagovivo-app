@@ -29,3 +29,6 @@ body { display: flex; flex-direction: column; }
 .mv-popup h4 { margin: .7rem 0 .2rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--mv-primary); }
 .mv-popup .mv-tags { font-size: .8rem; color: #666; }
 .mv-popup .mv-about { font-size: .8rem; color: #555; }
+.mv-filter strong { display: block; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; margin-bottom: .2rem; color: var(--mv-primary); }
+.mv-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .2rem; vertical-align: middle; }
+.mv-marker.no-img { font-size: 1.1rem; }
