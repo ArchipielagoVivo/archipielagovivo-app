@@ -6,6 +6,21 @@ Este repositorio contiene el código, configuraciones, esquemas de datos, docume
 
 > **Este repositorio contiene el sistema. No contiene los datos privados de las personas o entidades registradas.**
 
+
+> **Migración en curso a Supabase:** la Google Sheet y Apps Script se sustituyen por una base de datos Supabase y páginas estáticas propias.
+>
+> | Carpeta | Contenido |
+> |---|---|
+> | `supabase/` | Esquema, seguridad (RLS), alta pública, avisos, difusión y datos iniciales (`seed/`) |
+> | `config/site.js` | Configuración del sitio: Supabase, colores, mapa e islas, textos |
+> | `map/` | Mapa Leaflet con filtros por tipo e isla y marca de *pendiente de verificación* |
+> | `inscripcion/` | Formulario de alta |
+> | `admin/` | Panel del equipo: verificar, editar, imágenes, tipos y campos, ubicaciones, equipo, difusión y ajustes |
+> | `scripts/` | Migración desde la Google Sheet, importación CSV y exportación de datos estáticos |
+> | `apps-script/` | Sistema anterior (se mantiene hasta completar la migración) |
+>
+> Puesta en marcha de avisos y difusión: [`docs/inscripcion-y-verificacion.md`](docs/inscripcion-y-verificacion.md).
+
 ---
 
 ## Índice
