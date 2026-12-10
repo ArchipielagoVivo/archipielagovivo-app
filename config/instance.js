@@ -8,6 +8,8 @@ window.MAPA_CONFIG = {
   tagline: 'Personas, colectivos y proyectos que cuidan, transforman y sostienen Canarias',
   siteUrl: 'https://archipielagovivo.org',
   contactEmail: '',
+  privacyUrl: 'https://archipielagovivo.org/privacidad.html',
+  formTypes: ['persona', 'entidad'],
   locale: 'es',
 
   supabaseUrl: 'https://TU-PROYECTO.supabase.co',

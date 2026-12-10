@@ -1,6 +1,6 @@
 # Montar tu propio mapa vivo
 
-Esta guía sirve para que cualquier colectivo monte un mapa de personas, colectivos y proyectos como Archipiélago Vivo, con inscripción pública, verificación por un equipo y un mapa web. No hace falta servidor propio: todo funciona con **Supabase** (base de datos, acceso del equipo e imágenes, plan gratuito) y **GitHub Pages** (las páginas web).
+Esta guía sirve para que cualquier colectivo monte un mapa de personas, colectivos y proyectos con inscripción pública, verificación por un equipo y un mapa web. No hace falta servidor propio: todo funciona con **Supabase** (base de datos, acceso del equipo e imágenes, plan gratuito) y **GitHub Pages** (las páginas web).
 
 Tiempo aproximado: 45 minutos.
 
@@ -81,7 +81,7 @@ Sigue `docs/inscripcion-y-verificacion.md`: despliegas la función `notify-verif
 SUPABASE_URL=… SUPABASE_ANON_KEY=… node scripts/export-public-data.mjs --out map --map-url https://tu-sitio/map/
 ```
 
-Genera `entities.json` y un GeoJSON por capa. En Archipiélago Vivo los publica el repositorio `data` cada hora.
+Genera `entities.json` y un GeoJSON por capa. Puedes publicarlos cada hora desde otro repositorio con una GitHub Action.
 
 ## 9. Blog (opcional)
 
@@ -101,7 +101,7 @@ Si ya tienes los datos en la hoja del sistema anterior:
 3. Haz primero un ensayo, que no escribe nada:
 
    ```bash
-   node scripts/migrate-from-sheets.mjs --dir ../export --img-dir ../img --default-location "Canarias" --dry-run
+   node scripts/migrate-from-sheets.mjs --dir ../export --img-dir ../img --default-location "Nombre de tu región" --dry-run
    ```
 
    Revisa los avisos: ubicaciones que no se reconocen y entidades publicadas sin consentimiento registrado.
@@ -109,7 +109,7 @@ Si ya tienes los datos en la hoja del sistema anterior:
 
    ```bash
    SUPABASE_URL=https://xxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=… \
-   node scripts/migrate-from-sheets.mjs --dir ../export --img-dir ../img --default-location "Canarias"
+   node scripts/migrate-from-sheets.mjs --dir ../export --img-dir ../img --default-location "Nombre de tu región"
    ```
 
 Se puede repetir sin duplicar nada. Las entidades conservan su `entity_id`, así que los enlaces antiguos `?feature=ID` siguen abriendo la ficha en el nuevo mapa.

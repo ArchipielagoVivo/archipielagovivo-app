@@ -75,7 +75,7 @@ const imageUrl = (img) => {
 };
 
 const show = (id) => {
-  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team'].forEach((v) => { $(v).hidden = v !== id; });
+  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings'].forEach((v) => { $(v).hidden = v !== id; });
 };
 
 const flash = (el, text, kind = '') => { el.textContent = text; el.className = 'msg ' + kind; };
@@ -114,7 +114,9 @@ async function route() {
   }
 
   $('#ad-nav').hidden = false;
+  $$('#ad-nav [data-admin]').forEach((b) => { b.hidden = me.role !== 'admin'; });
   await loadLocations();
+  loadOutreachCount();
   await openView('pending');
   openFromHash();
 }
@@ -169,6 +171,12 @@ async function openView(view) {
   } else if (view === 'team') {
     show('#view-team');
     await loadTeam();
+  } else if (view === 'outreach') {
+    show('#view-outreach');
+    await loadOutreach();
+  } else if (view === 'settings') {
+    show('#view-settings');
+    await loadSettings();
   }
 }
 
@@ -426,6 +434,151 @@ $('#team-form').addEventListener('submit', async (ev) => {
   if (error) { alert(error.message); return; }
   ev.target.reset();
   loadTeam();
+});
+
+// ---------- Difusión ----------
+// Tabla public.announcements: la rellena la base de datos al verificar.
+const CHANNEL = { social: 'Redes sociales', whatsapp: 'WhatsApp', newsletter: 'Correo' };
+const ANN_STATUS = { draft: 'Por revisar', approved: 'Aprobada', published: 'Publicada', failed: 'Error', skipped: 'Descartada' };
+let announcements = [];
+let settings = null;
+
+const toLocalInput = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+async function loadOutreachCount() {
+  const { count, error } = await sb.from('announcements').select('id', { count: 'exact', head: true })
+    .eq('status', 'draft').in('channel', ['social', 'whatsapp']);
+  if (error) { $('#ad-nav [data-view="outreach"]').hidden = true; return; }
+  $('#ad-n-outreach').textContent = count || '';
+}
+
+async function loadOutreach() {
+  const box = $('#out-list');
+  box.innerHTML = '<p class="empty">Cargando…</p>';
+  const status = $('#out-filter').value;
+  const channel = $('#out-channel').value;
+  let q = sb.from('announcements').select('*').eq('status', status).order('scheduled_for', { ascending: true, nullsFirst: false });
+  q = channel ? q.eq('channel', channel) : q.in('channel', ['social', 'whatsapp']);
+  const { data, error } = await q;
+  if (error) {
+    box.innerHTML = `<p class="empty">La difusión aún no está activada en esta base de datos (${esc(error.message)}).</p>`;
+    return;
+  }
+  announcements = data;
+  loadOutreachCount();
+  if (!data.length) { box.innerHTML = '<p class="empty">Nada por aquí.</p>'; return; }
+  const names = new Map(entities.map((e) => [e.entity_id, e.name]));
+  box.innerHTML = data.map((a) => {
+    const editable = a.status === 'draft' || a.status === 'approved';
+    const results = a.results && Object.keys(a.results).length ? `<pre>${esc(JSON.stringify(a.results, null, 2))}</pre>` : '';
+    return `<article class="ann" data-id="${a.id}">
+      <header>
+        <strong>${esc(names.get(a.entity_id) || a.entity_id)}</strong>
+        <span class="badge">${esc(CHANNEL[a.channel] || a.channel)}</span>
+        <span class="badge b-${esc(a.status)}">${esc(ANN_STATUS[a.status] || a.status)}</span>
+        <button data-act="open" class="ghost" title="Abrir ficha">↗</button>
+      </header>
+      <textarea data-f="body" rows="6" ${editable ? '' : 'readonly'}>${esc(a.body)}</textarea>
+      <div class="row">
+        ${a.channel === 'social' ? `<label>Publicar el <input type="datetime-local" data-f="scheduled_for" value="${esc(toLocalInput(a.scheduled_for))}" ${editable ? '' : 'readonly'}></label>` : ''}
+        <button data-act="copy">Copiar texto</button>
+        ${a.channel !== 'newsletter' ? '<button data-act="mentions">Copiar menciones de Instagram</button>' : ''}
+        ${editable ? '<button data-act="save">Guardar</button>' : ''}
+        ${a.status === 'draft' ? '<button data-act="approve" class="primary">Aprobar</button>' : ''}
+        ${editable ? '<button data-act="skip" class="danger">Descartar</button>' : ''}
+        ${a.status === 'failed' || a.status === 'skipped' ? '<button data-act="retry">Volver a revisar</button>' : ''}
+      </div>
+      ${a.error ? `<p class="msg err">${esc(a.error)}</p>` : ''}
+      ${a.published_at ? `<p class="hint">Publicada el ${esc(new Date(a.published_at).toLocaleString(cfg.locale || 'es'))}</p>` : ''}
+      ${results}
+      <div class="mentions" hidden></div>
+    </article>`;
+  }).join('');
+}
+
+const copy = async (text, btn) => {
+  try { await navigator.clipboard.writeText(text); } catch { prompt('Copia el texto:', text); return; }
+  const old = btn.textContent; btn.textContent = '¡Copiado!'; setTimeout(() => { btn.textContent = old; }, 1500);
+};
+
+$('#out-filter').addEventListener('change', loadOutreach);
+$('#out-channel').addEventListener('change', loadOutreach);
+$('#out-list').addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('button[data-act]');
+  if (!btn) return;
+  const card = btn.closest('.ann');
+  const a = announcements.find((x) => String(x.id) === card.dataset.id);
+  const body = card.querySelector('[data-f="body"]').value;
+  const when = card.querySelector('[data-f="scheduled_for"]')?.value;
+  const patch = { body };
+  if (when !== undefined) patch.scheduled_for = when ? new Date(when).toISOString() : null;
+  const update = async (extra) => {
+    const { error } = await sb.from('announcements').update({ ...patch, ...extra }).eq('id', a.id);
+    if (error) alert(error.message); else loadOutreach();
+  };
+  switch (btn.dataset.act) {
+    case 'open': { const e = entities.find((x) => x.entity_id === a.entity_id); if (e) openEditor(e); break; }
+    case 'copy': copy(body, btn); break;
+    case 'save': update({}); break;
+    case 'approve': update({ status: 'approved' }); break;
+    case 'skip': update({ status: 'skipped' }); break;
+    case 'retry': update({ status: 'draft', error: null }); break;
+    case 'mentions': {
+      const box = card.querySelector('.mentions');
+      const { data, error } = await sb.rpc('social_mentions', { network: 'instagram', exclude_entity: a.entity_id });
+      if (error) { alert(error.message); return; }
+      if (!settings) settings = (await sb.from('settings').select('*').single()).data;
+      const per = settings?.social_mentions_per_comment || 10;
+      const handles = data.map((m) => '@' + m.handle.replace(/^@/, ''));
+      if (!handles.length) { box.innerHTML = '<p class="hint">Ninguna ficha verificada tiene Instagram todavía.</p>'; box.hidden = false; return; }
+      const blocks = [];
+      for (let i = 0; i < handles.length; i += per) blocks.push(handles.slice(i, i + per).join(' '));
+      box.innerHTML = `<p class="hint">${handles.length} cuentas en ${blocks.length} comentario(s):</p>` +
+        blocks.map((b, i) => `<div><code>${esc(b)}</code><button type="button" data-copy="${i}">Copiar ${i + 1}</button></div>`).join('');
+      box.hidden = false;
+      box.onclick = (e2) => { const i = e2.target.dataset.copy; if (i !== undefined) copy(blocks[i], e2.target); };
+      break;
+    }
+  }
+});
+
+// ---------- Ajustes ----------
+async function loadSettings() {
+  const { data, error } = await sb.from('settings').select('*').single();
+  if (error) { flash($('#set-msg'), error.message, 'err'); return; }
+  settings = data;
+  const f = $('#settings-form');
+  Array.from(f.elements).forEach((el) => {
+    if (!el.name) return;
+    const has = Object.prototype.hasOwnProperty.call(data, el.name);
+    (el.closest('label') || el).hidden = !has;
+    if (!has) return;
+    const v = data[el.name];
+    if (el.type === 'checkbox') el.checked = !!v;
+    else el.value = Array.isArray(v) ? v.join(', ') : (v ?? '');
+  });
+  $('#set-last-sent').textContent = data.newsletter_last_sent_at
+    ? new Date(data.newsletter_last_sent_at).toLocaleString(cfg.locale || 'es') : 'nunca';
+}
+
+$('#settings-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const patch = {};
+  Array.from(ev.target.elements).forEach((el) => {
+    if (!el.name || !settings || !Object.prototype.hasOwnProperty.call(settings, el.name)) return;
+    if (el.type === 'checkbox') patch[el.name] = el.checked;
+    else if (el.type === 'number') patch[el.name] = el.value === '' ? null : Number(el.value);
+    else if (el.name === 'newsletter_list_ids') patch[el.name] = el.value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(Number.isFinite);
+    else patch[el.name] = el.value.trim() === '' ? null : el.value.trim();
+  });
+  const { error } = await sb.from('settings').update(patch).eq('id', true);
+  if (error) flash($('#set-msg'), error.message, 'err');
+  else { flash($('#set-msg'), 'Guardado.', 'ok'); loadSettings(); }
 });
 
 boot();

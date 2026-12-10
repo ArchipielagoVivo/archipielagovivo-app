@@ -13,9 +13,11 @@
     <nav id="ad-nav" hidden>
       <button data-view="pending" class="active">Por verificar <span id="ad-n-pending" class="pill"></span></button>
       <button data-view="all">Todas</button>
+      <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
       <button data-view="blog">Blog</button>
       <button data-view="locations">Ubicaciones</button>
       <button data-view="team">Equipo</button>
+      <button data-view="settings" data-admin>Ajustes</button>
     </nav>
     <div id="ad-user" class="ad-user"></div>
   </header>
@@ -81,6 +83,47 @@
           <button class="primary">Añadir</button>
         </form>
       </div>
+    </section>
+
+    <section id="view-outreach" hidden>
+      <div class="toolbar">
+        <select id="out-filter" aria-label="Filtrar difusión">
+          <option value="draft">Por revisar</option>
+          <option value="approved">Aprobadas</option>
+          <option value="published">Publicadas</option>
+          <option value="failed">Con error</option>
+          <option value="skipped">Descartadas</option>
+        </select>
+        <select id="out-channel" aria-label="Canal">
+          <option value="">Redes y WhatsApp</option>
+          <option value="social">Redes sociales</option>
+          <option value="whatsapp">WhatsApp</option>
+          <option value="newsletter">Correo</option>
+        </select>
+      </div>
+      <div id="out-list" class="stack" aria-live="polite"></div>
+    </section>
+
+    <section id="view-settings" hidden>
+      <form id="settings-form" class="card">
+        <h2>Ajustes</h2>
+        <label class="check"><input type="checkbox" name="show_unverified"> Mostrar en el mapa las altas pendientes de verificar (con icono)</label>
+        <div class="two">
+          <label>Dirección pública del mapa <input name="public_map_url" type="url" placeholder="https://example.org/map/"></label>
+          <label>Enlace de invitación a WhatsApp <input name="whatsapp_invite_url" type="url"></label>
+          <label>Hora de publicación en redes <input name="social_post_hour" type="number" min="0" max="23"></label>
+          <label>Zona horaria <input name="social_timezone" placeholder="Europe/Madrid"></label>
+          <label>Menciones por comentario <input name="social_mentions_per_comment" type="number" min="1" max="20"></label>
+          <label>Días entre correos <input name="newsletter_interval_days" type="number" min="1" max="90"></label>
+          <label>Listas de correo (ids separados por comas) <input name="newsletter_list_ids"></label>
+          <label>Versión de los textos de consentimiento <input name="consent_version"></label>
+        </div>
+        <label>Plantilla de bienvenida en redes
+          <textarea name="social_welcome_template" rows="5"></textarea>
+        </label>
+        <p class="hint">Huecos disponibles: {name}, {place}, {place_suffix}, {format}, {mission}, {map_url}. Último correo enviado: <span id="set-last-sent">nunca</span>.</p>
+        <button class="primary">Guardar ajustes</button> <span id="set-msg" class="msg" role="status"></span>
+      </form>
     </section>
 
     <section id="view-team" hidden>

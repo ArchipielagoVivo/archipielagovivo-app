@@ -6,7 +6,7 @@
  *      data            → data.csv
  *      _locations      → _locations.csv
  *      _consents       → _consents.csv   (opcional)
- * 2. (Opcional) Clona el repo de imágenes, p. ej. ArchipielagoVivo/img.
+ * 2. (Opcional) Clona el repo de imágenes, p. ej. tu repositorio de imágenes.
  * 3. Ejecuta primero en seco para revisar:
  *      node scripts/migrate-from-sheets.mjs --dir ./export --img-dir ../img --dry-run
  *    y después de verdad:
@@ -32,7 +32,7 @@ const opt = (name, def) => {
 const DIR = opt('dir', './export');
 const IMG_DIR = opt('img-dir', null);
 const DRY = !!opt('dry-run', false);
-const DEFAULT_LOCATION = opt('default-location', null); // p. ej. "Canarias"
+const DEFAULT_LOCATION = opt('default-location', null); // nombre de la ubicación general (región)
 const BUCKET = opt('bucket', 'entity-images');
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
