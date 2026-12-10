@@ -90,25 +90,41 @@
     return safeUrl(v);
   };
 
+  // Ficha: misma estructura que la plantilla de uMap del sistema anterior.
+  const section = function (title, items) {
+    const body = items.filter(Boolean).join('');
+    return body ? '<h4>' + esc(title) + '</h4>' + body : '';
+  };
+  const row = function (label, value) {
+    return value ? '<p><strong>' + esc(label) + ':</strong> ' + esc(value) + '</p>' : '';
+  };
+
   const popupHtml = function (e) {
     const pending = e.verification_status === 'pending';
     const img = imageUrl(e.img);
-    const place = [e.municipality, e.island].filter(Boolean).join(', ');
+    const place = e.municipality || e.island;
     const links = SOCIAL.map(function (pair) {
       const u = e[pair[0]] ? socialUrl(pair[0], e[pair[0]]) : null;
       return u ? '<li><a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(pair[1]) + '</a></li>' : '';
     }).join('');
     const email = e.email ? '<li><a href="mailto:' + esc(e.email) + '">Correo</a></li>' : '';
+    const phone = e.phone ? '<li><a href="tel:' + esc(String(e.phone).replace(/\s/g, '')) + '">' + esc(e.phone) + '</a></li>' : '';
     const share = location.origin + location.pathname + '?entity=' + encodeURIComponent(e.entity_id);
+    const verifiedAt = e.verified_at ? new Date(e.verified_at).toLocaleDateString(cfg.locale || 'es') : '';
+    const chip = window.AVPending ? window.AVPending.chipHtml(e) : '';
     return '<div class="mv-popup">' +
-      (img ? '<div class="mv-img' + (pending ? ' av-pending-img' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>' : '') +
       '<h3>' + esc(e.name) + '</h3>' +
-      (window.AVPending ? window.AVPending.chipHtml(e) : '') +
-      '<p class="mv-meta">' + esc([e.category, place].filter(Boolean).join(' · ')) + '</p>' +
-      (e.description ? '<p>' + esc(e.description) + '</p>' : '') +
-      (e.needs ? '<p><strong>Necesita:</strong> ' + esc(e.needs) + '</p>' : '') +
-      (e.offers ? '<p><strong>Ofrece:</strong> ' + esc(e.offers) + '</p>' : '') +
-      '<ul class="mv-links">' + links + email + '</ul>' +
+      (img ? '<div class="mv-img' + (pending ? ' av-pending-img' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>' : '') +
+      ([e.format, e.category].some(Boolean) ? '<p class="mv-meta"><em>' + esc([e.format, e.category].filter(Boolean).join(' · ')) + '</em></p>' : '') +
+      (place ? '<p class="mv-meta">📍 ' + esc(place) + '</p>' : '') +
+      (e.tags ? '<p class="mv-tags">' + esc(e.tags) + '</p>' : '') +
+      section('Qué es', [e.description ? '<p>' + esc(e.description) + '</p>' : '', row('Propósito', e.mission)]) +
+      section('Qué hace', [row('Actividad', e.activity), row('Público', e.audience), row('Territorio', e.territory), row('Desde', e.founded)]) +
+      section('Comunidad', [row('Necesita', e.needs), row('Ofrece', e.offers)]) +
+      section('Contacto y enlaces', [(links + email + phone) ? '<ul class="mv-links">' + links + email + phone + '</ul>' : '']) +
+      '<h4>Sobre esta ficha</h4>' +
+      '<p class="mv-about">ID ' + esc(e.entity_id) + ' · ' +
+        (pending ? chip || esc(cfg.pendingLabel || 'Pendiente de verificación') : 'Verificada' + (verifiedAt ? ' el ' + esc(verifiedAt) : '')) + '</p>' +
       '<div class="mv-share"><a href="' + esc(share) + '">Enlace a esta ficha</a></div>' +
       '</div>';
   };
@@ -185,7 +201,7 @@
       if (typeof e.lat !== 'number' || typeof e.lon !== 'number') return;
       const marker = L.marker(spread(e), { icon: markerIcon(e), title: e.name });
       if (window.AVPending) window.AVPending.decorateMarker(marker, e);
-      marker.bindPopup(function () { return popupHtml(e); }, { maxWidth: 280 });
+      marker.bindPopup(function () { return popupHtml(e); }, { maxWidth: 300, maxHeight: 420 });
       const text = [e.name, e.category, e.tags, e.description, e.municipality, e.island, e.activity]
         .join(' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       all.push({ e: e, marker: marker, text: text });

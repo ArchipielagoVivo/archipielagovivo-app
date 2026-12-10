@@ -26,3 +26,6 @@ body { display: flex; flex-direction: column; }
 .mv-error { position: absolute; z-index: 1000; top: 4rem; left: 50%; transform: translateX(-50%); background: #fff3cd; padding: .6rem 1rem; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
 .leaflet-control-layers label { display: block; margin: .1rem 0; }
 @media (max-width: 600px) { .leaflet-control-layers { max-height: 40vh; overflow: auto; } }
+.mv-popup h4 { margin: .7rem 0 .2rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--mv-primary); }
+.mv-popup .mv-tags { font-size: .8rem; color: #666; }
+.mv-popup .mv-about { font-size: .8rem; color: #555; }
