@@ -5,6 +5,7 @@
  * La seguridad la ponen las políticas RLS de Supabase, no esta página.
  */
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { initBlog } from './blog.js';
 
 const cfg = window.MAPA_CONFIG;
 const BUCKET = cfg.imagesBucket || 'item-images';
@@ -46,10 +47,12 @@ const imageUrl = (img) => {
 };
 
 const show = (id) => {
-  ['#view-login', '#view-noaccess', '#view-list', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types'].forEach((v) => { $(v).hidden = v !== id; });
+  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types'].forEach((v) => { $(v).hidden = v !== id; });
 };
 
 const flash = (el, text, kind = '') => { el.textContent = text; el.className = 'msg ' + kind; };
+
+const blog = initBlog({ sb, cfg, esc, norm, flash, getSession: () => session });
 
 // ---------- Sesión ----------
 async function boot() {
@@ -132,6 +135,9 @@ async function openView(view) {
     $('#list-filter').value = view === 'pending' ? 'pending' : 'all';
     show('#view-list');
     await loadEntities();
+  } else if (view === 'blog') {
+    show('#view-blog');
+    await blog.load();
   } else if (view === 'locations') {
     show('#view-locations');
     renderLocations();

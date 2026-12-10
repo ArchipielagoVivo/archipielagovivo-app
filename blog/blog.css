@@ -1,0 +1,27 @@
+/* ARCHIPIÉLAGO VIVO · BLOG PÚBLICO · estilos neutros, se adaptan con --blog-accent */
+.blog-root { --blog-accent: var(--p, #0f5c6e); --blog-line: #dde2e0; --blog-muted: #5b6461; }
+.blog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
+.blog-card { display: flex; flex-direction: column; gap: .4rem; }
+.blog-card > a { color: inherit; text-decoration: none; }
+.blog-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; background: #eef1ef; }
+.blog-card-noimg { display: block; height: 6px; border-radius: 999px; background: var(--blog-accent); opacity: .35; }
+.blog-card h2 { font-size: 1.2rem; margin: .7rem 0 0; line-height: 1.3; }
+.blog-card > a:hover h2, .blog-card > a:focus-visible h2 { color: var(--blog-accent); text-decoration: underline; }
+.blog-card p { margin: 0; }
+.blog-meta { color: var(--blog-muted); font-size: .9rem; }
+.blog-tags a { color: var(--blog-accent); font-size: .88rem; text-decoration: none; margin-right: .4rem; }
+.blog-tags a:hover { text-decoration: underline; }
+.blog-empty, .blog-filter { color: var(--blog-muted); }
+.blog-more { text-align: center; margin-top: 2rem; }
+.blog-more button { font: inherit; padding: .6rem 1.2rem; border-radius: 999px; border: 1px solid var(--blog-accent); background: #fff; color: var(--blog-accent); cursor: pointer; }
+.blog-rss { margin-top: 2rem; font-size: .9rem; }
+.blog-post { max-width: 42rem; margin: 0 auto; }
+.blog-post h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.15; margin: .5rem 0; }
+.blog-cover { width: 100%; height: auto; border-radius: 14px; margin: 1rem 0; }
+.blog-summary { font-size: 1.15rem; color: #333; }
+.blog-share { border-top: 1px solid var(--blog-line); padding-top: 1rem; margin-top: 2rem; font-size: .92rem; }
+.prose { font-size: 1.07rem; line-height: 1.7; }
+.prose img { max-width: 100%; height: auto; border-radius: 10px; }
+.prose h2 { margin-top: 2rem; line-height: 1.25; }
+.prose blockquote { margin: 1.5rem 0; padding: .25rem 1.25rem; border-left: 4px solid var(--blog-accent); color: #444; }
+.prose a { color: var(--blog-accent); }
