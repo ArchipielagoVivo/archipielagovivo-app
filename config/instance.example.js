@@ -12,6 +12,8 @@ window.MAPA_CONFIG = {
   tagline: 'Personas y colectivos que cuidan el territorio',
   siteUrl: 'https://example.org',
   contactEmail: 'hola@example.org',
+  privacyUrl: '',
+  formTypes: ['persona', 'entidad'],
   locale: 'es',
 
   supabaseUrl: 'https://TU-PROYECTO.supabase.co',
