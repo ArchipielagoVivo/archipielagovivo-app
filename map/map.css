@@ -1,0 +1,27 @@
+:root { --mv-primary: #0f5c6e; --mv-accent: #f4a259; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; }
+.mv-header { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; background: var(--mv-primary); color: #fff; flex-wrap: wrap; }
+.mv-brand { display: flex; align-items: center; gap: .5rem; color: inherit; text-decoration: none; font-weight: 700; }
+.mv-brand img { height: 32px; width: auto; }
+.mv-brand img:not([src]) { display: none; }
+#mv-search { flex: 1 1 220px; max-width: 420px; padding: .45rem .7rem; border-radius: 999px; border: 0; font-size: 1rem; }
+.mv-count { font-size: .85rem; opacity: .85; }
+#map { flex: 1; }
+
+.mv-marker { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--mv-primary); background: #fff center/cover no-repeat; box-shadow: 0 1px 4px rgba(0,0,0,.35); position: relative; }
+.mv-marker.no-img { display: grid; place-items: center; font-weight: 700; color: var(--mv-primary); }
+
+.mv-popup { width: 260px; }
+.mv-popup .mv-img { position: relative; margin: -.2rem 0 .5rem; }
+.mv-popup .mv-img img { width: 100%; max-height: 160px; object-fit: contain; background: #f4f4f4; border-radius: 6px; display: block; }
+.mv-popup h3 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.mv-popup .mv-meta { margin: 0 0 .5rem; color: #555; font-size: .85rem; }
+.mv-popup p { margin: .3rem 0; font-size: .9rem; line-height: 1.35; }
+.mv-popup .mv-links { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; padding: 0; list-style: none; }
+.mv-popup .mv-links a { display: inline-block; padding: .15rem .5rem; border-radius: 999px; background: #eef4f5; color: var(--mv-primary); text-decoration: none; font-size: .8rem; }
+.mv-popup .mv-share { font-size: .8rem; margin-top: .5rem; }
+.mv-error { position: absolute; z-index: 1000; top: 4rem; left: 50%; transform: translateX(-50%); background: #fff3cd; padding: .6rem 1rem; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.leaflet-control-layers label { display: block; margin: .1rem 0; }
+@media (max-width: 600px) { .leaflet-control-layers { max-height: 40vh; overflow: auto; } }

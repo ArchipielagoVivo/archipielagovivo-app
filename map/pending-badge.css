@@ -1,0 +1,19 @@
+/* Icono de "pendiente de verificación".
+   Lo afina el hilo de inscripción/verificación; esta es la versión base. */
+.av-pending::after,
+.av-pending-img::after {
+  content: "?";
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--mv-accent, #f4a259);
+  color: #1a1a1a;
+  font: 700 11px/16px system-ui, sans-serif;
+  text-align: center;
+  border: 2px solid #fff;
+}
+.av-pending-img::after { right: 6px; top: 6px; width: 22px; height: 22px; line-height: 22px; font-size: 14px; }
+.av-pending-note { font-size: .8rem; color: #7a4b00; background: #fff4e0; padding: .15rem .45rem; border-radius: 4px; display: inline-block; }
