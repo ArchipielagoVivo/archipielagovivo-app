@@ -43,7 +43,7 @@ el aviso y la difusión no necesitan cambios.
 `text`, `textarea`, `url`, `email`, `phone`, `number`, `date`, `select`,
 `multiselect` (se envía como lista), `boolean` (Sí/No), `social` (va al paso
 "Redes y enlaces" y se usa para las menciones). Opciones: `required`, `help`,
-`placeholder`, `section` (agrupa en pasos), `can_be_private` (aparece en
+`placeholder`, `section` (agrupa en pasos), `submit: false` (no se pregunta en el formulario público; lo rellena el equipo), `can_be_private` (aparece en
 "¿Qué NO quieres que se publique?").
 
 Imagen: rechaza la de menos de 300 px de lado y avisa por debajo de 600 px,
