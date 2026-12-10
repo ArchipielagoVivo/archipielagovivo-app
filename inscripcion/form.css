@@ -1,3 +1,57 @@
+/* Base mínima para que la página funcione sin la hoja de estilos del sitio.
+   Una instancia puede añadir la suya con MAPA_CONFIG.stylesheets. */
+
+:root {
+  --color-text: #111;
+  --color-muted: #5f665f;
+  --color-soft: #f4f7f2;
+  --color-primary: #d8ead3;
+  --color-primary-dark: #23442c;
+  --color-border: #d8ddd5;
+  --radius: 1rem;
+  --shadow: 0 1rem 3rem rgba(0, 0, 0, 0.06);
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--color-text);
+  line-height: 1.6;
+}
+
+.container { width: min(100% - 2rem, 1120px); margin-inline: auto; }
+.narrow { max-width: 760px; }
+.section { padding: clamp(2rem, 6vw, 4rem) 0; }
+.section-muted { background: var(--color-soft); }
+.eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.8rem; color: var(--color-muted); margin: 0; }
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  padding: 0 1rem;
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid var(--color-border);
+}
+.brand { display: inline-flex; gap: 0.6rem; align-items: center; font-weight: 750; text-decoration: none; color: inherit; }
+.brand img { height: 32px; width: auto; }
+
+.button {
+  display: inline-block;
+  padding: 0.7rem 1.2rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-primary-dark);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button-primary { background: var(--color-primary-dark); color: #fff; }
+.button-secondary { background: #fff; color: var(--color-primary-dark); }
+
 /* Formulario de inscripción por pasos */
 
 .av-form-root {

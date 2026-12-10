@@ -1,61 +1,56 @@
 # Inscripción automática y verificación
 
-Una inscripción aparece en el mapa **en cuanto se envía**, marcada con un
+Un item inscrito aparece en el mapa **en cuanto se envía**, marcada con un
 icono de *pendiente de verificación* sobre su imagen. Cuando alguien del
 equipo la verifica en el panel, el icono desaparece.
 
 ```text
 inscripcion/ (formulario por pasos)
    │  imagen opcional → storage entity-images/pending/<uuid>.webp
-   │  RPC submit_entity(payload) → entity_id
+   │  RPC submit_item(payload) → id
    ▼
-public.entities  (verification_status = 'pending')
+public.items  (verification_status = 'pending')
    │  trigger entities_notify_verifiers → pg_net → Edge Function notify-verifiers
    │        ├─ correo al equipo verificador (staff admin/verifier o VERIFIER_EMAILS)
    │        └─ correo de confirmación a quien se inscribe (opcional)
    ▼
-public.public_entities  (incluye verification_status)
+public.public_items  (incluye verification_status)
    ▼
 mapa Leaflet  → map/pending-badge.css + map/pending-badge.js pintan el icono
    ▲
 panel admin → verificar (verification_status = 'verified') → sin icono
 ```
 
-## Piezas de este directorio
+## Piezas
 
 | Ruta | Qué es |
 | --- | --- |
-| `inscripcion/index.html` | Página del formulario. Carga `../config/instance.js`. |
-| `inscripcion/forms/persona.json`, `forms/entidad.json` | Un formulario por tipo, con sus preguntas, pasos y textos. **Se editan aquí** para adaptarlos a otra instancia. Para añadir un tipo: nuevo JSON y su nombre en `MAPA_CONFIG.formTypes`. |
-| `inscripcion/form.js` | Motor del formulario: pasos, validación, subida de imagen (redimensiona a WebP ≤1200 px), envío al RPC. Sin dependencias. |
-| `inscripcion/form.css` | Estilos del formulario. |
-| `map/pending-badge.css` | Icono de pendiente: `.av-pending-img` (sobre la imagen), `.av-pending` (marcador), `.av-pending-chip` (etiqueta). |
-| `map/pending-badge.js` | `AVPending.imageHtml(entity)`, `chipHtml`, `decorateMarker`, `isPending`. |
-| `supabase/functions/notify-verifiers/` | Edge Function de avisos por correo (Brevo o Resend). |
-| `supabase/migrations/20261210000002_notify_verifiers.sql` | Trigger que llama a la función al entrar un alta pendiente. |
+| `inscripcion/index.html` | Página del formulario. Carga `../config/instance.js` (o la de la instancia). Textos con `signupTitle`, `signupIntro`, `pendingLabel`; estilos propios con `stylesheets` y `theme`. |
+| `inscripcion/form.js` | Genera el formulario **a partir de `public.item_types`**: un selector con los tipos abiertos al público y, para cada tipo, pasos por `section` de sus `fields`. Añade siempre nombre, ubicación (de `locations`), imagen, datos de contacto, campos privados y consentimientos (`MAPA_CONFIG.consents`). Envía a `submit_item`. Sin dependencias. |
+| `inscripcion/form.css` | Estilos base del formulario. |
+| `map/pending-badge.css` / `.js` | Icono de pendiente: `.av-pending-img`, `.av-pending`, `.av-pending-chip`. |
+| `supabase/functions/notify-verifiers/` | Aviso al equipo verificador y confirmación a quien se inscribe (Brevo o Resend). |
+| `supabase/functions/announce/` | Difusión de items verificados (redes, Telegram, borrador de correo). |
+| `supabase/migrations/…0002_notify_verifiers.sql` | Trigger de aviso al insertar en `items`. |
+| `supabase/migrations/…0004_announcements.sql` | Cola de difusión al verificar. |
 
-El esquema base (`entities`, `public_entities`, `submit_entity`, bucket
-`entity-images`, `settings.show_unverified`) está en
-`supabase/migrations/20261210000001_init.sql`.
+Cualquier cosa se puede mapear (personas, puntos de recogida, herramientas…):
+basta con añadir una fila a `item_types` con sus `fields`. El formulario,
+el aviso y la difusión no necesitan cambios.
 
-## Formulario: estructura de `forms/<tipo>.json`
+### Tipos de campo (`item_types.fields[].type`)
 
-`title`, `fixed` (valores que se envían siempre, p. ej. `registration_type`) y `steps[]`.
+`text`, `textarea`, `url`, `email`, `phone`, `number`, `date`, `select`,
+`multiselect` (se envía como lista), `boolean` (Sí/No), `social` (va al paso
+"Redes y enlaces" y se usa para las menciones). Opciones: `required`, `help`,
+`placeholder`, `section` (agrupa en pasos), `can_be_private` (aparece en
+"¿Qué NO quieres que se publique?").
 
-### Tipos de campo
+Imagen: rechaza la de menos de 300 px de lado y avisa por debajo de 600 px,
+tanto si se sube (se convierte a WebP ≤1200 px en `entity-images/pending/`)
+como si se pega un enlace.
 
-`text`, `textarea`, `email`, `url`, `tel`, `number`, `select`, `radio`,
-`checkboxes` (se envía como texto separado por comas), `yesno` (true/false),
-`consent` (casilla obligatoria), `image` (archivo o enlace), `group`
-(desplegable con subcampos). Opciones extra: `required`, `help`,
-`maxlength`, `showIf: {campo: valor}`, `showIfFilled: "campo"`,
-`optionsFrom: "locations"` (carga las ubicaciones de Supabase, agrupadas por isla).
-En `image`: `minSide` (rechaza imágenes con el lado corto menor, 300 px) y
-`recommendedSide` (avisa por debajo, 600 px). También avisa si el enlace pegado
-es una imagen pequeña o no se puede abrir.
-
-Anti-spam: campo trampa oculto `website_confirm` + límite de 5 altas por
-correo y hora en `submit_entity`.
+Anti-spam: campo trampa `website_confirm` y límite de altas por correo en `submit_item`.
 
 ## Mapa: cómo pintar el icono
 
@@ -109,12 +104,12 @@ la migración `20261210000004_announcements.sql` crea tres anuncios en
 | Canal | Estado inicial | Qué pasa |
 | --- | --- | --- |
 | `newsletter` | `approved` | Entra en el siguiente resumen. Cada `settings.newsletter_interval_days` (14) la función `announce` crea un **borrador de campaña en Brevo** con todas las fichas nuevas. No se envía solo: se revisa y se envía desde Brevo. |
-| `social` | `draft` | Texto de bienvenida (`settings.social_welcome_template`) programado para la próxima `social_post_hour` (10:00 hora canaria). Al aprobarlo en el panel (`status = 'approved'`), `announce` lo publica en **Bluesky, Mastodon y Telegram** y responde con las menciones al resto de fichas verificadas, en bloques de 10. |
+| `social` | `draft` | Texto de bienvenida (`settings.social_welcome_template`, admite `{name}`, `{type}`, `{place}`, `{map_url}` y cualquier `{clave}` de `data`) programado para la próxima `social_post_hour` (10:00 hora canaria). Al aprobarlo en el panel (`status = 'approved'`), `announce` lo publica en **Bluesky, Mastodon y Telegram** y responde con las menciones al resto de fichas verificadas, en bloques de 10. |
 | `whatsapp` | `draft` | Mismo texto, para copiar a mano en la comunidad (WhatsApp no permite publicar automáticamente sin pagar). |
 
 Si la ficha se oculta o se rechaza, sus anuncios pendientes pasan a `skipped`.
 
-Menciones: `public.social_mentions(red, excluir)` devuelve los perfiles
+Menciones: `public.social_mentions(red, excluir)` devuelve los perfiles (de `data->>red`)
 (normalizados desde enlaces o @usuario) de las fichas públicas verificadas
 que no los marcaron como privados. Sirve también para copiar las menciones
 de Instagram desde el panel.
@@ -134,10 +129,13 @@ supabase secrets set \
 
 ```sql
 update public.settings set
-  public_map_url      = 'https://archipielagovivo.org/map/',
+  public_map_url      = 'https://<sitio>/map/',
+  social_timezone     = 'Europe/Madrid',
   newsletter_list_ids = '{<id de la lista de Brevo>}',
   whatsapp_invite_url = 'https://chat.whatsapp.com/…';
 ```
+
+Ejemplo real: `instances/archipielago-vivo/settings.sql`.
 
 En GitHub, secretos `SUPABASE_URL` y `NOTIFY_SECRET` para el workflow
 `.github/workflows/announce.yml` (cada 15 min). Con `DRY_RUN=true` en los

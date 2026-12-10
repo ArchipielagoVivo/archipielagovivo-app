@@ -17,29 +17,19 @@
   const SUPABASE_URL = String(CFG.supabaseUrl || '').replace(/\/+$/, '');
   const SUPABASE_KEY = CFG.supabaseAnonKey || '';
   const IMAGE_BUCKET = CFG.imagesBucket || CFG.imageBucket || 'entity-images';
-  // Formularios disponibles: ?tipo=persona → forms/persona.json, etc.
-  const FORM_TYPES = CFG.formTypes || ['persona', 'entidad'];
-  const requestedType = new URLSearchParams(location.search).get('tipo');
-  const FORM_TYPE = FORM_TYPES.includes(requestedType) ? requestedType : null;
-  const FORM_CONFIG_URL = FORM_TYPE ? `forms/${FORM_TYPE}.json` : null;
+  const PENDING_LABEL = CFG.pendingLabel || 'Pendiente de verificación';
 
-  const SOCIAL_FIELDS = [
-    'instagram', 'facebook', 'bsky', 'linkedin', 'github', 'mastodon',
-    'pixelfed', 'telegram', 'threads', 'tiktok', 'whatsapp', 'x', 'youtube'
-  ];
+  // Sustituye {clave} por valores de MAPA_CONFIG (p. ej. {privacyUrl}).
+  const fillConfig = (text) =>
+    String(text).replace(/\{(\w+)\}/g, (m, k) => (CFG[k] !== undefined && CFG[k] !== null ? String(CFG[k]) : m));
 
   const root = document.getElementById('inscripcion-form');
   if (!root) return;
-
-  // Sin tipo elegido se queda el selector de la página (index.html).
   const chooser = document.getElementById('inscripcion-chooser');
-  if (!FORM_TYPE) {
-    root.hidden = true;
-    return;
-  }
-  if (chooser) chooser.hidden = true;
+  const requestedType = new URLSearchParams(location.search).get('tipo');
 
   let formConfig = null;
+  let currentType = null;
   let currentStep = 0;
   const imageState = { file: null, blob: null, previewUrl: '', warned: false, lowRes: false };
 
@@ -47,7 +37,7 @@
    * Utilidades
    * ------------------------------------------------------------- */
 
-  const el = (tag, attrs = {}, ...children) => {
+  function el(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
       if (value === null || value === undefined || value === false) continue;
@@ -61,7 +51,7 @@
       node.append(child.nodeType ? child : document.createTextNode(child));
     }
     return node;
-  };
+  }
 
   const optionValue = (o) => (typeof o === 'string' ? o : o.value);
   const optionLabel = (o) => (typeof o === 'string' ? o : o.label);
@@ -164,9 +154,9 @@
             el('span', {}, field.label, req)
           ),
           help,
-          field.link
+          field.link && !/\{\w+\}/.test(fillConfig(field.link.href))
             ? el('p', { class: 'av-help' },
-                el('a', { href: field.link.href, target: '_blank', rel: 'noopener', text: field.link.label }))
+                el('a', { href: fillConfig(field.link.href), target: '_blank', rel: 'noopener', text: fillConfig(field.link.label) }))
             : null
         );
 
@@ -372,7 +362,9 @@
 
     const header = el('div', { class: 'av-form-head' },
       formConfig.title ? el('h2', { text: formConfig.title }) : null,
-      el('a', { href: location.pathname, class: 'av-help', text: '← Cambiar tipo de inscripción' })
+      (window.__avTypeCount || 0) > 1
+        ? el('a', { href: location.pathname, class: 'av-help', text: '← Cambiar tipo de inscripción' })
+        : null
     );
 
     root.replaceChildren(header, progress, form);
@@ -470,41 +462,46 @@
    * Envío
    * ------------------------------------------------------------- */
 
+  /**
+   * Payload de submit_item:
+   * { type, name, location, img, data: {…}, private_fields: [], contributor_name,
+   *   contributor_email, consents: { publication: true, … }, website_confirm }
+   */
   function buildPayload(form) {
     const data = new FormData(form);
-    const payload = {};
+    const payload = { type: currentType.slug, data: {}, consents: {}, private_fields: [] };
 
     for (const field of allFields()) {
       if (field.type === 'image') continue;
       const inputs = form.querySelectorAll(`[name="${field.name}"]`);
-      if ([...inputs].every((i) => i.disabled)) continue;
+      if (!inputs.length || [...inputs].every((i) => i.disabled)) continue;
 
+      let value;
       if (field.type === 'checkboxes') {
-        const values = data.getAll(field.name);
-        if (field.name === 'private_fields') {
-          payload.private_fields = values.flatMap((v) => (v === 'social' ? SOCIAL_FIELDS : [v]));
-        } else if (values.length) {
-          payload[field.name] = values.join(', ');
-        }
+        value = data.getAll(field.name);
+        if (!value.length) continue;
       } else if (field.type === 'yesno' || field.type === 'consent') {
         const v = data.get(field.name);
-        if (v !== null) payload[field.name] = v === 'true';
+        if (v === null) continue;
+        value = v === 'true';
       } else {
         const v = String(data.get(field.name) || '').trim();
-        if (v) payload[field.name] = field.type === 'number' ? Number(v) : v;
+        if (!v) continue;
+        value = field.type === 'number' ? Number(v) : v;
+      }
+
+      switch (field.target) {
+        case 'top': payload[field.name] = value; break;
+        case 'consent': payload.consents[field.name.replace(/^consent_/, '')] = value; break;
+        case 'private': payload.private_fields = value; break;
+        case 'none': break;
+        default: payload.data[field.name] = value;
       }
     }
 
-    Object.assign(payload, formConfig.fixed || {});
-    if (payload.registration_type === 'person' && !payload.format) payload.format = 'Persona';
-    payload.private_fields = payload.private_fields || [];
     payload.website_confirm = String(data.get('website_confirm') || '');
-    payload.source = 'Formulario de inscripción';
-    payload.submitted_from = location.origin + location.pathname;
-
     const imgUrl = String(data.get('img_url') || '').trim();
     if (imgUrl) payload.img = imgUrl;
-
     return payload;
   }
 
@@ -526,7 +523,7 @@
   }
 
   async function submitEntity(payload) {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_entity`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_item`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_KEY,
@@ -581,7 +578,7 @@
   }
 
   function showSuccess(payload, entityId) {
-    const published = payload.consent_publication === true;
+    const published = !!(payload.consents && payload.consents.publication) || currentType.requires_publication_consent === false;
     const mapUrl = CFG.mapUrl || '/mapa.html';
     root.replaceChildren(
       el('div', { class: 'av-success', role: 'status', tabindex: '-1' },
@@ -602,56 +599,175 @@
     root.querySelector('.av-success').focus();
   }
 
-  /**
-   * Campos con optionsFrom: 'locations' cargan sus opciones de la tabla
-   * pública locations de Supabase. Si falla, se usan las del JSON.
-   */
-  async function loadRemoteOptions(json) {
-    const fields = json.steps.flatMap((s) => s.fields).filter((f) => f.optionsFrom === 'locations');
-    if (!fields.length || !SUPABASE_URL || !SUPABASE_KEY) return json;
+  /* ---------------------------------------------------------------
+   * Del tipo (item_types) al formulario
+   * ------------------------------------------------------------- */
+
+  const rest = (path) =>
+    fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+    }).then((r) => {
+      if (!r.ok) throw new Error('No se ha podido conectar con la base de datos (' + r.status + ').');
+      return r.json();
+    });
+
+  async function loadTypes() {
+    if (Array.isArray(CFG.itemTypes)) return CFG.itemTypes; // demo o pruebas sin base de datos
+    return rest('item_types?select=*&public_submission=eq.true&order=sort.asc,label.asc');
+  }
+
+  async function loadLocations() {
     try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/locations?select=label,area,locality,level&order=label.asc`, {
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      const rows = (await res.json()).filter((r) => r.label);
-      if (rows.length) {
-        // Región general primero, luego cada isla/área seguida de sus municipios.
-        const rank = { region: 0, area: 1, locality: 2 };
-        const collator = new Intl.Collator('es');
-        rows.sort((a, b) =>
-          (a.level === 'region' ? -1 : 0) - (b.level === 'region' ? -1 : 0) ||
-          collator.compare(a.area || '', b.area || '') ||
-          (rank[a.level] ?? 3) - (rank[b.level] ?? 3) ||
-          collator.compare(a.label, b.label));
-        const options = rows.map((r) => ({
-          value: r.label,
-          label: r.level === 'locality' ? (r.locality || r.label) : r.level === 'area' ? `${r.label} (toda la isla)` : r.label,
-          group: r.level === 'region' ? '' : (r.area || '')
-        }));
-        fields.forEach((f) => { f.options = options; });
-      }
+      const rows = (await rest('locations?select=label,area,locality,level&order=label.asc')).filter((r) => r.label);
+      const rank = { region: 0, area: 1, locality: 2 };
+      const collator = new Intl.Collator(CFG.locale || 'es');
+      rows.sort((a, b) =>
+        (a.level === 'region' ? -1 : 0) - (b.level === 'region' ? -1 : 0) ||
+        collator.compare(a.area || '', b.area || '') ||
+        (rank[a.level] ?? 3) - (rank[b.level] ?? 3) ||
+        collator.compare(a.label, b.label));
+      return rows.map((r) => ({
+        value: r.label,
+        label: r.level === 'locality' ? (r.locality || r.label) : r.level === 'area' ? `${r.label} (toda la zona)` : r.label,
+        group: r.level === 'region' ? '' : (r.area || '')
+      }));
     } catch (err) {
-      console.warn('No se han podido cargar las ubicaciones; se usan las del formulario.', err);
+      console.warn('Sin ubicaciones', err);
+      return [];
     }
-    return json;
+  }
+
+  // Tipos de campo de item_types.fields → tipos del formulario.
+  const FIELD_TYPE = {
+    text: 'text', textarea: 'textarea', url: 'url', email: 'email', phone: 'tel',
+    number: 'number', date: 'date', select: 'select', multiselect: 'checkboxes',
+    boolean: 'yesno', social: 'text'
+  };
+
+  const SOCIAL_PLACEHOLDER = '@usuario o enlace';
+
+  function buildFormConfig(type, locations) {
+    const fields = Array.isArray(type.fields) ? type.fields : [];
+    const sections = [];
+    const bySection = new Map();
+    const socials = [];
+
+    for (const f of fields) {
+      if (!f || !f.key) continue;
+      const field = {
+        name: f.key,
+        label: f.label || f.key,
+        type: FIELD_TYPE[f.type] || 'text',
+        options: f.options,
+        required: !!f.required,
+        help: f.help,
+        placeholder: f.placeholder || (f.type === 'social' ? SOCIAL_PLACEHOLDER : undefined),
+        target: 'data'
+      };
+      if (f.type === 'social') { socials.push(field); continue; }
+      const section = f.section || 'Detalles';
+      if (!bySection.has(section)) { bySection.set(section, []); sections.push(section); }
+      bySection.get(section).push(field);
+    }
+
+    const privatizable = [
+      { value: 'location', label: 'Ubicación exacta (se mostrará solo la zona general)' },
+      { value: 'img', label: 'Imagen' },
+      ...fields.filter((f) => f && f.key && f.public !== false && f.can_be_private)
+        .map((f) => ({ value: f.key, label: f.label || f.key }))
+    ];
+
+    const consentTexts = CFG.consents || {};
+    const consentFields = [];
+    consentFields.push({
+      name: 'consent_accuracy', target: 'consent', type: 'consent', required: true,
+      label: consentTexts.accuracy || 'Confirmo que la información es correcta y que puedo compartirla (textos, imágenes y enlaces).'
+    });
+    if (type.requires_publication_consent !== false) {
+      consentFields.push({
+        name: 'consent_publication', target: 'consent', type: 'consent', required: true,
+        label: consentTexts.publication || 'Autorizo que se publique en el mapa la información que no he marcado como privada.'
+      });
+    }
+    for (const [key, text] of Object.entries(consentTexts)) {
+      if (['publication', 'accuracy'].includes(key)) continue;
+      consentFields.push({ name: 'consent_' + key, target: 'consent', type: 'yesno', label: text });
+    }
+    consentFields.push({
+      name: 'privacy_acknowledged', target: 'none', type: 'consent', required: true,
+      label: 'He leído la información sobre protección de datos.',
+      link: CFG.privacyUrl ? { href: CFG.privacyUrl, label: 'Leer política de privacidad' } : null
+    });
+
+    const steps = [
+      {
+        id: 'basico',
+        title: 'Lo básico',
+        fields: [
+          { name: 'name', target: 'top', type: 'text', required: true, maxlength: 160, label: type.name_label || 'Nombre' },
+          { name: 'location', target: 'top', type: 'select', required: true, options: locations,
+            label: '¿Dónde está?', help: 'Elige la zona o la localidad.' },
+          { name: 'img', type: 'image', label: 'Imagen', maxBytes: 2000000, maxSide: 1200, minSide: 300, recommendedSide: 600,
+            help: 'Sube una foto o pega un enlace. Mínimo 600 px de lado para que se vea bien.' }
+        ]
+      },
+      ...sections.map((name, i) => ({ id: 'sec' + i, title: name, fields: bySection.get(name) })),
+      ...(socials.length ? [{ id: 'redes', title: 'Redes y enlaces', fields: [
+        { type: 'group', label: 'Redes sociales', collapsed: socials.length > 4, fields: socials }
+      ] }] : []),
+      {
+        id: 'permisos',
+        title: 'Tus datos y permisos',
+        fields: [
+          { name: 'contributor_name', target: 'top', type: 'text', label: 'Tu nombre',
+            help: 'Solo para gestionar la inscripción. No se publica.' },
+          { name: 'contributor_email', target: 'top', type: 'email', required: true, label: 'Tu correo electrónico',
+            help: 'Para avisarte y poder verificar la ficha. No se publica.' },
+          { name: 'private_fields', target: 'private', type: 'checkboxes', options: privatizable,
+            label: '¿Qué NO quieres que se publique?' },
+          ...consentFields
+        ]
+      }
+    ];
+
+    return { title: type.label, steps };
+  }
+
+  function showChooser(types) {
+    root.hidden = true;
+    if (!chooser) return;
+    chooser.hidden = false;
+    const list = chooser.querySelector('.av-chooser');
+    list.replaceChildren(...types.map((t) =>
+      el('a', { href: `?tipo=${encodeURIComponent(t.slug)}#formulario`, style: t.color ? `border-left: 6px solid ${t.color}` : null },
+        el('h3', {}, t.icon && t.icon.length <= 4 ? t.icon + ' ' : '', t.label || t.slug),
+        t.description ? el('p', { text: t.description }) : null)));
   }
 
   /* ---------------------------------------------------------------
    * Arranque
    * ------------------------------------------------------------- */
 
-  fetch(FORM_CONFIG_URL)
-    .then((r) => {
-      if (!r.ok) throw new Error('No se ha podido cargar el formulario.');
-      return r.json();
-    })
-    .then((json) => loadRemoteOptions(json))
-    .then((json) => {
-      formConfig = json;
+  (async () => {
+    try {
+      if (!SUPABASE_URL || !SUPABASE_KEY) {
+        if (!Array.isArray(CFG.itemTypes)) throw new Error('El formulario no está configurado (falta config/instance.js).');
+      }
+      const types = (await loadTypes()).filter((t) => t && t.slug);
+      window.__avTypeCount = types.length;
+      if (!types.length) throw new Error('No hay tipos de inscripción abiertos al público.');
+
+      currentType = types.find((t) => t.slug === requestedType) || (types.length === 1 ? types[0] : null);
+      if (!currentType) return showChooser(types);
+      if (chooser) chooser.hidden = true;
+
+      const locations = await loadLocations();
+      formConfig = buildFormConfig(currentType, locations);
       render();
-    })
-    .catch((err) => {
+    } catch (err) {
+      if (chooser) chooser.hidden = true;
+      root.hidden = false;
       root.replaceChildren(el('p', { class: 'av-form-error', role: 'alert', text: err.message }));
-    });
+    }
+  })();
 })();

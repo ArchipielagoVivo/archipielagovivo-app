@@ -12,9 +12,9 @@
  *   NOTIFY_SECRET        obligatorio · el mismo valor guardado en Vault
  *                        como 'notify_verifiers_secret'
  *   BREVO_API_KEY        o RESEND_API_KEY · proveedor de correo
- *   MAIL_FROM            p. ej. "Archipiélago Vivo <hola@archipielagovivo.org>"
+ *   MAIL_FROM            p. ej. "Mapa vivo <hola@ejemplo.org>"
  *                        (dominio o remitente validado en el proveedor)
- *   ADMIN_URL            URL del panel, p. ej. https://archipielagovivo.org/admin/
+ *   ADMIN_URL            URL del panel, p. ej. https://ejemplo.org/admin/
  *   SITE_NAME            nombre que aparece en los correos (por defecto "Mapa vivo")
  *   VERIFIER_EMAILS      opcional · lista separada por comas; si no existe se
  *                        usan los correos de public.staff
@@ -26,15 +26,16 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 type Entity = {
-  entity_id: string;
+  id: string;
+  type?: string | null;
+  type_label?: string | null;
   name?: string | null;
-  format?: string | null;
-  mission?: string | null;
-  island?: string | null;
-  municipality?: string | null;
+  summary?: string | null;
+  area?: string | null;
+  locality?: string | null;
   location_text?: string | null;
   contributor_email?: string | null;
-  contributor_creator?: string | null;
+  contributor_name?: string | null;
   verification_status?: string | null;
 };
 
@@ -115,7 +116,7 @@ async function verifierEmails(): Promise<string[]> {
 }
 
 function place(e: Entity): string {
-  return [e.municipality, e.island].filter(Boolean).join(', ') || e.location_text || '';
+  return [e.locality, e.area].filter(Boolean).join(', ') || e.location_text || '';
 }
 
 async function notifyVerifiers(e: Entity): Promise<void> {
@@ -123,28 +124,28 @@ async function notifyVerifiers(e: Entity): Promise<void> {
   if (!to.length) return;
 
   const adminUrl = env('ADMIN_URL');
-  const link = adminUrl ? `${adminUrl.replace(/\/+$/, '')}/#/entity/${encodeURIComponent(e.entity_id)}` : '';
+  const link = adminUrl ? `${adminUrl.replace(/\/+$/, '')}/#/item/${encodeURIComponent(e.id)}` : '';
   const name = e.name || '(sin nombre)';
   const subject = `[${SITE_NAME}] Nueva inscripción pendiente: ${name}`;
 
   const text = [
     `Nueva inscripción: ${name}`,
-    e.format ? `Tipo: ${e.format}` : '',
+    e.type_label ? `Tipo: ${e.type_label}` : '',
     place(e) ? `Lugar: ${place(e)}` : '',
-    e.mission ? `\n${e.mission}\n` : '',
+    e.summary ? `\n${e.summary}\n` : '',
     'Ya aparece en el mapa con el icono de "pendiente de verificación".',
     link ? `Revisarla: ${link}` : 'Revísala en el panel de administración.',
-    `ID: ${e.entity_id}`
+    `ID: ${e.id}`
   ].filter(Boolean).join('\n');
 
   const html = `
     <p><strong>Nueva inscripción:</strong> ${escapeHtml(name)}</p>
     <ul>
-      ${e.format ? `<li>Tipo: ${escapeHtml(e.format)}</li>` : ''}
+      ${e.type_label ? `<li>Tipo: ${escapeHtml(e.type_label)}</li>` : ''}
       ${place(e) ? `<li>Lugar: ${escapeHtml(place(e))}</li>` : ''}
-      <li>ID: <code>${escapeHtml(e.entity_id)}</code></li>
+      <li>ID: <code>${escapeHtml(e.id)}</code></li>
     </ul>
-    ${e.mission ? `<blockquote>${escapeHtml(e.mission)}</blockquote>` : ''}
+    ${e.summary ? `<blockquote>${escapeHtml(e.summary)}</blockquote>` : ''}
     <p>Ya aparece en el mapa con el icono de <em>pendiente de verificación</em>.</p>
     ${link ? `<p><a href="${escapeHtml(link)}">Revisar y verificar</a></p>` : ''}`;
 
@@ -158,7 +159,7 @@ async function whatsappInvite(entityId: string): Promise<string | null> {
       auth: { persistSession: false }
     });
     const [{ data: consent }, { data: settings }] = await Promise.all([
-      admin.from('consents').select('status').eq('entity_id', entityId).eq('purpose', 'whatsapp')
+      admin.from('consents').select('status').eq('item_id', entityId).eq('purpose', 'whatsapp')
         .order('granted_at', { ascending: false }).limit(1).maybeSingle(),
       admin.from('settings').select('whatsapp_invite_url').maybeSingle()
     ]);
@@ -172,15 +173,15 @@ async function whatsappInvite(entityId: string): Promise<string | null> {
 
 async function confirmToContributor(e: Entity): Promise<void> {
   if (env('SEND_CONFIRMATION') !== 'true' || !e.contributor_email) return;
-  const invite = await whatsappInvite(e.entity_id);
+  const invite = await whatsappInvite(e.id);
 
   const name = e.name || 'tu ficha';
   const subject = `${SITE_NAME}: hemos recibido tu inscripción`;
-  const hello = e.contributor_creator ? `Hola, ${e.contributor_creator}:` : 'Hola:';
+  const hello = e.contributor_name ? `Hola, ${e.contributor_name}:` : 'Hola:';
   const text = [
     hello,
     '',
-    `Hemos recibido la inscripción de "${name}" (código ${e.entity_id}).`,
+    `Hemos recibido la inscripción de "${name}" (código ${e.id}).`,
     'Ya aparece en el mapa con una marca de "pendiente de verificación", que quitaremos cuando el equipo la revise.',
     'Si quieres cambiar algo o retirarla, responde a este correo indicando el código.',
     invite ? `\nComo pediste, este es el enlace para unirte a la comunidad de WhatsApp: ${invite}` : '',
@@ -189,7 +190,7 @@ async function confirmToContributor(e: Entity): Promise<void> {
   ].join('\n');
   const html = `
     <p>${escapeHtml(hello)}</p>
-    <p>Hemos recibido la inscripción de <strong>${escapeHtml(name)}</strong> (código <code>${escapeHtml(e.entity_id)}</code>).</p>
+    <p>Hemos recibido la inscripción de <strong>${escapeHtml(name)}</strong> (código <code>${escapeHtml(e.id)}</code>).</p>
     <p>Ya aparece en el mapa con una marca de <em>pendiente de verificación</em>, que quitaremos cuando el equipo la revise.</p>
     <p>Si quieres cambiar algo o retirarla, responde a este correo indicando el código.</p>
     ${invite ? `<p>Como pediste, aquí tienes el enlace para <a href="${escapeHtml(invite)}">unirte a la comunidad de WhatsApp</a>.</p>` : ''}
@@ -214,7 +215,7 @@ Deno.serve(async (req) => {
   }
 
   const e = body.record;
-  if (!e?.entity_id || body.type !== 'INSERT' || e.verification_status !== 'pending') {
+  if (!e?.id || body.type !== 'INSERT' || e.verification_status !== 'pending') {
     return Response.json({ skipped: true });
   }
 
@@ -223,6 +224,6 @@ Deno.serve(async (req) => {
     .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
     .map((r) => String(r.reason?.message ?? r.reason));
 
-  if (errors.length) console.error('notify-verifiers', e.entity_id, errors);
+  if (errors.length) console.error('notify-verifiers', e.id, errors);
   return Response.json({ ok: errors.length === 0, errors }, { status: errors.length ? 502 : 200 });
 });

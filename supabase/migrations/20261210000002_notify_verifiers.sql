@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Aviso a verificadores al llegar una inscripción nueva
 -- =====================================================================
--- Al insertar una entidad con verification_status = 'pending' se llama
+-- Al insertar un item con verification_status = 'pending' se llama
 -- (de forma asíncrona, con pg_net) a la Edge Function notify-verifiers.
 --
 -- Configuración, una vez por instancia (SQL Editor de Supabase):
@@ -49,17 +49,18 @@ begin
     ),
     body    := jsonb_build_object(
       'type', 'INSERT',
-      'table', 'entities',
+      'table', 'items',
       'record', jsonb_build_object(
-        'entity_id',           new.entity_id,
+        'id',                  new.id,
+        'type',                new.type,
+        'type_label',          (select t.label from public.item_types t where t.slug = new.type),
         'name',                new.name,
-        'format',              new.format,
-        'mission',             new.mission,
-        'island',              new.island,
-        'municipality',        new.municipality,
+        'summary',             coalesce(new.data ->> 'mission', new.data ->> 'description'),
+        'area',                new.area,
+        'locality',            new.locality,
         'location_text',       new.location_text,
         'contributor_email',   new.contributor_email,
-        'contributor_creator', new.contributor_creator,
+        'contributor_name',    new.contributor_name,
         'verification_status', new.verification_status
       )
     )
@@ -75,7 +76,7 @@ $$;
 
 revoke all on function public.notify_verifiers_on_insert() from public;
 
-drop trigger if exists entities_notify_verifiers on public.entities;
-create trigger entities_notify_verifiers
-  after insert on public.entities
+drop trigger if exists items_notify_verifiers on public.items;
+create trigger items_notify_verifiers
+  after insert on public.items
   for each row execute function public.notify_verifiers_on_insert();

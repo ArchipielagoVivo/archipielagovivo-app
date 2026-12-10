@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Difusión al verificar una ficha
 -- =====================================================================
--- Cuando una entidad pasa a verification_status = 'verified' por primera
+-- Cuando un item pasa a verification_status = 'verified' por primera
 -- vez se crean dos anuncios en public.announcements:
 --
 --   channel = 'newsletter' → entra en el próximo resumen del correo
@@ -21,12 +21,12 @@
 -- ---------------------------------------------------------------------
 
 alter table public.settings
-  add column if not exists public_map_url        text,         -- p. ej. https://archipielagovivo.org/map/
+  add column if not exists public_map_url        text,         -- p. ej. https://ejemplo.org/map/
   add column if not exists social_post_hour      int not null default 10
     check (social_post_hour between 0 and 23),                 -- hora local de publicación
-  add column if not exists social_timezone       text not null default 'Atlantic/Canary',
-  add column if not exists social_welcome_template text not null default
-    E'🌱 Damos la bienvenida a {name} al mapa{place_suffix}.\n\n{mission}\n\nConoce su ficha: {map_url}',
+  add column if not exists social_timezone       text not null default 'UTC',  -- p. ej. Atlantic/Canary
+  add column if not exists social_welcome_template text not null default  -- {name} {type} {place} {place_suffix} {map_url} y cualquier {clave} de data
+    E'🌱 Nuevo en el mapa: {name}{place_suffix}.\n\nConoce su ficha: {map_url}',
   add column if not exists social_mentions_per_comment int not null default 10
     check (social_mentions_per_comment between 1 and 20),
   add column if not exists newsletter_interval_days int not null default 14
@@ -42,7 +42,7 @@ alter table public.settings
 
 create table if not exists public.announcements (
   id             bigint generated always as identity primary key,
-  entity_id      text not null references public.entities (entity_id) on delete cascade,
+  item_id        text not null references public.items (id) on delete cascade,
   channel        text not null check (channel in ('newsletter', 'social', 'whatsapp')),
   status         text not null default 'draft'
                  check (status in ('draft', 'approved', 'published', 'skipped', 'failed')),
@@ -55,7 +55,7 @@ create table if not exists public.announcements (
   published_at   timestamptz,
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now(),
-  unique (entity_id, channel)
+  unique (item_id, channel)
 );
 
 create index if not exists announcements_queue_idx
@@ -144,34 +144,23 @@ $$;
 
 
 -- Perfiles a mencionar en una red: todas las fichas públicas verificadas
--- que han dado su perfil (y no lo han marcado como privado), salvo una.
-create or replace function public.social_mentions(network text, exclude_entity text default null)
-returns table (entity_id text, name text, handle text)
+-- que han dado su perfil en data->>red (y no lo han marcado como privado),
+-- salvo una.
+create or replace function public.social_mentions(network text, exclude_item text default null)
+returns table (item_id text, name text, handle text)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select p.entity_id, p.name, h.handle
-  from public.public_entities p
+  select p.id, p.name, h.handle
+  from public.public_items p
   cross join lateral (
-    select public.social_handle(
-      network,
-      case network
-        when 'instagram' then p.instagram
-        when 'x'         then p.x
-        when 'bsky'      then p.bsky
-        when 'mastodon'  then p.mastodon
-        when 'threads'   then p.threads
-        when 'tiktok'    then p.tiktok
-        when 'pixelfed'  then p.pixelfed
-        when 'telegram'  then p.telegram
-      end
-    ) as handle
+    select public.social_handle(network, p.data ->> network) as handle
   ) h
   where p.verification_status = 'verified'
     and h.handle is not null
-    and p.entity_id is distinct from exclude_entity
+    and p.id is distinct from exclude_item
   order by p.name;
 $$;
 
@@ -183,7 +172,7 @@ grant execute on function public.social_mentions(text, text) to authenticated, s
 -- Texto de bienvenida
 -- ---------------------------------------------------------------------
 
-create or replace function public.build_welcome_text(e public.entities)
+create or replace function public.build_welcome_text(e public.items)
 returns text
 language plpgsql
 stable
@@ -194,26 +183,33 @@ declare
   place text;
   url   text;
   txt   text;
+  k     text;
+  v     text;
 begin
   select * into s from public.settings;
 
   place := nullif(concat_ws(', ',
-    case when 'location' = any (e.private_fields) then null else e.municipality end,
-    e.island), '');
+    case when 'location' = any (e.private_fields) then null else e.locality end,
+    e.area), '');
 
   url := case
     when s.public_map_url is null then ''
-    else rtrim(s.public_map_url, '/') || '/?entity=' || e.entity_id
+    else rtrim(s.public_map_url, '/') || '/?item=' || e.id
   end;
 
   txt := s.social_welcome_template;
   txt := replace(txt, '{name}', coalesce(e.name, ''));
   txt := replace(txt, '{place_suffix}', case when place is null then '' else ' (' || place || ')' end);
   txt := replace(txt, '{place}', coalesce(place, ''));
-  txt := replace(txt, '{format}',
-    case when 'format' = any (e.private_fields) then '' else coalesce(e.format, '') end);
-  txt := replace(txt, '{mission}',
-    case when 'mission' = any (e.private_fields) then '' else coalesce(e.mission, '') end);
+  txt := replace(txt, '{type}',
+    coalesce((select t.label from public.item_types t where t.slug = e.type), ''));
+  -- {campo} de data, salvo si es privado: {mission}, {horario}, …
+  for k, v in select key, value from jsonb_each_text(coalesce(e.data, '{}'::jsonb)) loop
+    txt := replace(txt, '{' || k || '}',
+      case when k = any (e.private_fields) then '' else coalesce(v, '') end);
+  end loop;
+  -- Claves de la plantilla sin valor quedan vacías.
+  txt := regexp_replace(txt, '\{[a-z_]+\}', '', 'g');
   txt := replace(txt, '{map_url}', url);
 
   -- Limpia líneas vacías repetidas si falta algún dato.
@@ -266,25 +262,25 @@ begin
     -- Sin consentimiento de publicación vigente no se anuncia nada.
     if not exists (
       select 1 from public.consents c
-      where c.entity_id = new.entity_id
+      where c.item_id = new.id
         and c.purpose = 'publication'
         and c.status = 'granted'
     ) then
       return new;
     end if;
 
-    insert into public.announcements (entity_id, channel, status, body)
-    values (new.entity_id, 'newsletter', 'approved', null)
-    on conflict (entity_id, channel) do nothing;
+    insert into public.announcements (item_id, channel, status, body)
+    values (new.id, 'newsletter', 'approved', null)
+    on conflict (item_id, channel) do nothing;
 
-    insert into public.announcements (entity_id, channel, status, scheduled_for, body)
-    values (new.entity_id, 'social', 'draft', public.next_social_slot(),
+    insert into public.announcements (item_id, channel, status, scheduled_for, body)
+    values (new.id, 'social', 'draft', public.next_social_slot(),
             public.build_welcome_text(new))
-    on conflict (entity_id, channel) do nothing;
+    on conflict (item_id, channel) do nothing;
 
-    insert into public.announcements (entity_id, channel, status, body)
-    values (new.entity_id, 'whatsapp', 'draft', public.build_welcome_text(new))
-    on conflict (entity_id, channel) do nothing;
+    insert into public.announcements (item_id, channel, status, body)
+    values (new.id, 'whatsapp', 'draft', public.build_welcome_text(new))
+    on conflict (item_id, channel) do nothing;
   end if;
 
   return new;
@@ -293,9 +289,9 @@ $$;
 
 revoke all on function public.queue_announcements_on_verify() from public;
 
-drop trigger if exists entities_queue_announcements on public.entities;
-create trigger entities_queue_announcements
-  after update of verification_status on public.entities
+drop trigger if exists items_queue_announcements on public.items;
+create trigger items_queue_announcements
+  after update of verification_status on public.items
   for each row execute function public.queue_announcements_on_verify();
 
 
@@ -313,7 +309,7 @@ begin
   if new.status <> 'active' or new.verification_status = 'rejected' then
     update public.announcements
        set status = 'skipped', error = 'Ficha oculta o rechazada'
-     where entity_id = new.entity_id
+     where item_id = new.id
        and status in ('draft', 'approved');
   end if;
   return new;
@@ -322,7 +318,18 @@ $$;
 
 revoke all on function public.skip_announcements_on_hide() from public;
 
-drop trigger if exists entities_skip_announcements on public.entities;
-create trigger entities_skip_announcements
-  after update of status, verification_status on public.entities
+drop trigger if exists items_skip_announcements on public.items;
+create trigger items_skip_announcements
+  after update of status, verification_status on public.items
   for each row execute function public.skip_announcements_on_hide();
+
+
+-- ---------------------------------------------------------------------
+-- Privacidad de settings
+-- ---------------------------------------------------------------------
+-- settings es legible por anon (política settings_public_read). Los campos
+-- de difusión (enlace de WhatsApp, listas de Brevo, plantillas) no deben ser
+-- públicos: anon solo puede leer las columnas generales.
+
+revoke select on public.settings from anon;
+grant select (id, show_unverified, consent_version, public_map_url) on public.settings to anon;

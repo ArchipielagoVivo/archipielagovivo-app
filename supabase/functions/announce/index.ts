@@ -37,7 +37,7 @@ const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
   auth: { persistSession: false }
 });
 
-type Mention = { entity_id: string; name: string; handle: string };
+type Mention = { item_id: string; name: string; handle: string };
 
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
@@ -63,8 +63,8 @@ export function chunkMentions(handles: string[], prefix: string, perChunk: numbe
   return chunks;
 }
 
-async function mentionsFor(network: string, excludeEntity: string): Promise<Mention[]> {
-  const { data, error } = await db.rpc('social_mentions', { network, exclude_entity: excludeEntity });
+async function mentionsFor(network: string, excludeItem: string): Promise<Mention[]> {
+  const { data, error } = await db.rpc('social_mentions', { network, exclude_item: excludeItem });
   if (error) throw error;
   return (data ?? []) as Mention[];
 }
@@ -221,7 +221,7 @@ async function postTelegram(body: string, ownHandle: string | null, others: stri
 async function publishSocial() {
   const { data: due, error } = await db
     .from('announcements')
-    .select('id, entity_id, body, results')
+    .select('id, item_id, body, results')
     .eq('channel', 'social')
     .eq('status', 'approved')
     .lte('scheduled_for', new Date().toISOString())
@@ -232,7 +232,7 @@ async function publishSocial() {
   const report: unknown[] = [];
 
   for (const a of due ?? []) {
-    const { data: e } = await db.from('public_entities').select('*').eq('entity_id', a.entity_id).maybeSingle();
+    const { data: e } = await db.from('public_items').select('*').eq('id', a.item_id).maybeSingle();
     if (!e) {
       await db.from('announcements').update({ status: 'skipped', error: 'La ficha ya no es pública' }).eq('id', a.id);
       continue;
@@ -251,8 +251,8 @@ async function publishSocial() {
     for (const [network, enabled, post] of networks) {
       if (!enabled() || results[network]) continue; // ya publicado en un intento anterior
       try {
-        const { data: own } = await db.rpc('social_handle', { network, raw: e[network] ?? null });
-        const others = (await mentionsFor(network, a.entity_id)).map((m) => m.handle);
+        const { data: own } = await db.rpc('social_handle', { network, raw: e.data?.[network] ?? null });
+        const others = (await mentionsFor(network, a.item_id)).map((m) => m.handle);
         results[network] = DRY
           ? { dry_run: true, own, mentions: others.length }
           : await post(a.body ?? '', (own as string | null) ?? null, others);
@@ -269,7 +269,7 @@ async function publishSocial() {
         error: errors.join('\n') || null
       }).eq('id', a.id);
     }
-    report.push({ entity_id: a.entity_id, results, errors });
+    report.push({ item_id: a.item_id, results, errors });
   }
 
   return report;
@@ -279,9 +279,10 @@ async function publishSocial() {
 /* 2. Correo periódico (borrador en Brevo)                             */
 /* ------------------------------------------------------------------ */
 
-function entityCard(e: Record<string, any>, mapUrl: string | null): string {
-  const place = [e.municipality, e.island].filter(Boolean).join(', ');
-  const link = mapUrl ? `${mapUrl.replace(/\/+$/, '')}/?entity=${encodeURIComponent(e.entity_id)}` : '';
+function entityCard(e: Record<string, any>, mapUrl: string | null, typeLabel?: string): string {
+  const place = [e.locality, e.area].filter(Boolean).join(', ');
+  const summary = e.data?.mission || e.data?.description || '';
+  const link = mapUrl ? `${mapUrl.replace(/\/+$/, '')}/?item=${encodeURIComponent(e.id)}` : '';
   const img = e.img && /^https?:/.test(e.img)
     ? `<img src="${escapeHtml(e.img)}" alt="" width="96" style="float:left;margin:0 16px 8px 0;border-radius:8px;max-width:96px">`
     : '';
@@ -289,8 +290,8 @@ function entityCard(e: Record<string, any>, mapUrl: string | null): string {
     <div style="margin:0 0 24px;overflow:hidden">
       ${img}
       <h3 style="margin:0 0 4px">${escapeHtml(e.name)}</h3>
-      <p style="margin:0 0 6px;color:#5f665f">${escapeHtml([e.format, place].filter(Boolean).join(' · '))}</p>
-      ${e.mission ? `<p style="margin:0 0 6px">${escapeHtml(e.mission)}</p>` : ''}
+      <p style="margin:0 0 6px;color:#5f665f">${escapeHtml([typeLabel, place].filter(Boolean).join(' · '))}</p>
+      ${summary ? `<p style="margin:0 0 6px">${escapeHtml(summary)}</p>` : ''}
       ${link ? `<p style="margin:0"><a href="${escapeHtml(link)}">Ver su ficha en el mapa</a></p>` : ''}
     </div>`;
 }
@@ -307,14 +308,16 @@ async function buildNewsletterDraft(force = false) {
 
   const { data: queued, error } = await db
     .from('announcements')
-    .select('id, entity_id')
+    .select('id, item_id')
     .eq('channel', 'newsletter')
     .eq('status', 'approved');
   if (error) throw error;
   if (!queued?.length) return { skipped: 'No hay fichas nuevas' };
 
-  const ids = queued.map((q) => q.entity_id);
-  const { data: entities } = await db.from('public_entities').select('*').in('entity_id', ids).order('name');
+  const ids = queued.map((q) => q.item_id);
+  const { data: entities } = await db.from('public_items').select('*').in('id', ids).order('name');
+  const { data: types } = await db.from('item_types').select('slug, label');
+  const typeLabel = Object.fromEntries((types ?? []).map((t: any) => [t.slug, t.label]));
   if (!entities?.length) return { skipped: 'Las fichas en cola ya no son públicas' };
 
   const site = env('SITE_NAME', 'Mapa vivo');
@@ -326,7 +329,7 @@ async function buildNewsletterDraft(force = false) {
   const html = `
     <h2>Nuevas incorporaciones al mapa</h2>
     <p>Desde el último correo se han sumado ${entities.length === 1 ? 'esta ficha' : `estas ${entities.length} fichas`}:</p>
-    ${entities.map((e) => entityCard(e, settings.public_map_url)).join('\n')}`;
+    ${entities.map((e) => entityCard(e, settings.public_map_url, typeLabel[e.type])).join('\n')}`;
 
   if (DRY || !env('BREVO_API_KEY')) {
     return { dry_run: true, subject, entities: ids, html_length: html.length };
