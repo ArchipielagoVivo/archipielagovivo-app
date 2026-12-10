@@ -2,7 +2,7 @@
  * Formulario de inscripción · Mapa vivo
  *
  * - Lee la configuración de instancia (window.MAPA_CONFIG, ../config/instance.js).
- * - Construye el formulario por pasos a partir de form.config.json.
+ * - Construye el formulario por pasos a partir de forms/<tipo>.json (?tipo=persona|entidad).
  * - Sube la imagen (opcional) al bucket público `entity-images` en pending/<uuid>.webp.
  * - Envía la inscripción al RPC `submit_entity(payload jsonb) → entity_id`.
  *
@@ -17,7 +17,11 @@
   const SUPABASE_URL = String(CFG.supabaseUrl || '').replace(/\/+$/, '');
   const SUPABASE_KEY = CFG.supabaseAnonKey || '';
   const IMAGE_BUCKET = CFG.imagesBucket || CFG.imageBucket || 'entity-images';
-  const FORM_CONFIG_URL = CFG.formConfigUrl || 'form.config.json';
+  // Formularios disponibles: ?tipo=persona → forms/persona.json, etc.
+  const FORM_TYPES = CFG.formTypes || ['persona', 'entidad'];
+  const requestedType = new URLSearchParams(location.search).get('tipo');
+  const FORM_TYPE = FORM_TYPES.includes(requestedType) ? requestedType : null;
+  const FORM_CONFIG_URL = FORM_TYPE ? `forms/${FORM_TYPE}.json` : null;
 
   const SOCIAL_FIELDS = [
     'instagram', 'facebook', 'bsky', 'linkedin', 'github', 'mastodon',
@@ -27,9 +31,17 @@
   const root = document.getElementById('inscripcion-form');
   if (!root) return;
 
+  // Sin tipo elegido se queda el selector de la página (index.html).
+  const chooser = document.getElementById('inscripcion-chooser');
+  if (!FORM_TYPE) {
+    root.hidden = true;
+    return;
+  }
+  if (chooser) chooser.hidden = true;
+
   let formConfig = null;
   let currentStep = 0;
-  const imageState = { file: null, blob: null, previewUrl: '' };
+  const imageState = { file: null, blob: null, previewUrl: '', warned: false, lowRes: false };
 
   /* ---------------------------------------------------------------
    * Utilidades
@@ -211,7 +223,8 @@
 
     const urlInput = el('input', {
       type: 'url', id: id + '-url', name: 'img_url', placeholder: 'https://… (o pega un enlace)',
-      'aria-label': 'Enlace a la imagen'
+      'aria-label': 'Enlace a la imagen',
+      onchange: (e) => checkImageUrl(e.target, field)
     });
 
     return el('div', { class: 'av-field', 'data-field': field.name },
@@ -220,13 +233,41 @@
       fileInput,
       urlInput,
       preview,
+      el('p', { class: 'av-warning', role: 'status', hidden: true }),
       el('p', { class: 'av-error', role: 'alert', hidden: true })
     );
+  }
+
+  // Comprueba el tamaño de una imagen enlazada (no hace falta CORS para leer sus dimensiones).
+  function checkImageUrl(input, field) {
+    const wrapper = input.closest('.av-field');
+    const warning = wrapper.querySelector('.av-warning');
+    const url = input.value.trim();
+    warning.hidden = true;
+    if (!url || imageState.blob) return;
+    const probe = new Image();
+    probe.onload = () => {
+      const w = probe.naturalWidth, h = probe.naturalHeight, short = Math.min(w, h);
+      const min = field.recommendedSide || field.minSide;
+      if (min && short < min) {
+        warning.textContent = `La imagen del enlace mide ${w}×${h} px y puede verse borrosa. ` +
+          `Si tienes una de ${min} px o más, mejor súbela.`;
+        warning.hidden = false;
+      }
+    };
+    probe.onerror = () => {
+      warning.textContent = 'No hemos podido abrir la imagen de ese enlace. Comprueba que es una imagen pública, o súbela directamente.';
+      warning.hidden = false;
+    };
+    probe.src = url;
   }
 
   function clearImage() {
     imageState.file = null;
     imageState.blob = null;
+    imageState.lowRes = false;
+    const warning = root.querySelector('.av-warning');
+    if (warning) warning.hidden = true;
     if (imageState.previewUrl) URL.revokeObjectURL(imageState.previewUrl);
     imageState.previewUrl = '';
     const input = document.getElementById('f-img');
@@ -242,7 +283,24 @@
     if (!file) return clearImage();
 
     try {
-      const blob = await resizeToWebp(file, field.maxSide || 1200);
+      const { blob, width, height } = await resizeToWebp(file, field.maxSide || 1200);
+      const shortSide = Math.min(width, height);
+      if (field.minSide && shortSide < field.minSide) {
+        throw new Error(
+          `La imagen es demasiado pequeña (${width}×${height} px). ` +
+          `Necesitamos al menos ${field.minSide} px de lado; mejor ${field.recommendedSide || field.minSide} px o más.`
+        );
+      }
+      imageState.lowRes = !!(field.recommendedSide && shortSide < field.recommendedSide);
+      imageState.warned = false;
+      const warning = wrapper.querySelector('.av-warning');
+      if (warning) {
+        warning.hidden = !imageState.lowRes;
+        warning.textContent = imageState.lowRes
+          ? `La imagen tiene poca resolución (${width}×${height} px) y puede verse borrosa en el mapa. ` +
+            `Si tienes una de ${field.recommendedSide} px o más, súbela; si no, puedes seguir con esta.`
+          : '';
+      }
       if (blob.size > (field.maxBytes || 2000000)) {
         throw new Error('La imagen sigue pesando más de 2 MB después de reducirla. Prueba con otra.');
       }
@@ -271,7 +329,9 @@
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(url);
         canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error('No se ha podido convertir la imagen.'))),
+          (blob) => (blob
+            ? resolve({ blob, width: img.naturalWidth, height: img.naturalHeight })
+            : reject(new Error('No se ha podido convertir la imagen.'))),
           'image/webp', 0.85
         );
       };
@@ -310,7 +370,12 @@
       el('p', { class: 'av-form-error', role: 'alert', hidden: true })
     );
 
-    root.replaceChildren(progress, form);
+    const header = el('div', { class: 'av-form-head' },
+      formConfig.title ? el('h2', { text: formConfig.title }) : null,
+      el('a', { href: location.pathname, class: 'av-help', text: '← Cambiar tipo de inscripción' })
+    );
+
+    root.replaceChildren(header, progress, form);
     form.addEventListener('change', (e) => {
       const fs = e.target.closest('fieldset');
       if (fs) { const err = fs.querySelector('.av-error'); if (err) err.hidden = true; }
@@ -430,6 +495,7 @@
       }
     }
 
+    Object.assign(payload, formConfig.fixed || {});
     if (payload.registration_type === 'person' && !payload.format) payload.format = 'Persona';
     payload.private_fields = payload.private_fields || [];
     payload.website_confirm = String(data.get('website_confirm') || '');

@@ -3,69 +3,21 @@
   "steps": [
     {
       "id": "quien",
-      "title": "¿Qué quieres poner en el mapa?",
+      "title": "Sobre ti",
       "fields": [
         {
-          "name": "registration_type",
-          "label": "¿Qué estás incorporando?",
-          "type": "radio",
-          "required": true,
-          "options": [
-            {
-              "value": "person",
-              "label": "Mi propia persona"
-            },
-            {
-              "value": "entity",
-              "label": "Una entidad, colectivo, proyecto o iniciativa"
-            }
-          ]
-        },
-        {
           "name": "name",
-          "label": "¿Con qué nombre quieres aparecer?",
+          "label": "¿Con qué nombre quieres aparecer en el mapa?",
           "type": "text",
           "required": true,
           "maxlength": 120,
-          "help": "Tu nombre, un nombre artístico, el de tu colectivo o proyecto."
-        },
-        {
-          "name": "format",
-          "label": "¿Qué tipo es?",
-          "type": "select",
-          "required": true,
-          "options": [
-            "Archivo",
-            "Asociación",
-            "Biblioteca",
-            "Centro de investigación",
-            "Centro educativo",
-            "Colectivo",
-            "Cooperativa",
-            "Empresa",
-            "Espacio cultural",
-            "Espacio natural",
-            "Evento",
-            "Festival",
-            "Fundación",
-            "Iniciativa",
-            "Institución pública",
-            "Lugar",
-            "Medio de comunicación",
-            "Museo",
-            "Programa",
-            "Proyecto",
-            "Red"
-          ],
-          "showIf": {
-            "registration_type": "entity"
-          }
+          "help": "Tu nombre, un nombre artístico o profesional, o un alias."
         },
         {
           "name": "contributor_creator",
           "label": "Tu nombre y apellidos",
           "type": "text",
-          "help": "Solo para gestionar la inscripción. No se publica."
+          "help": "Solo para gestionar la inscripción. No se publica si no coincide con el anterior."
         },
         {
           "name": "contributor_email",
@@ -82,14 +34,14 @@
       "fields": [
         {
           "name": "mission",
-          "label": "¿Qué hace, impulsa o defiende? (una frase)",
+          "label": "¿Qué haces, impulsas o aportas? (una frase)",
           "type": "text",
           "required": true,
           "maxlength": 280
         },
         {
           "name": "description",
-          "label": "Cuéntanos un poco más",
+          "label": "Cuéntanos un poco más sobre tu actividad",
           "type": "textarea",
           "required": true,
           "maxlength": 3000
@@ -353,11 +305,13 @@
         },
         {
           "name": "img",
-          "label": "Imagen (logo o foto)",
+          "label": "Foto o retrato",
           "type": "image",
           "maxBytes": 2000000,
           "maxSide": 1200,
-          "help": "Sube una imagen o pega un enlace. La revisaremos antes de mostrarla sin marca de pendiente."
+          "help": "Una foto tuya o de tu trabajo. Mínimo 600 px de lado para que se vea bien.",
+          "minSide": 300,
+          "recommendedSide": 600
         },
         {
           "name": "video",
@@ -520,10 +474,6 @@
           "type": "checkboxes",
           "options": [
             {
-              "value": "format",
-              "label": "Tipo"
-            },
-            {
               "value": "category",
               "label": "Categorías"
             },
@@ -642,5 +592,10 @@
         }
       ]
     }
-  ]
+  ],
+  "title": "Inscripción de personas",
+  "fixed": {
+    "registration_type": "person",
+    "format": "Persona"
+  }
 }

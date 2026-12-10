@@ -26,7 +26,7 @@ panel admin → verificar (verification_status = 'verified') → sin icono
 | Ruta | Qué es |
 | --- | --- |
 | `inscripcion/index.html` | Página del formulario. Carga `../config/instance.js`. |
-| `inscripcion/form.config.json` | Preguntas, pasos y opciones. **Se edita aquí** para adaptar el formulario a otra instancia. |
+| `inscripcion/forms/persona.json`, `forms/entidad.json` | Un formulario por tipo, con sus preguntas, pasos y textos. **Se editan aquí** para adaptarlos a otra instancia. Para añadir un tipo: nuevo JSON y su nombre en `MAPA_CONFIG.formTypes`. |
 | `inscripcion/form.js` | Motor del formulario: pasos, validación, subida de imagen (redimensiona a WebP ≤1200 px), envío al RPC. Sin dependencias. |
 | `inscripcion/form.css` | Estilos del formulario. |
 | `map/pending-badge.css` | Icono de pendiente: `.av-pending-img` (sobre la imagen), `.av-pending` (marcador), `.av-pending-chip` (etiqueta). |
@@ -38,7 +38,11 @@ El esquema base (`entities`, `public_entities`, `submit_entity`, bucket
 `entity-images`, `settings.show_unverified`) está en
 `supabase/migrations/20261210000001_init.sql`.
 
-## Formulario: tipos de campo en `form.config.json`
+## Formulario: estructura de `forms/<tipo>.json`
+
+`title`, `fixed` (valores que se envían siempre, p. ej. `registration_type`) y `steps[]`.
+
+### Tipos de campo
 
 `text`, `textarea`, `email`, `url`, `tel`, `number`, `select`, `radio`,
 `checkboxes` (se envía como texto separado por comas), `yesno` (true/false),
@@ -46,6 +50,9 @@ El esquema base (`entities`, `public_entities`, `submit_entity`, bucket
 (desplegable con subcampos). Opciones extra: `required`, `help`,
 `maxlength`, `showIf: {campo: valor}`, `showIfFilled: "campo"`,
 `optionsFrom: "locations"` (carga las ubicaciones de Supabase, agrupadas por isla).
+En `image`: `minSide` (rechaza imágenes con el lado corto menor, 300 px) y
+`recommendedSide` (avisa por debajo, 600 px). También avisa si el enlace pegado
+es una imagen pequeña o no se puede abrir.
 
 Anti-spam: campo trampa oculto `website_confirm` + límite de 5 altas por
 correo y hora en `submit_entity`.

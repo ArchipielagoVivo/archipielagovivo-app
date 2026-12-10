@@ -138,3 +138,43 @@
 }
 
 [hidden] { display: none !important; }
+
+.av-warning {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #fff4d6;
+  color: #5c4300;
+  font-size: 0.92rem;
+}
+
+.av-form-head { margin-bottom: 1rem; }
+.av-form-head h2 { margin: 0 0 0.25rem; }
+
+/* Selector de tipo de inscripción */
+
+.av-chooser {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+}
+
+.av-chooser a {
+  display: block;
+  padding: 1.25rem 1.5rem;
+  background: #fff;
+  border: 1px solid var(--color-border, #d8ddd5);
+  border-radius: var(--radius, 1rem);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.av-chooser a:hover,
+.av-chooser a:focus-visible {
+  border-color: var(--color-primary-dark, #23442c);
+  box-shadow: var(--shadow, 0 1rem 3rem rgba(0, 0, 0, 0.06));
+}
+
+.av-chooser h3 { margin: 0 0 0.35rem; }
+.av-chooser p { margin: 0; color: var(--color-muted, #5f665f); }
