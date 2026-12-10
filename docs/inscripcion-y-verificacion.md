@@ -6,7 +6,7 @@ equipo la verifica en el panel, el icono desaparece.
 
 ```text
 inscripcion/ (formulario por pasos)
-   │  imagen opcional → storage entity-images/pending/<uuid>.webp
+   │  imagen opcional → storage item-images/pending/<uuid>.webp
    │  RPC submit_item(payload) → id
    ▼
 public.items  (verification_status = 'pending')
@@ -47,7 +47,7 @@ el aviso y la difusión no necesitan cambios.
 "¿Qué NO quieres que se publique?").
 
 Imagen: rechaza la de menos de 300 px de lado y avisa por debajo de 600 px,
-tanto si se sube (se convierte a WebP ≤1200 px en `entity-images/pending/`)
+tanto si se sube (se convierte a WebP ≤1200 px en `item-images/pending/`)
 como si se pega un enlace.
 
 Anti-spam: campo trampa `website_confirm` y límite de altas por correo en `submit_item`.

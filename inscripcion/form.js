@@ -16,7 +16,7 @@
   const CFG = window.MAPA_CONFIG || {};
   const SUPABASE_URL = String(CFG.supabaseUrl || '').replace(/\/+$/, '');
   const SUPABASE_KEY = CFG.supabaseAnonKey || '';
-  const IMAGE_BUCKET = CFG.imagesBucket || CFG.imageBucket || 'entity-images';
+  const IMAGE_BUCKET = CFG.imagesBucket || CFG.imageBucket || 'item-images';
   const PENDING_LABEL = CFG.pendingLabel || 'Pendiente de verificación';
 
   // Sustituye {clave} por valores de MAPA_CONFIG (p. ej. {privacyUrl}).
@@ -654,6 +654,7 @@
 
     for (const f of fields) {
       if (!f || !f.key) continue;
+      if (f.staff_only === true || f.submit === false) continue; // lo rellena el equipo
       const field = {
         name: f.key,
         label: f.label || f.key,

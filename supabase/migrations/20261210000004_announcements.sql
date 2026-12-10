@@ -208,9 +208,9 @@ begin
     txt := replace(txt, '{' || k || '}',
       case when k = any (e.private_fields) then '' else coalesce(v, '') end);
   end loop;
+  txt := replace(txt, '{map_url}', url);
   -- Claves de la plantilla sin valor quedan vacías.
   txt := regexp_replace(txt, '\{[a-z_]+\}', '', 'g');
-  txt := replace(txt, '{map_url}', url);
 
   -- Limpia líneas vacías repetidas si falta algún dato.
   txt := regexp_replace(txt, E'\\n{3,}', E'\n\n', 'g');
