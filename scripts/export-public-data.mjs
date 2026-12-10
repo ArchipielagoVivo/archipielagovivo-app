@@ -2,26 +2,24 @@
 /*
  * MAPA VIVO · EXPORTA LOS DATOS PÚBLICOS A ARCHIVOS ESTÁTICOS
  *
- * Genera, a partir de la vista public_entities de Supabase:
- *   <out>/entities.json          catálogo (compatible con schema_version 1 del sistema anterior)
- *   <out>/<capa>.geojson         una capa GeoJSON por cada valor de locations.layer
- *   <out>/all.geojson            todo junto
+ * A partir de item_types y public_items de Supabase genera:
+ *   <out>/items.json            { types, items }  (el mapa lo puede leer con map.dataUrl)
+ *   <out>/all.geojson           todo
+ *   <out>/layer-<capa>.geojson  una capa por cada valor de locations.layer
+ *   <out>/type-<tipo>.geojson   una capa por tipo
  *
- * Pensado para el repo de datos (GitHub Pages): sustituye a la descarga
- * desde Apps Script en .github/workflows/update-map.yml. Solo usa la
- * clave anon, que es pública.
+ * Útil para servir el mapa sin depender de Supabase en cada visita, o
+ * para que otras webs lean los datos. Solo usa la clave anon (pública).
  *
- *   SUPABASE_URL=… SUPABASE_ANON_KEY=… node scripts/export-public-data.mjs --out map --map-url https://example.org/mapa/
+ *   SUPABASE_URL=… SUPABASE_ANON_KEY=… node scripts/export-public-data.mjs --out public-data
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i === -1 ? d : args[i + 1]; };
-const OUT = opt('out', 'map');
-const MAP_URL = opt('map-url', '');
-const BUCKET = opt('bucket', 'entity-images');
-const NAME = opt('source-name', 'Mapa Vivo');
+const OUT = opt('out', 'public-data');
+const BUCKET = opt('bucket', 'item-images');
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = process.env;
 
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
@@ -31,52 +29,42 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
 
 const headers = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY };
 const get = async (p) => {
-  const r = await fetch(SUPABASE_URL + p, { headers });
+  const r = await fetch(SUPABASE_URL + '/rest/v1/' + p, { headers });
   if (!r.ok) throw new Error(`${p} → ${r.status} ${await r.text()}`);
   return r.json();
 };
 
-const rows = await get('/rest/v1/public_entities?select=*&order=entity_id');
-const media = await get('/rest/v1/entity_media?select=entity_id,url,relation_type,is_primary').catch(() => []);
-const layers = [...new Set((await get('/rest/v1/locations?select=layer')).map((l) => l.layer))];
+const types = await get('item_types?select=slug,label,label_plural,icon,color,sort,fields&visibility=eq.public&order=sort');
+const items = await get('public_items?select=*&order=id');
 
-const imageUrl = (img) => !img ? '' : /^https?:\/\//.test(img) ? img
+const imageUrl = (img) => !img ? null : /^https?:\/\//.test(img) ? img
   : `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${img}`;
 
-const mediaBy = new Map();
-for (const m of media) {
-  if (!mediaBy.has(m.entity_id)) mediaBy.set(m.entity_id, []);
-  mediaBy.get(m.entity_id).push({ url: m.url, relation_type: m.relation_type, is_primary: m.is_primary });
+// Imagen absoluta: así los archivos sirven desde cualquier sitio.
+const rows = items.map((e) => ({ ...e, img: imageUrl(e.img) }));
+const generated_at = new Date().toISOString();
+const safe = (s) => String(s).replace(/[^a-z0-9_-]/gi, '_');
+
+fs.mkdirSync(OUT, { recursive: true });
+fs.writeFileSync(path.join(OUT, 'items.json'),
+  JSON.stringify({ schema_version: 2, generated_at, types, items: rows }, null, 2) + '\n');
+
+const geojson = (list) => JSON.stringify({
+  type: 'FeatureCollection',
+  generated_at,
+  features: list.filter((e) => e.lat != null && e.lon != null).map(({ lat, lon, ...props }) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [lon, lat] },
+    properties: props
+  }))
+}, null, 2) + '\n';
+
+fs.writeFileSync(path.join(OUT, 'all.geojson'), geojson(rows));
+for (const layer of new Set(rows.map((e) => e.layer).filter(Boolean))) {
+  fs.writeFileSync(path.join(OUT, `layer-${safe(layer)}.geojson`), geojson(rows.filter((e) => e.layer === layer)));
+}
+for (const t of types) {
+  fs.writeFileSync(path.join(OUT, `type-${safe(t.slug)}.geojson`), geojson(rows.filter((e) => e.type === t.slug)));
 }
 
-const generated_at = new Date().toISOString();
-fs.mkdirSync(OUT, { recursive: true });
-
-const entities = rows.map((e) => ({
-  entity_id: e.entity_id,
-  name: e.name,
-  map_url: MAP_URL ? `${MAP_URL}?entity=${e.entity_id}` : '',
-  island: e.island || '',
-  municipality: e.municipality || '',
-  layer: e.layer,
-  img: imageUrl(e.img),
-  status: 'Activo',
-  verification_status: e.verification_status,
-  media: mediaBy.get(e.entity_id) || (e.video ? [{ url: e.video, relation_type: 'map_profile', is_primary: true }] : []),
-  source_updated_at: e.updated_at
-}));
-fs.writeFileSync(path.join(OUT, 'entities.json'),
-  JSON.stringify({ schema_version: 1, generated_at, source: NAME, entities }, null, 2) + '\n');
-
-const feature = (e) => ({
-  type: 'Feature',
-  geometry: { type: 'Point', coordinates: [e.lon, e.lat] },
-  properties: { ...e, img: imageUrl(e.img), lat: undefined, lon: undefined }
-});
-const write = (name, list) => fs.writeFileSync(path.join(OUT, name + '.geojson'),
-  JSON.stringify({ type: 'FeatureCollection', generated_at, features: list.filter((e) => e.lat != null).map(feature) }, null, 2) + '\n');
-
-for (const layer of layers) write(layer, rows.filter((e) => e.layer === layer));
-write('all', rows);
-
-console.log(`Exportadas ${rows.length} entidades en ${layers.length} capas → ${OUT}/`);
+console.log(`Exportados ${rows.length} elementos de ${types.length} tipos → ${OUT}/`);

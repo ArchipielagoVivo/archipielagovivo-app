@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /*
- * MAPA VIVO · MIGRACIÓN DESDE GOOGLE SHEETS A SUPABASE
+ * ARCHIPIÉLAGO VIVO · MIGRACIÓN DESDE LA GOOGLE SHEET AL KIT (Supabase)
+ * Convierte cada fila de «data» en un elemento de tipo «persona» o
+ * «entidad» (ver types.sql) conservando su ID.
  *
  * 1. En Google Sheets: Archivo → Descargar → CSV de cada hoja:
  *      data            → data.csv
@@ -8,10 +10,10 @@
  *      _consents       → _consents.csv   (opcional)
  * 2. (Opcional) Clona el repo de imágenes, p. ej. tu repositorio de imágenes.
  * 3. Ejecuta primero en seco para revisar:
- *      node scripts/migrate-from-sheets.mjs --dir ./export --img-dir ../img --dry-run
+ *      node instances/archipielago-vivo/migrate-from-sheets.mjs --dir ./export --img-dir ../img --dry-run
  *    y después de verdad:
  *      SUPABASE_URL=https://xxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=... \
- *      node scripts/migrate-from-sheets.mjs --dir ./export --img-dir ../img
+ *      node instances/archipielago-vivo/migrate-from-sheets.mjs --dir ./export --img-dir ../img
  *
  * Es idempotente: se puede repetir; actualiza por entity_id y por nombre
  * de ubicación. La clave service_role NUNCA debe subirse al repositorio.
@@ -33,7 +35,7 @@ const DIR = opt('dir', './export');
 const IMG_DIR = opt('img-dir', null);
 const DRY = !!opt('dry-run', false);
 const DEFAULT_LOCATION = opt('default-location', null); // nombre de la ubicación general (región)
-const BUCKET = opt('bucket', 'entity-images');
+const BUCKET = opt('bucket', 'item-images');
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -136,11 +138,11 @@ else defaultLayer = defaults[0].layer;
 
 // ---------- 2. Entidades ----------
 const dataRows = readCsv('data.csv');
-const FIELDS = ['name', 'format', 'category', 'tags', 'mission', 'description', 'activity', 'audience',
+const FIELDS = ['format', 'category', 'tags', 'mission', 'description', 'activity', 'audience',
   'territory', 'founded', 'needs', 'offers', 'license', 'url', 'email', 'phone', 'video',
   'instagram', 'facebook', 'bsky', 'linkedin', 'github', 'mastodon', 'pixelfed', 'telegram',
   'threads', 'tiktok', 'whatsapp', 'x', 'youtube'];
-const PRIVATE_FIELDS = [...FIELDS, 'img'];
+const PRIVATE_FIELDS = ['name', ...FIELDS, 'img'];
 const CONSENTS = ['publication', 'accuracy', 'contact', 'whatsapp', 'newsletter', 'youtube'];
 
 const findLocation = (island, municipality) => {
@@ -181,27 +183,33 @@ const entities = dataRows.filter((r) => nn(r.entity_id) && nn(r.name)).map((r) =
     }
   }
 
+  const data = Object.fromEntries(FIELDS.map((f) => [f, nn(r[f])]).filter(([, v]) => v !== null));
+  if (nn(r.name_individual)) data.name_individual = nn(r.name_individual);
+  const type = /persona|individual|person/i.test(r.registration_type || '') ? 'persona' : 'entidad';
+
   const e = {
-    entity_id: id,
-    ...Object.fromEntries(FIELDS.map((f) => [f, nn(r[f])])),
+    id,
+    type,
+    name: nn(r.name),
     location_id_label: loc ? loc.label : null, // se resuelve a id más abajo
     location_text: [nn(r.municipality), nn(r.island)].filter(Boolean).join(', ') || null,
-    island: nn(r.island),
-    municipality: nn(r.municipality),
+    area: nn(r.island) || loc?.area || null,
+    locality: nn(r.municipality) || loc?.locality || null,
     lat, lon,
     img,
-    private_fields: [...new Set(priv)],
+    data,
+    private_fields: [...new Set(priv)].filter((k) => k !== 'name'),
     status: active ? 'active' : 'hidden',
     verification_status: verified ? 'verified' : 'pending',
     verified_at: verified ? date(r.date_revised) || date(r.date_created) : null,
     source: nn(r.source) || 'import',
     source_reference: nn(r.source_reference),
-    contributor_creator: nn(r.contributor_creator),
+    contributor_name: nn(r.contributor_creator),
     contributor_email: nn(r.contributor_email),
-    contributor_revision: nn(r.contributor_revision),
     created_at: date(r.date_created) || new Date().toISOString(),
     updated_at: date(r.date_revised) || date(r.date_created) || new Date().toISOString()
   };
+  if (truthy(r.name_private)) warnings.push(`${id} ${e.name}: tenía el nombre marcado como privado; el kit siempre publica el nombre (revisar)`);
   if (!loc) warnings.push(`${id} ${e.name}: sin ubicación reconocible (${e.location_text || 'vacía'})`);
   else if (loc.is_default && e.location_text) warnings.push(`${id} ${e.name}: "${e.location_text}" no está en _locations; va a "${loc.label}"`);
   return { e, raw: r };
@@ -209,12 +217,12 @@ const entities = dataRows.filter((r) => nn(r.entity_id) && nn(r.name)).map((r) =
 
 // ---------- 3. Consentimientos ----------
 const consentRows = readCsv('_consents.csv', false);
-const ids = new Set(entities.map(({ e }) => e.entity_id));
+const ids = new Set(entities.map(({ e }) => e.id));
 let consents = [];
 
 if (consentRows) {
   consents = consentRows.filter((c) => ids.has(String(c.entity_id).trim().toUpperCase())).map((c) => ({
-    entity_id: c.entity_id.trim().toUpperCase(),
+    item_id: c.entity_id.trim().toUpperCase(),
     purpose: nn(c.purpose) || 'publication',
     status: ['granted', 'denied', 'withdrawn'].includes(key(c.status)) ? key(c.status) : 'unknown',
     consent_version: nn(c.consent_version),
@@ -232,7 +240,7 @@ if (consentRows) {
       const v = raw['consent_' + p];
       if (!nn(v)) continue;
       consents.push({
-        entity_id: e.entity_id, purpose: p, status: truthy(v) ? 'granted' : 'denied',
+        item_id: e.id, purpose: p, status: truthy(v) ? 'granted' : 'denied',
         source: 'import', notes: 'Columna consent_' + p + ' de la hoja data', granted_at: e.created_at
       });
     }
@@ -242,20 +250,20 @@ if (consentRows) {
 // Entidades que ya eran públicas sin consentimiento registrado: se conserva
 // su publicación dejando constancia del origen.
 for (const { e } of entities) {
-  const has = consents.some((c) => c.entity_id === e.entity_id && c.purpose === 'publication' && c.status === 'granted');
+  const has = consents.some((c) => c.item_id === e.id && c.purpose === 'publication' && c.status === 'granted');
   if (!has && e.status === 'active' && e.verification_status === 'verified') {
     consents.push({
-      entity_id: e.entity_id, purpose: 'publication', status: 'granted', source: 'import',
+      item_id: e.id, purpose: 'publication', status: 'granted', source: 'import',
       notes: 'Ya estaba publicada en el sistema anterior; sin registro de consentimiento', granted_at: e.created_at
     });
-    warnings.push(`${e.entity_id} ${e.name}: publicada sin consentimiento registrado (se mantiene, revisar)`);
+    warnings.push(`${e.id} ${e.name}: publicada sin consentimiento registrado (se mantiene, revisar)`);
   }
 }
 
 // ---------- Resumen ----------
 const count = (f) => entities.filter(({ e }) => f(e)).length;
 console.log(`Ubicaciones: ${locations.length} (por defecto: ${defaults[0]?.label || 'ninguna'})`);
-console.log(`Entidades: ${entities.length} · verificadas ${count((e) => e.verification_status === 'verified')} · pendientes ${count((e) => e.verification_status === 'pending')} · ocultas ${count((e) => e.status !== 'active')}`);
+console.log(`Elementos: ${entities.length} (personas ${count((e) => e.type === 'persona')}, entidades ${count((e) => e.type === 'entidad')}) · verificadas ${count((e) => e.verification_status === 'verified')} · pendientes ${count((e) => e.verification_status === 'pending')} · ocultas ${count((e) => e.status !== 'active')}`);
 console.log(`Consentimientos: ${consents.length}`);
 console.log(`Imágenes a subir: ${images.length}`);
 console.log(`Capas: ${[...new Set(locations.map((l) => l.layer))].join(', ')}`);
@@ -263,7 +271,7 @@ if (warnings.length) console.log('\nAvisos:\n- ' + warnings.join('\n- '));
 
 if (DRY) {
   const out = path.join(DIR, 'migration-preview.json');
-  fs.writeFileSync(out, JSON.stringify({ locations, entities: entities.map(({ e }) => e), consents, images }, null, 2));
+  fs.writeFileSync(out, JSON.stringify({ locations, items: entities.map(({ e }) => e), consents, images }, null, 2));
   console.log(`\nEnsayo: nada se ha escrito en Supabase. Vista previa en ${out}`);
   process.exit(0);
 }
@@ -284,12 +292,12 @@ const rows = entities.map(({ e }) => {
   return { ...rest, location_id: location_id_label ? locId.get(key(location_id_label)) ?? null : null };
 });
 for (const part of chunk(rows, 200)) {
-  await rest('POST', '/rest/v1/entities?on_conflict=entity_id', part, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+  await rest('POST', '/rest/v1/items?on_conflict=id', part, { Prefer: 'resolution=merge-duplicates,return=minimal' });
 }
 
 // Consentimientos: se reemplazan los importados para que repetir no duplique.
 for (const part of chunk([...ids], 100)) {
-  await rest('DELETE', `/rest/v1/consents?source=eq.import&entity_id=in.(${part.join(',')})`, undefined, { Prefer: 'return=minimal' });
+  await rest('DELETE', `/rest/v1/consents?source=eq.import&item_id=in.(${part.join(',')})`, undefined, { Prefer: 'return=minimal' });
 }
 for (const part of chunk(consents, 500)) {
   await rest('POST', '/rest/v1/consents', part, { Prefer: 'return=minimal' });
@@ -306,4 +314,4 @@ for (const img of images) {
   else console.warn(`⚠ Imagen ${img.target}: ${res.status} ${await res.text()}`);
 }
 
-console.log(`Hecho. ${rows.length} entidades, ${locations.length} ubicaciones, ${consents.length} consentimientos, ${uploaded} imágenes.`);
+console.log(`Hecho. ${rows.length} elementos, ${locations.length} ubicaciones, ${consents.length} consentimientos, ${uploaded} imágenes.`);

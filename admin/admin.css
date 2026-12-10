@@ -83,3 +83,18 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .8rem; }
 label.check { display: flex; gap: .5rem; align-items: center; font-size: .95rem; } label.check input { width: auto; margin: 0; }
 @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+.ed-fields h3.sec { margin: .6rem 0 0; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--p); }
+.ed-fields small { color: #888; }
+.opts { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin-top: .3rem; }
+.linklike { border: 0; background: none; color: var(--p); padding: 0; text-decoration: underline; }
+ul.near { margin: .3rem 0 0; padding-left: 1rem; }
+.fields-table input, .fields-table select { padding: .3rem .4rem; font-size: .85rem; }
+.fields-table td { vertical-align: top; }
+.fields-table input[type=checkbox] { width: auto; }
+.fields-table .mv { white-space: nowrap; }
+.fields-table .mv button { padding: .2rem .4rem; }
+.row-end { display: flex; gap: .5rem; justify-content: flex-end; align-items: center; margin-top: 1rem; }
+.row-end .msg { flex: 1; }
+.type-card { display: flex; gap: .6rem; align-items: center; background: #fff; border: 1px solid var(--line); border-left: 6px solid var(--p); border-radius: 10px; padding: .7rem; cursor: pointer; text-align: left; }
+.type-card .ic { font-size: 1.6rem; }
+#types-list { margin-bottom: 1rem; }
