@@ -67,3 +67,19 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .ed-fields fieldset input { width: auto; margin: 0; }
 @media (max-width: 720px) { .ed-body, .ed-fields { grid-template-columns: 1fr; } }
 .ed-img img:not([src]) { visibility: hidden; }
+.stack { display: grid; gap: .75rem; }
+.ann { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .9rem; display: grid; gap: .5rem; }
+.ann header { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.ann header strong { flex: 1; }
+.ann .row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+.ann .row input { width: auto; }
+.ann pre { white-space: pre-wrap; background: #f6f7f6; padding: .5rem; border-radius: 8px; font-size: .8rem; margin: 0; max-height: 10rem; overflow: auto; }
+.mentions { display: grid; gap: .4rem; }
+.mentions div { display: flex; gap: .5rem; align-items: flex-start; }
+.mentions code { flex: 1; font-size: .8rem; background: #f6f7f6; padding: .35rem .5rem; border-radius: 6px; white-space: normal; }
+.b-draft { background: #fff1dc; color: #7a4b00; } .b-approved { background: #e3eefc; color: #1d4f91; }
+.b-published { background: #e2f4e8; color: var(--ok); } .b-failed { background: #fde7e5; color: var(--danger); }
+.b-skipped { background: #eceff1; color: #555; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .8rem; }
+label.check { display: flex; gap: .5rem; align-items: center; font-size: .95rem; } label.check input { width: auto; margin: 0; }
+@media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
