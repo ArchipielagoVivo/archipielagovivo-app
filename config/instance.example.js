@@ -42,6 +42,14 @@ window.MAPA_CONFIG = {
   },
 
   // Texto que acompaña al icono de "pendiente de verificar"
+  // Blog: publicUrl es la página pública donde se lee (sirve para el
+  // enlace «Ver en la web» del panel). Las imágenes van al bucket blog-images.
+  blog: {
+    title: 'Blog',
+    publicUrl: 'https://example.org/blog/',
+    imagesBucket: 'blog-images'
+  },
+
   pendingLabel: 'Pendiente de verificación',
 
   // Textos legales de consentimiento que muestra el formulario

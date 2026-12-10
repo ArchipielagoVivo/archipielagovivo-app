@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blog</title>
+  <link rel="stylesheet" href="blog.css">
+  <style>
+    body { margin: 0; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1d; }
+    .bl-head { padding: 1rem; border-bottom: 1px solid #dde2e0; } .bl-head a { color: inherit; font-weight: 700; text-decoration: none; }
+    main { max-width: 1100px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  </style>
+</head>
+<body>
+  <header class="bl-head"><a id="bl-home" href="/"></a></header>
+  <main><div id="blog" class="blog-root"></div></main>
+  <script src="../config/instance.js"></script>
+  <script type="module">
+    import { mountBlog } from './blog.js';
+    const cfg = window.MAPA_CONFIG;
+    document.title = (cfg.blog?.title || 'Blog') + ' · ' + cfg.name;
+    document.getElementById('bl-home').textContent = cfg.name;
+    if (cfg.siteUrl) document.getElementById('bl-home').href = cfg.siteUrl;
+    if (cfg.theme?.primary) document.documentElement.style.setProperty('--p', cfg.theme.primary);
+    mountBlog(document.getElementById('blog'), cfg);
+  </script>
+</body>
+</html>

@@ -12,6 +12,7 @@ Tiempo aproximado: 45 minutos.
 | Formulario | `inscripcion/` | Alta pública. Todo entra como *pendiente de verificación* |
 | Mapa | `map/` | Mapa Leaflet. Lo pendiente se ve con un icono de reloj |
 | Panel | `admin/` | El equipo entra con su correo, revisa, edita, sube imagen y verifica |
+| Blog | `blog/` | Entradas escritas desde la pestaña Blog del panel, con RSS |
 | Aviso | `supabase/functions/notify-verifiers/` | Correo al equipo cuando llega un alta |
 | Mantenimiento | `.github/workflows/supabase-keepalive.yml` | Evita que Supabase gratuito se pause |
 | Datos estáticos | `scripts/export-public-data.mjs` | JSON y GeoJSON para otras webs o una TV |
@@ -48,6 +49,7 @@ En tu repositorio: **Settings → Pages → Deploy from a branch → main / (roo
 - `…/map/` el mapa
 - `…/inscripcion/` el formulario
 - `…/admin/` el panel
+- `…/blog/` el blog
 
 Si tienes dominio propio, añádelo en la misma pantalla.
 
@@ -80,6 +82,15 @@ SUPABASE_URL=… SUPABASE_ANON_KEY=… node scripts/export-public-data.mjs --out
 ```
 
 Genera `entities.json` y un GeoJSON por capa. En Archipiélago Vivo los publica el repositorio `data` cada hora.
+
+## 9. Blog (opcional)
+
+El blog viene incluido: la migración `*_blog.sql` crea la tabla de entradas y el espacio para sus imágenes.
+
+- **Escribir:** en el panel, pestaña **Blog → + Nueva entrada**. Hay botones para negrita, subtítulos, listas, citas, enlaces e imágenes, y una pestaña de **Vista previa**. Se puede guardar como borrador, publicar al momento o poner una fecha futura para que salga sola.
+- **Leer:** `…/blog/` muestra el listado y cada entrada en `…/blog/?p=<dirección>`. Para meterlo en otra web, copia la carpeta `blog/` y sigue el ejemplo del comentario de `blog/blog.js`.
+- **RSS:** `supabase functions deploy blog-feed --no-verify-jwt` y define `SITE_NAME`, `SITE_URL` y `BLOG_URL` con `supabase secrets set`. El feed queda en `https://TU-PROYECTO.supabase.co/functions/v1/blog-feed` y sirve para lectores RSS o para anunciar las entradas en redes.
+- En `config/instance.js`, `blog.publicUrl` es la dirección pública del blog (la usa el enlace «Ver en la web» del panel).
 
 ## Venir desde Google Sheets (migración)
 

@@ -13,6 +13,7 @@
     <nav id="ad-nav" hidden>
       <button data-view="pending" class="active">Por verificar <span id="ad-n-pending" class="pill"></span></button>
       <button data-view="all">Todas</button>
+      <button data-view="blog">Blog</button>
       <button data-view="locations">Ubicaciones</button>
       <button data-view="team">Equipo</button>
     </nav>
@@ -50,6 +51,19 @@
         <button id="new-entity" class="primary">+ Añadir a mano</button>
       </div>
       <div id="list" class="grid" aria-live="polite"></div>
+    </section>
+
+    <section id="view-blog" hidden>
+      <div class="toolbar">
+        <input id="blog-search" type="search" placeholder="Buscar entradas…">
+        <select id="blog-filter" aria-label="Filtrar">
+          <option value="all">Todas</option>
+          <option value="draft">Borradores</option>
+          <option value="published">Publicadas</option>
+        </select>
+        <button id="new-post" class="primary">+ Nueva entrada</button>
+      </div>
+      <div id="blog-list" class="grid" aria-live="polite"></div>
     </section>
 
     <section id="view-locations" hidden>
@@ -103,6 +117,55 @@
         <button type="button" id="ed-hide">Ocultar</button>
         <button type="button" id="ed-save">Guardar</button>
         <button type="button" id="ed-verify" class="primary">✓ Verificar y publicar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="post-editor">
+    <form id="post-form" method="dialog">
+      <header class="ed-head">
+        <h2 id="pe-title">Nueva entrada</h2>
+        <button type="button" class="ghost" id="pe-close" aria-label="Cerrar">✕</button>
+      </header>
+      <div class="ed-body">
+        <div class="ed-side">
+          <div class="ed-img cover"><img id="pe-cover" alt=""></div>
+          <label class="file">Imagen de portada <input type="file" id="pe-file" accept="image/webp,image/png,image/jpeg"></label>
+          <button type="button" id="pe-cover-del" class="danger small">Quitar portada</button>
+          <label>Texto alternativo de la portada <input name="cover_alt" placeholder="Qué se ve en la imagen"></label>
+          <label>Autoría <input name="author_name" placeholder="Quién firma"></label>
+          <label>Etiquetas <input name="tags" placeholder="separadas por comas"></label>
+          <label>Fecha de publicación <input type="datetime-local" name="published_at"></label>
+          <p class="hint">Si la dejas vacía, se usa el momento en que pulses Publicar. Si pones una fecha futura, la entrada saldrá sola ese día.</p>
+          <label>Dirección web <input name="slug" placeholder="se crea sola a partir del título"></label>
+          <dl class="ed-facts" id="pe-facts"></dl>
+        </div>
+        <div class="pe-main">
+          <label>Título <input name="title" required></label>
+          <label>Resumen <textarea name="summary" rows="2" placeholder="Una o dos frases. Sale en el listado y al compartir."></textarea></label>
+          <div class="pe-tabs" role="tablist">
+            <button type="button" data-tab="write" class="active">Escribir</button>
+            <button type="button" data-tab="preview">Vista previa</button>
+          </div>
+          <div class="pe-toolbar" id="pe-toolbar">
+            <button type="button" data-md="bold" title="Negrita"><b>N</b></button>
+            <button type="button" data-md="italic" title="Cursiva"><i>K</i></button>
+            <button type="button" data-md="h2" title="Subtítulo">Subtítulo</button>
+            <button type="button" data-md="ul" title="Lista">• Lista</button>
+            <button type="button" data-md="quote" title="Cita">❝ Cita</button>
+            <button type="button" data-md="link" title="Enlace">🔗 Enlace</button>
+            <label class="file-btn" title="Insertar imagen">🖼 Imagen<input type="file" id="pe-inline-file" accept="image/webp,image/png,image/jpeg,image/gif"></label>
+          </div>
+          <textarea name="body" id="pe-body" class="pe-body" placeholder="Escribe aquí. Deja una línea en blanco entre párrafos."></textarea>
+          <div id="pe-preview" class="pe-preview prose" hidden></div>
+        </div>
+      </div>
+      <footer class="ed-foot">
+        <span id="pe-msg" class="msg" role="status"></span>
+        <button type="button" id="pe-delete" class="danger">Borrar</button>
+        <button type="button" id="pe-unpublish">Pasar a borrador</button>
+        <button type="button" id="pe-save">Guardar</button>
+        <button type="button" id="pe-publish" class="primary">Publicar</button>
       </footer>
     </form>
   </dialog>
