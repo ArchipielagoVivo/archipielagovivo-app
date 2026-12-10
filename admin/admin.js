@@ -332,8 +332,11 @@ async function save(extra = {}) {
 // a <entity_id>/logo.<ext> para que tenga una URL estable.
 async function adoptPendingImage(id) {
   const { data } = await sb.from('entities').select('img').eq('entity_id', id).single();
-  const img = data?.img;
-  if (!img || !img.startsWith('pending/')) return;
+  // Acepta la ruta (pending/…) o la URL pública completa de este bucket.
+  const marker = `/storage/v1/object/public/${BUCKET}/`;
+  let img = data?.img || '';
+  if (img.startsWith(cfg.supabaseUrl) && img.includes(marker)) img = decodeURIComponent(img.split(marker)[1]);
+  if (!img.startsWith('pending/')) return;
   const ext = img.split('.').pop();
   const target = `${id}/logo.${ext}`;
   await sb.storage.from(BUCKET).remove([target]);

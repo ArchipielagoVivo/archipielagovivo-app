@@ -6,6 +6,20 @@ Este repositorio contiene el código, configuraciones, esquemas de datos, docume
 
 > **Este repositorio contiene el sistema. No contiene los datos privados de las personas o entidades registradas.**
 
+
+> **Nueva arquitectura (en migración):** el sistema pasa de Google Sheets + Apps Script a **Supabase + páginas estáticas**, y queda como plantilla que cualquiera puede clonar para mapear personas y colectivos de su territorio.
+> Guía paso a paso: [`docs/CLONAR.md`](docs/CLONAR.md).
+>
+> | Carpeta | Contenido |
+> |---|---|
+> | `supabase/` | Esquema, seguridad (RLS), alta pública y almacenamiento de imágenes |
+> | `config/instance.js` | Lo único específico de cada instancia: marca, territorio, capas y textos |
+> | `map/` | Mapa Leaflet con marca de *pendiente de verificación* |
+> | `admin/` | Panel del equipo: entrar con correo, verificar, editar, imágenes, ubicaciones y equipo |
+> | `inscripcion/` | Formulario de alta |
+> | `scripts/` | Migración desde Google Sheets y exportación de datos estáticos |
+> | `apps-script/` | Sistema anterior (se mantiene hasta completar la migración) |
+
 ---
 
 ## Índice
