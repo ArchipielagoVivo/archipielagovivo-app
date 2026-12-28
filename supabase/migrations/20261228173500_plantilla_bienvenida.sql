@@ -110,3 +110,30 @@ update public.announcements a
    and a.status = 'draft'
    and btrim(coalesce(a.body, '')) = public.build_welcome_text_with(i,
          E'🌱 Damos la bienvenida a {name} a Archipiélago Vivo{place_suffix}.\n\n{mission}\n\nConoce su ficha en el mapa: {map_url}');
+
+-- Botón «Rehacer con la plantilla» del panel: vuelve a escribir el texto de
+-- una bienvenida con la plantilla actual (pisa lo retocado a mano).
+create or replace function public.rebuild_welcome(announcement_id bigint)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  txt text;
+begin
+  if not public.is_staff() then
+    raise exception 'Solo el equipo puede rehacer bienvenidas' using errcode = '42501';
+  end if;
+  update public.announcements a
+     set body = public.build_welcome_text(i)
+    from public.items i
+   where a.id = announcement_id and a.item_id = i.id
+     and a.channel in ('social', 'whatsapp') and a.status in ('draft', 'approved')
+  returning a.body into txt;
+  return txt;
+end;
+$$;
+
+revoke all on function public.rebuild_welcome(bigint) from public, anon;
+grant execute on function public.rebuild_welcome(bigint) to authenticated;

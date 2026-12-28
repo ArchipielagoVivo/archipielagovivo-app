@@ -525,24 +525,44 @@ async function buildNewsletterDraft(force = false) {
 
 /* ------------------------------------------------------------------ */
 
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'POST, OPTIONS',
+  'access-control-allow-headers': 'content-type, x-notify-secret, apikey, authorization, x-client-info'
+};
+
+// ¿La petición viene de alguien del equipo con sesión en el panel?
+async function isStaffRequest(req: Request): Promise<boolean> {
+  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  if (!token || !token.startsWith('eyJ')) return false;
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) return false;
+  const { data: row } = await db.from('staff').select('user_id').eq('user_id', data.user.id).maybeSingle();
+  return !!row;
+}
+
 if (import.meta.main) {
   Deno.serve(async (req) => {
+    if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    if (req.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: CORS });
     const secret = env('NOTIFY_SECRET');
-    if (req.method !== 'POST' || !secret || req.headers.get('x-notify-secret') !== secret) {
-      return new Response('Unauthorized', { status: 401 });
-    }
+    const bySecret = !!secret && req.headers.get('x-notify-secret') === secret;
+    // Desde el panel («Publicar ahora») solo se publican bienvenidas: el
+    // correo sigue su calendario.
+    const byStaff = !bySecret && await isStaffRequest(req);
+    if (!bySecret && !byStaff) return new Response('Unauthorized', { status: 401, headers: CORS });
     const url = new URL(req.url);
-    const only = url.searchParams.get('only'); // 'social' | 'newsletter'
-    const force = url.searchParams.get('force') === 'true';
+    const only = byStaff ? 'social' : url.searchParams.get('only'); // 'social' | 'newsletter'
+    const force = bySecret && url.searchParams.get('force') === 'true';
 
     const out: Record<string, unknown> = { dry_run: DRY };
     try {
       if (only !== 'newsletter') out.social = await publishSocial();
       if (only !== 'social') out.newsletter = await buildNewsletterDraft(force);
-      return Response.json(out);
+      return Response.json(out, { headers: CORS });
     } catch (err) {
       console.error('announce', err);
-      return Response.json({ ...out, error: (err as Error).message }, { status: 500 });
+      return Response.json({ ...out, error: (err as Error).message }, { status: 500, headers: CORS });
     }
   });
 }

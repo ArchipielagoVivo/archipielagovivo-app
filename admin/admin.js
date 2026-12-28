@@ -752,15 +752,44 @@ async function loadOutreach() {
         ${a.channel !== 'newsletter' ? '<button data-act="mentions">Copiar menciones de Instagram</button>' : ''}
         ${editable ? '<button data-act="save">Guardar</button>' : ''}
         ${a.status === 'draft' ? '<button data-act="approve" class="primary">Aprobar</button>' : ''}
+        ${a.channel === 'social' && editable ? '<button data-act="now">Publicar ahora</button>' : ''}
         ${editable ? '<button data-act="skip" class="danger">Descartar</button>' : ''}
-        ${a.status === 'failed' || a.status === 'skipped' ? '<button data-act="retry">Volver a revisar</button>' : ''}
+        ${a.channel !== 'newsletter' && editable ? '<button data-act="rebuild" title="Vuelve a escribir el texto con la plantilla de Ajustes">Rehacer con la plantilla</button>' : ''}
+        ${['approved', 'failed', 'skipped'].includes(a.status) ? '<button data-act="retry">Volver a «Por revisar»</button>' : ''}
       </div>
+      ${a.status === 'approved' && a.channel === 'social' ? `<p class="hint">${whenHint(a.scheduled_for)}</p>` : ''}
       ${a.error ? `<p class="msg err">${esc(a.error)}</p>` : ''}
       ${a.published_at ? `<p class="hint">Publicada el ${esc(new Date(a.published_at).toLocaleString(cfg.locale || 'es'))}</p>` : ''}
       ${results}
       <div class="mentions" hidden></div>
     </article>`;
   }).join('');
+}
+
+// Cuándo saldrá una bienvenida aprobada. La tarea de GitHub que publica
+// se lanza cada 15 minutos sobre el papel, pero GitHub a veces la retrasa
+// horas: «Publicar ahora» no depende de ella.
+function whenHint(iso) {
+  const t = iso ? new Date(iso) : null;
+  if (t && t > new Date()) return `Saldrá a partir del ${esc(t.toLocaleString(cfg.locale || 'es', { dateStyle: 'full', timeStyle: 'short' }))}. Para que salga ya, pulsen «Publicar ahora».`;
+  return 'Saldrá en la próxima publicación automática, que puede tardar unas horas. Para que salga ya, pulsen «Publicar ahora».';
+}
+
+async function publishNow(a, patch, btn) {
+  btn.disabled = true; btn.textContent = 'Publicando…';
+  const { error } = await sb.from('announcements')
+    .update({ ...patch, status: 'approved', scheduled_for: new Date().toISOString() }).eq('id', a.id);
+  if (error) { alert(error.message); loadOutreach(); return; }
+  const { data, error: err2 } = await sb.functions.invoke('announce', { body: {} });
+  if (err2) {
+    alert('Queda aprobada para ya, pero no se pudo lanzar la publicación: ' + err2.message);
+  } else {
+    const r = (data?.social || [])[0] || {};
+    if (r.waiting) alert(`Queda aprobada para ya. Aún no sale porque la ${r.waiting}; saldrá en la próxima publicación automática.`);
+    else if (r.errors?.length) alert('Error al publicar:\n' + r.errors.join('\n'));
+    else if (r.item_id && r.item_id !== a.item_id) alert('Había otra bienvenida antes en la cola y ha salido esa. Esta saldrá en la siguiente publicación.');
+  }
+  loadOutreach();
 }
 
 const copy = async (text, btn) => {
@@ -797,8 +826,17 @@ $('#out-list').addEventListener('click', async (ev) => {
     case 'copy': copy(await withShareLink(body, a.item_id), btn); break;
     case 'save': update({}); break;
     case 'approve': update({ status: 'approved' }); break;
+    case 'now':
+      if (confirm('¿Publicar ya esta bienvenida en las redes conectadas? No se puede deshacer desde aquí.')) publishNow(a, patch, btn);
+      break;
     case 'skip': update({ status: 'skipped' }); break;
     case 'retry': update({ status: 'draft', error: null }); break;
+    case 'rebuild': {
+      if (body.trim() && !confirm('¿Rehacer el texto con la plantilla de Ajustes? Se pierden los retoques a mano.')) break;
+      const { error } = await sb.rpc('rebuild_welcome', { announcement_id: a.id });
+      if (error) alert(error.message); else loadOutreach();
+      break;
+    }
     case 'mentions': {
       const box = card.querySelector('.mentions');
       const { data, error } = await sb.rpc('social_mentions', { network: 'instagram', exclude_item: a.item_id });
