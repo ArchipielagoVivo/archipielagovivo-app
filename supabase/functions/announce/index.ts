@@ -12,7 +12,9 @@
  *     verificadas con perfil en esa red.
  *  2. Correo periódico: cada newsletter_interval_days (14 por defecto)
  *     crea en Brevo un BORRADOR de campaña con las fichas verificadas desde
- *     el último envío. No lo envía: alguien lo revisa y lo envía desde Brevo.
+ *     el último envío y, si hay una nueva, la carta de Ajustes. No lo envía:
+ *     alguien lo revisa y lo envía desde Brevo. Desde el panel se puede ver y
+ *     rehacer ese borrador mientras no se haya enviado.
  *
  * Instagram, X y WhatsApp no permiten publicar así de forma gratuita y
  * sencilla: el panel ofrece el texto y las menciones para copiar.
@@ -26,7 +28,8 @@
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID opcional · bot (de @BotFather) administrador del canal o
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
  *   BREVO_API_KEY, MAIL_FROM            para el borrador del correo
- *   SITE_NAME                           nombre en el asunto del correo
+ *   SITE_NAME, SITE_URL                 nombre y web que aparecen en el correo
+ *   SIGNUP_URL, FORM_URL                páginas boletin/ e inscripcion/
  *   SHARE_URL                           páginas para compartir cada ficha (…/ficha/), con su imagen
  *   SOCIAL_NO_MENTIONS                  redes sin comentarios de menciones, p. ej. "pixelfed,mastodon"
  *                                       (la propia ficha se sigue mencionando si tiene cuenta)
@@ -35,6 +38,8 @@
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { brevo, removeWithdrawn, syncItemContacts, syncSignups } from '../_shared/brevo.ts';
+import { altText, imageUrl, newsletterHtml } from './newsletter.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
 
@@ -59,9 +64,6 @@ type Mention = { item_id: string; name: string; handle: string };
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
 /* ------------------------------------------------------------------ */
-
-const escapeHtml = (v: unknown) =>
-  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export function chunkMentions(handles: string[], prefix: string, perChunk: number, maxChars: number): string[] {
   const chunks: string[] = [];
@@ -259,14 +261,6 @@ async function postMastodon(body: string, ownHandle: string | null, others: stri
 /* Pixelfed (API compatible con Mastodon; cada publicación lleva foto)  */
 /* ------------------------------------------------------------------ */
 
-// Texto alternativo de la imagen de una ficha. Sale de public_items, así que
-// ya no lleva lugar si la ubicación es privada.
-export function altText(e: Record<string, any>, typeLabel?: string | null): string {
-  const place = [e.locality, e.area].filter(Boolean).join(', ');
-  const who = (e.name || 'la ficha') + (typeLabel ? ` (${typeLabel.toLowerCase()})` : '');
-  return `Imagen de ${who} en Archipiélago Vivo${place ? `, ${place}` : ''}.`.slice(0, 1000);
-}
-
 async function postPixelfed(body: string, ownHandle: string | null, others: string[], img?: string | null, alt?: string) {
   if (!img || !/^https?:/.test(img)) return { skipped: 'sin imagen' };
   const base = env('PIXELFED_URL').replace(/\/+$/, '');
@@ -388,7 +382,7 @@ async function publishSocial() {
 
     // La imagen de la ficha en el mapa; si aún no está lista, la suya.
     const share = await sharePage(e);
-    const picture = share?.image ?? e.img;
+    const picture = share?.image ?? imageUrl(e.img, env('SUPABASE_URL'));
     const text = withShareLink(a.body ?? '', a.item_id, share);
 
     const results: Record<string, unknown> = { ...(a.results ?? {}) };
@@ -439,31 +433,55 @@ async function publishSocial() {
 /* 2. Correo periódico (borrador en Brevo)                             */
 /* ------------------------------------------------------------------ */
 
-function entityCard(e: Record<string, any>, mapUrl: string | null, typeLabel?: string): string {
-  const place = [e.locality, e.area].filter(Boolean).join(', ');
-  const summary = e.data?.mission || e.data?.description || '';
-  const link = mapUrl ? `${mapUrl.replace(/\/+$/, '')}/?item=${encodeURIComponent(e.id)}` : '';
-  const img = e.img && /^https?:/.test(e.img)
-    ? `<img src="${escapeHtml(e.img)}" alt="${escapeHtml(altText(e, typeLabel))}" width="96" style="float:left;margin:0 16px 8px 0;border-radius:8px;max-width:96px">`
-    : '';
-  return `
-    <div style="margin:0 0 24px;overflow:hidden">
-      ${img}
-      <h3 style="margin:0 0 4px">${escapeHtml(e.name)}</h3>
-      <p style="margin:0 0 6px;color:#5f665f">${escapeHtml([typeLabel, place].filter(Boolean).join(' · '))}</p>
-      ${summary ? `<p style="margin:0 0 6px">${escapeHtml(summary)}</p>` : ''}
-      ${link ? `<p style="margin:0"><a href="${escapeHtml(link)}">Ver su ficha en el mapa</a></p>` : ''}
-    </div>`;
+type NewsletterMode = 'auto' | 'force' | 'preview' | 'redo';
+
+// Borrador anterior: la campaña a la que fueron las últimas fichas.
+async function lastCampaign(): Promise<{ id: number; status: string } | null> {
+  const { data, error } = await db.from('announcements').select('results')
+    .eq('channel', 'newsletter').eq('status', 'published')
+    .not('results->>brevo_campaign_id', 'is', null)
+    .order('published_at', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw error;
+  const id = Number(data?.results?.brevo_campaign_id);
+  if (!id) return null;
+  const res = await brevo(env('BREVO_API_KEY'), 'GET', `/emailCampaigns/${id}`);
+  if (res.status === 404) return { id, status: 'deleted' };
+  if (!res.ok) throw new Error(`Brevo ${res.status}: ${await res.text()}`);
+  return { id, status: ((await res.json()) as { status: string }).status };
 }
 
-async function buildNewsletterDraft(force = false) {
+/**
+ * auto     crea el borrador si han pasado los días de newsletter_interval_days
+ * force    lo crea ya
+ * redo     vuelve a escribir el último borrador, sobre la misma campaña de
+ *          Brevo para que no quede duplicado, con sus fichas, las nuevas y la
+ *          carta actual. Si ya se envió o está programado, no toca nada.
+ * preview  devuelve lo que saldría con «redo» (o el siguiente boletín, si el
+ *          último ya se envió) sin guardar nada; `draft` trae la carta sin guardar
+ */
+async function buildNewsletter(
+  mode: NewsletterMode,
+  draft: { intro?: string | null; subject?: string | null } = {}
+) {
   const { data: settings, error: se } = await db.from('settings').select('*').single();
   if (se) throw se;
 
   const last = settings.newsletter_last_sent_at ? new Date(settings.newsletter_last_sent_at) : null;
-  const intervalMs = (settings.newsletter_interval_days ?? 14) * 86400000;
-  if (!force && last && Date.now() - last.getTime() < intervalMs) {
+  const intervalDays = settings.newsletter_interval_days ?? 14;
+  const intervalMs = intervalDays * 86400000;
+  if (mode === 'auto' && last && Date.now() - last.getTime() < intervalMs) {
     return { skipped: 'Aún no toca', next: new Date(last.getTime() + intervalMs).toISOString() };
+  }
+
+  const key = env('BREVO_API_KEY');
+  let campaign: { id: number; status: string } | null = null;
+  if (key && (mode === 'redo' || mode === 'preview')) {
+    campaign = await lastCampaign();
+    const reusable = !campaign || campaign.status === 'draft' || campaign.status === 'deleted';
+    if (!reusable && mode === 'redo') {
+      return { skipped: 'El último boletín ya se envió o está programado en Brevo: no se puede rehacer' };
+    }
+    if (!reusable) campaign = null;
   }
 
   const { data: queued, error } = await db
@@ -472,55 +490,96 @@ async function buildNewsletterDraft(force = false) {
     .eq('channel', 'newsletter')
     .eq('status', 'approved');
   if (error) throw error;
-  if (!queued?.length) return { skipped: 'No hay fichas nuevas' };
+  const rows = [...(queued ?? [])];
+  if (campaign) {
+    const { data: before, error: be } = await db.from('announcements').select('id, item_id')
+      .eq('channel', 'newsletter').eq('status', 'published')
+      .eq('results->>brevo_campaign_id', String(campaign.id));
+    if (be) throw be;
+    rows.push(...(before ?? []));
+  }
+  if (!rows.length) return { skipped: 'No hay fichas nuevas' };
 
-  const ids = queued.map((q) => q.item_id);
-  const { data: entities } = await db.from('public_items').select('*').in('id', ids).order('name');
+  const ids = rows.map((q) => q.item_id);
+  const { data: entities, error: ee } = await db.from('public_items').select('*').in('id', ids).order('name');
+  if (ee) throw ee;
   const { data: types } = await db.from('item_types').select('slug, label');
-  const typeLabel = Object.fromEntries((types ?? []).map((t: any) => [t.slug, t.label]));
   if (!entities?.length) return { skipped: 'Las fichas en cola ya no son públicas' };
 
+  // La carta sale en un solo boletín: el primero que se prepara tras escribirla.
+  const usedIn = settings.newsletter_intro_campaign_id;
+  const edited = mode === 'preview' && draft.intro !== undefined &&
+    (draft.intro !== settings.newsletter_intro || draft.subject !== settings.newsletter_intro_subject);
+  const fresh = edited || usedIn == null || usedIn === campaign?.id;
+  const text = (mode === 'preview' && draft.intro !== undefined ? draft.intro : settings.newsletter_intro)?.trim();
+  const intro: string | null = fresh && text ? text : null;
+  const introSubject = (mode === 'preview' && draft.subject !== undefined ? draft.subject : settings.newsletter_intro_subject)?.trim();
+
   const site = env('SITE_NAME', 'Archipiélago Vivo');
-  const subject = entities.length === 1
-    ? `${site}: damos la bienvenida a ${entities[0].name}`
-    : `${site}: ${entities.length} nuevas incorporaciones al mapa`;
-
-  // Bloque pensado para pegarse en la plantilla del correo quincenal.
-  const html = `
-    <h2>Nuevas incorporaciones al mapa</h2>
-    <p>Desde el último correo se han sumado ${entities.length === 1 ? 'esta ficha' : `estas ${entities.length} fichas`}:</p>
-    ${entities.map((e) => entityCard(e, settings.public_map_url, typeLabel[e.type])).join('\n')}`;
-
-  if (DRY || !env('BREVO_API_KEY')) {
-    return { dry_run: true, subject, entities: ids, html_length: html.length };
-  }
+  const subject = intro && introSubject
+    ? introSubject
+    : entities.length === 1
+      ? `${site}: damos la bienvenida a ${entities[0].name}`
+      : `${site}: ${entities.length} nuevas incorporaciones al mapa`;
 
   const from = env('MAIL_FROM');
   const m = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
   const sender = m ? { name: m[1] || site, email: m[2] } : { name: site, email: from };
 
-  const res = await fetch('https://api.brevo.com/v3/emailCampaigns', {
-    method: 'POST',
-    headers: { 'api-key': env('BREVO_API_KEY'), 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({
-      name: `${subject} (${new Date().toISOString().slice(0, 10)})`,
-      subject,
-      sender,
-      htmlContent: `<html><body style="font-family:system-ui,sans-serif;max-width:640px;margin:auto">${html}</body></html>`,
-      ...(settings.newsletter_list_ids?.length ? { recipients: { listIds: settings.newsletter_list_ids } } : {})
-      // Sin scheduledAt: queda como borrador en Brevo, nadie recibe nada hasta que se envíe a mano.
-    })
+  const html = newsletterHtml({
+    site,
+    siteUrl: env('SITE_URL', 'https://archipielagovivo.org'),
+    mapUrl: settings.public_map_url,
+    signupUrl: env('SIGNUP_URL'),
+    formUrl: env('FORM_URL'),
+    contactEmail: sender.email,
+    intervalDays,
+    supabaseUrl: env('SUPABASE_URL'),
+    intro,
+    entities,
+    // deno-lint-ignore no-explicit-any
+    typeLabel: Object.fromEntries((types ?? []).map((t: any) => [t.slug, t.label]))
   });
+
+  if (mode === 'preview') {
+    const { count, error: ce } = await db.rpc('newsletter_item_pending', {}, { count: 'exact', head: true });
+    if (ce) throw ce;
+    return { subject, html, entities: entities.length, intro: !!intro, contacts_pending: count ?? 0 };
+  }
+  if (DRY || !key) return { dry_run: true, subject, entities: ids, html_length: html.length };
+
+  const lists: number[] = settings.newsletter_list_ids ?? [];
+  const signups = await syncSignups(db, key, lists);
+  await removeWithdrawn(db, key, lists);
+  const contacts = await syncItemContacts(db, key, lists);
+
+  // Sin scheduledAt: queda como borrador en Brevo, nadie recibe nada hasta que se envíe a mano.
+  const payload = {
+    name: `${subject} (${new Date().toISOString().slice(0, 10)})`,
+    subject,
+    sender,
+    htmlContent: html,
+    ...(lists.length ? { recipients: { listIds: lists } } : {})
+  };
+  const update = campaign?.status === 'draft' ? campaign.id : null;
+  const res = update
+    ? await brevo(key, 'PUT', `/emailCampaigns/${update}`, payload)
+    : await brevo(key, 'POST', '/emailCampaigns', payload);
   if (!res.ok) throw new Error(`Brevo ${res.status}: ${await res.text()}`);
-  const campaign = (await res.json()) as { id: number };
+  const id = update ?? ((await res.json()) as { id: number }).id;
 
   const now = new Date().toISOString();
-  await db.from('announcements')
-    .update({ status: 'published', published_at: now, results: { brevo_campaign_id: campaign.id } })
-    .in('id', queued.map((q) => q.id));
-  await db.from('settings').update({ newsletter_last_sent_at: now }).eq('id', true);
+  const { error: ae } = await db.from('announcements')
+    .update({ status: 'published', published_at: now, results: { brevo_campaign_id: id } })
+    .in('id', rows.map((q) => q.id));
+  if (ae) throw ae;
+  const { error: ue } = await db.from('settings').update({
+    newsletter_last_sent_at: now,
+    ...(intro ? { newsletter_intro_campaign_id: id } : {})
+  }).eq('id', true);
+  if (ue) throw ue;
 
-  return { brevo_campaign_id: campaign.id, subject, entities: ids };
+  return { brevo_campaign_id: id, redone: !!update, subject, entities: ids, signups, contacts, lists: lists.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -531,14 +590,14 @@ const CORS = {
   'access-control-allow-headers': 'content-type, x-notify-secret, apikey, authorization, x-client-info'
 };
 
-// ¿La petición viene de alguien del equipo con sesión en el panel?
-async function isStaffRequest(req: Request): Promise<boolean> {
+// Rol en el equipo de quien llama con sesión en el panel, o null.
+async function staffRole(req: Request): Promise<string | null> {
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  if (!token || !token.startsWith('eyJ')) return false;
+  if (!token || !token.startsWith('eyJ')) return null;
   const { data, error } = await db.auth.getUser(token);
-  if (error || !data.user) return false;
-  const { data: row } = await db.from('staff').select('user_id').eq('user_id', data.user.id).maybeSingle();
-  return !!row;
+  if (error || !data.user) return null;
+  const { data: row } = await db.from('staff').select('role').eq('user_id', data.user.id).maybeSingle();
+  return row?.role ?? null;
 }
 
 if (import.meta.main) {
@@ -547,18 +606,38 @@ if (import.meta.main) {
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: CORS });
     const secret = env('NOTIFY_SECRET');
     const bySecret = !!secret && req.headers.get('x-notify-secret') === secret;
-    // Desde el panel («Publicar ahora») solo se publican bienvenidas: el
-    // correo sigue su calendario.
-    const byStaff = !bySecret && await isStaffRequest(req);
-    if (!bySecret && !byStaff) return new Response('Unauthorized', { status: 401, headers: CORS });
+    const role = bySecret ? null : await staffRole(req);
+    if (!bySecret && !role) return new Response('Unauthorized', { status: 401, headers: CORS });
     const url = new URL(req.url);
-    const only = byStaff ? 'social' : url.searchParams.get('only'); // 'social' | 'newsletter'
-    const force = bySecret && url.searchParams.get('force') === 'true';
 
     const out: Record<string, unknown> = { dry_run: DRY };
     try {
+      if (!bySecret) {
+        // Desde el panel: ver o rehacer el borrador del boletín (solo
+        // administración, como los ajustes) o, sin acción, «Publicar ahora»,
+        // que solo publica bienvenidas: el correo sigue su calendario.
+        const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+        if (body.action === 'newsletter_preview' || body.action === 'newsletter_redo') {
+          if (role !== 'admin') return new Response('Forbidden', { status: 403, headers: CORS });
+          const draft = 'intro' in body
+            ? { intro: body.intro as string | null, subject: body.subject as string | null }
+            : {};
+          out.newsletter = await buildNewsletter(body.action === 'newsletter_redo' ? 'redo' : 'preview', draft);
+        } else {
+          out.social = await publishSocial();
+        }
+        return Response.json(out, { headers: CORS });
+      }
+      const only = url.searchParams.get('only'); // 'social' | 'newsletter'
       if (only !== 'newsletter') out.social = await publishSocial();
-      if (only !== 'social') out.newsletter = await buildNewsletterDraft(force);
+      if (only !== 'social') {
+        if (!DRY) {
+          const { data: st, error: ste } = await db.from('settings').select('newsletter_list_ids').single();
+          if (ste) throw ste;
+          out.withdrawn = await removeWithdrawn(db, env('BREVO_API_KEY'), st.newsletter_list_ids ?? []);
+        }
+        out.newsletter = await buildNewsletter(url.searchParams.get('force') === 'true' ? 'force' : 'auto');
+      }
       return Response.json(out, { headers: CORS });
     } catch (err) {
       console.error('announce', err);

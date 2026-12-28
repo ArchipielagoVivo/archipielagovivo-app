@@ -15,6 +15,7 @@ Este repositorio contiene el código, configuraciones, esquemas de datos, docume
 > | `config/site.js` | Configuración del sitio: Supabase, colores, mapa e islas, textos |
 > | `map/` | Mapa Leaflet con ficha lateral, filtros por tipo, necesidades, ofrecimientos, etiquetas e isla, y marca de *pendiente de verificación*. Al abrir una ficha de barrio, municipio, comarca o isla se dibuja su zona (`ambito.js`, `municipios.geojson`) |
 > | `inscripcion/` | Formulario de alta |
+> | `boletin/` | Alta al boletín por correo, con confirmación |
 > | `admin/` | Panel del equipo: verificar, editar, imágenes, tipos y campos, ubicaciones, equipo, difusión y ajustes |
 > | `scripts/` | Importación CSV y exportación de datos estáticos. `municipios/` genera los límites de municipios, comarcas e islas; `fichas/`, la página y la imagen para compartir cada ficha |
 > | `apps-script/` | Sistema anterior (se mantiene hasta completar la migración) |

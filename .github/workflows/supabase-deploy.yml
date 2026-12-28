@@ -106,6 +106,8 @@ jobs:
             echo "ADMIN_URL=$base/admin/"
             echo "OWNER_URL=$base/mi-ficha/"
             echo "SHARE_URL=$base/ficha/"
+            echo "SIGNUP_URL=$base/boletin/"
+            echo "FORM_URL=$base/inscripcion/"
             echo "MAINTENANCE_URL=$base/mantenimiento/"
             echo "NOTIFY_SECRET=$NOTIFY_SECRET"
             for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS MAINTENANCE_EMAIL SEND_CONFIRMATION \
@@ -120,5 +122,5 @@ jobs:
       - name: Edge Functions
         if: steps.check.outputs.ready == 'true'
         run: |
-          npx --yes supabase@3 functions deploy notify-verifiers announce blog-feed maintenance \
+          npx --yes supabase@3 functions deploy notify-verifiers announce newsletter blog-feed maintenance \
             --remote="$PROJECT_REF" --use-api --no-verify-jwt --yes
