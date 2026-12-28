@@ -1,0 +1,14 @@
+{
+  "name": "municipios",
+  "private": true,
+  "type": "module",
+  "description": "Genera map/municipios.geojson con los límites de los municipios y las islas",
+  "scripts": {
+    "generar": "node generar.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "es-atlas": "0.6.0",
+    "topojson-client": "3.1.0"
+  }
+}

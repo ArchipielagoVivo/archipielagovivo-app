@@ -38,6 +38,33 @@
 
   const layerDefs = mapCfg.layers || [];
 
+  // ---------- Zona de la ficha abierta ----------
+  // El archivo de límites solo se pide cuando hace falta por primera vez.
+  const zones = mapCfg.zones;
+  const zoneLayer = L.geoJSON(null, {
+    interactive: false,
+    attribution: zones && zones.attribution
+  });
+  let zoneData = null;
+  let zoneFor = null;      // ficha cuya zona se ha pedido la última
+  const showZone = function (e) {
+    zoneFor = e;
+    zoneLayer.clearLayers().remove();
+    if (!e || !zones || !window.AVScope || !(zones.levels || {})[(e.data || {})[zones.field]]) return;
+    zoneData = zoneData || fetch(zones.url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+    zoneData.then(function (geo) {
+      if (zoneFor !== e) return;
+      const zone = window.AVScope.zoneOf(e, zones, geo.features);
+      if (!zone) return;
+      zoneLayer.addData(zone.feature).setStyle({
+        className: 'mv-zone' + (zone.partial ? ' mv-zone-partial' : '')
+      }).addTo(map);
+    }).catch(function () { zoneData = null; });   // sin zona, el mapa sigue igual
+  };
+
   // ---------- Utilidades ----------
   const esc = function (s) {
     return String(s == null ? '' : s)
@@ -320,6 +347,7 @@
     if (selected) markSelected(selected.marker, false);
     selected = item;
     markSelected(item.marker, true);
+    showZone(item.e);
     front = 'card';
     paintCard();
     if (listOpen) listBody.querySelectorAll('[data-id]').forEach(function (b) {
@@ -332,6 +360,7 @@
   const closeCard = function () {
     if (selected) markSelected(selected.marker, false);
     selected = null;
+    showZone(null);
     if (listOpen) listBody.querySelectorAll('[aria-current]').forEach(function (b) { b.removeAttribute('aria-current'); });
     layout();
   };

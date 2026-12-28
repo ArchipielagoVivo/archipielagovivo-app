@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import '../../map/ambito.js';
+
+const { features } = JSON.parse(readFileSync(new URL('../../map/municipios.geojson', import.meta.url), 'utf8'));
+const cfg = {
+  field: 'territory',
+  levels: {
+    '1 - Barrio': { level: 'municipality', partial: true },
+    '2 - Municipio': { level: 'municipality' },
+    '4 - Isla': { level: 'island' }
+  }
+};
+const zone = (area, locality, territory = '2 - Municipio') =>
+  globalThis.AVScope.zoneOf({ area, locality, data: { territory } }, cfg, features);
+const name = (...args) => zone(...args)?.feature.properties.name;
+
+test('están los 88 municipios y las 8 islas, con geometría', () => {
+  const count = (level) => features.filter((f) => f.properties.level === level).length;
+  assert.equal(count('municipality'), 88);
+  assert.equal(count('island'), 8);
+  assert.ok(features.every((f) => f.geometry.coordinates.length));
+});
+
+test('cada municipio se encuentra por su nombre oficial', () => {
+  for (const { properties: p } of features.filter((f) => f.properties.level === 'municipality')) {
+    assert.equal(name(p.island, p.name), p.name);
+  }
+});
+
+test('reconoce nombres corrientes sin confundir islas', () => {
+  assert.equal(name('Tenerife', 'La Laguna'), 'San Cristóbal de La Laguna');
+  assert.equal(name('Gran Canaria', 'Palmas de Gran Canaria, Las'), 'Las Palmas de Gran Canaria');
+  assert.equal(name('Lanzarote', 'San Bartolomé'), 'San Bartolomé');
+  assert.equal(name('Gran Canaria', 'San Bartolomé'), 'San Bartolomé de Tirajana');
+  assert.equal(name('Tenerife', 'Santa Cruz'), 'Santa Cruz de Tenerife');
+  assert.equal(name('La Palma', 'Santa Cruz'), 'Santa Cruz de la Palma');
+  assert.equal(name('La Graciosa', 'Teguise'), 'Teguise');
+});
+
+test('barrio e isla', () => {
+  assert.equal(zone('Tenerife', 'Arafo', '1 - Barrio').partial, true);
+  assert.equal(name('El Hierro', null, '4 - Isla'), 'El Hierro');
+  assert.equal(name('Tenerife', 'Arafo', '4 - Isla'), 'Tenerife');
+});
+
+test('sin zona cuando el dato es privado, falta o no es de ámbito local', () => {
+  assert.equal(zone(null, null), null);
+  assert.equal(zone('Tenerife', null), null);
+  assert.equal(zone('Tenerife', 'Arafo', null), null);
+  assert.equal(zone('Tenerife', 'Arafo', '3 - Comarca'), null);
+  assert.equal(zone('Tenerife', 'Arafo', '6 - Canarias'), null);
+  assert.equal(zone('Tenerife', 'No existe'), null);
+});

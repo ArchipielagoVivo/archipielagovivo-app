@@ -13,10 +13,10 @@ Este repositorio contiene el código, configuraciones, esquemas de datos, docume
 > |---|---|
 > | `supabase/` | Esquema, seguridad (RLS), alta pública, avisos, difusión y datos iniciales (`seed/`) |
 > | `config/site.js` | Configuración del sitio: Supabase, colores, mapa e islas, textos |
-> | `map/` | Mapa Leaflet con ficha lateral, filtros por tipo, necesidades, ofrecimientos, etiquetas e isla, y marca de *pendiente de verificación* |
+> | `map/` | Mapa Leaflet con ficha lateral, filtros por tipo, necesidades, ofrecimientos, etiquetas e isla, y marca de *pendiente de verificación*. Al abrir una ficha de barrio, municipio o isla se dibuja su zona (`ambito.js`, `municipios.geojson`) |
 > | `inscripcion/` | Formulario de alta |
 > | `admin/` | Panel del equipo: verificar, editar, imágenes, tipos y campos, ubicaciones, equipo, difusión y ajustes |
-> | `scripts/` | Importación CSV y exportación de datos estáticos |
+> | `scripts/` | Importación CSV y exportación de datos estáticos. `municipios/` genera los límites de municipios e islas |
 > | `apps-script/` | Sistema anterior (se mantiene hasta completar la migración) |
 >
 > Puesta en marcha (Supabase, secretos, despliegue y páginas): [`docs/puesta-en-marcha.md`](docs/puesta-en-marcha.md). Avisos y difusión: [`docs/inscripcion-y-verificacion.md`](docs/inscripcion-y-verificacion.md).
