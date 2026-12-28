@@ -500,6 +500,7 @@ h3 {
   --blog-accent: var(--color-primary-dark);
   --blog-line: var(--color-border);
   --blog-muted: var(--color-muted);
+  --blog-soft: var(--color-soft);
   margin-top: 2rem;
 }
 
