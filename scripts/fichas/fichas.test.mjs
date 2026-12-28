@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { huella, paginaHtml } from './generar.mjs';
-import { encuadre, tarjetaHtml } from './tarjeta.mjs';
+import { huella, leerConfig, paginaHtml } from './generar.mjs';
+import { ambito, encuadre, tarjetaHtml } from './tarjeta.mjs';
 
 const cfg = { name: 'Archipiélago Vivo', shareUrl: 'https://ejemplo.org/ficha', mapUrl: 'https://ejemplo.org/map/' };
 const ficha = {
@@ -36,4 +36,36 @@ test('la huella cambia al retirar la imagen o la ficha', () => {
   assert.equal(h([ficha]), h([{ ...ficha }]));
   assert.notEqual(h([{ ...ficha, img: 'a.webp' }]), h([{ ...ficha, img: null }]));
   assert.notEqual(h([ficha]), h([]));
+});
+
+test('el ámbito sigue las reglas del mapa y no sale si es privado', async () => {
+  const { zones } = (await leerConfig()).map;
+  const con = (territory, extra = {}) => ambito({ ...ficha, ...extra, data: { territory } }, zones);
+  assert.equal(con('2 - Municipio').nivel, 'municipality');
+  assert.equal(con('3 - Comarca').nivel, 'comarca');
+  assert.equal(con('4 - Isla', { location_level: 'area', locality: null }).nivel, 'island');
+  assert.equal(con('1 - Barrio').nivel, 'municipality');
+  assert.equal(con('1 - Barrio').circulo.radius, 500);
+  assert.equal(con('1 - Barrio', { location_level: 'locality' }).circulo, null);
+  assert.equal(con('1 - Barrio', { location_level: 'locality' }).partial, true);
+  assert.equal(con('6 - Canarias'), null);
+  assert.equal(con(undefined), null);
+  assert.equal(con('2 - Municipio', { location_level: 'region', area: null, locality: null }), null);
+});
+
+test('cada territorio tiene su vista; con la ubicación privada, siempre el archipiélago', async () => {
+  const { zones } = (await leerConfig()).map;
+  const privada = { layer: 'canarias', location_level: 'region', area: null, locality: null };
+  const vistas = {
+    '1 - Barrio': 'punto', '2 - Municipio': 'punto', '3 - Comarca': 'punto', '4 - Isla': 'punto',
+    '5 - Varias islas': 'archipielago', '6 - Canarias': 'archipielago',
+    '7 - Macaronesia': 'macaronesia', '8 - España': 'espana', '9 - Internacional': 'planeta'
+  };
+  for (const [territory, esperada] of Object.entries(vistas)) {
+    assert.equal(encuadre({ ...ficha, data: { territory } }, zones), esperada);
+    const oculta = { ...ficha, ...privada, data: { territory } };
+    assert.equal(encuadre(oculta, zones), 'archipielago');
+    assert.equal(ambito(oculta, zones), null);
+    assert.equal(tarjetaHtml(oculta, { zones }), tarjetaHtml({ ...oculta, data: {} }, { zones }));
+  }
 });

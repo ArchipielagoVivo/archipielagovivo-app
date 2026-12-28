@@ -262,3 +262,9 @@ body {
 .av-switch input:focus-visible + .av-switch-track { outline: 3px solid var(--color-primary-dark, #23442c); outline-offset: 2px; }
 .av-switch .av-consent-text { padding-top: 0.1rem; }
 @media (prefers-reduced-motion: reduce) { .av-switch-track, .av-switch-track::after { transition: none; } }
+
+/* Punto en el mapa */
+.av-point-title { margin: 0; font-weight: 650; }
+.av-point-map { height: 320px; margin: 0.5rem 0; border: 1px solid var(--color-border); border-radius: 0.6rem; background: #e8eef0; isolation: isolate; }
+.av-point-map:focus-visible { outline: 3px solid var(--color-primary-dark); outline-offset: 2px; }
+.av-point-actions { display: flex; flex-wrap: wrap; gap: 1rem; }

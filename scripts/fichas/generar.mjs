@@ -156,7 +156,9 @@ a { color: #0f5c6e; font-weight: 600; }
 /* ---------- Generación ---------- */
 
 export async function generar({ salida, cfg, datos, version = '' }) {
+  // Aquí y no arriba: --comprobar se ejecuta sin instalar nada.
   const { chromium } = await import('playwright-core');
+  const mundo = await import('./mundo.mjs');
   const carpeta = path.join(salida, 'ficha');
   await rm(carpeta, { recursive: true, force: true });
   await mkdir(carpeta, { recursive: true });
@@ -180,7 +182,7 @@ export async function generar({ salida, cfg, datos, version = '' }) {
         imagen = null;
       }
       const pintar = async (img) => {
-        await pagina.setContent(tarjetaHtml(ficha, { tipo, imagen: img, logo, fuente }), { waitUntil: 'load' });
+        await pagina.setContent(tarjetaHtml(ficha, { tipo, imagen: img, logo, fuente, zones: cfg.map?.zones, mundo }), { waitUntil: 'load' });
         await pagina.evaluate(() => document.fonts.ready);
         return pagina.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0));
       };
