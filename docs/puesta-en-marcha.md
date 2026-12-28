@@ -68,13 +68,12 @@ después **Actions → Publicar la web → Run workflow**. En la misma pantalla,
 puede estar en un repositorio: si lo tiene otro, hay que quitarlo allí antes.
 
 Queda todo en `https://archipielagovivo.org/`: la portada, `blog.html` y las
-páginas legales vienen del repositorio `www`; `map/`, `inscripcion/`,
-`mi-ficha/`, `boletin/`, `admin/` y `ficha/<ID>/`, de este. Las direcciones
+páginas legales están en la carpeta `web/`; `map/`, `inscripcion/`,
+`mi-ficha/`, `boletin/`, `admin/` y `ficha/<ID>/` van a su lado. Las direcciones
 antiguas de `archipielagovivo.github.io/archipielagovivo-app/` las redirige
 GitHub mientras el dominio esté puesto.
 
-Un cambio en `www` sale en la siguiente pasada del workflow, que puede tardar
-horas. Si hay prisa, **Run workflow**.
+Un cambio en cualquiera de estas páginas se publica solo en unos minutos.
 
 El workflow *Publicar la web* añade una página con su imagen por cada ficha
 verificada (ver [`compartir-fichas.md`](compartir-fichas.md)).

@@ -1,16 +1,15 @@
 name: Publicar la web
 
 # Publica archipielagovivo.org en GitHub Pages. Junta tres cosas:
-#   - la portada, el blog y las páginas legales, del repositorio www;
-#   - las páginas de este repositorio (map/, inscripcion/, mi-ficha/, admin/…);
+#   - la portada, la agenda, el blog y las páginas legales, de web/;
+#   - el mapa y las demás páginas (map/, inscripcion/, mi-ficha/, admin/…);
 #   - una página con su imagen por cada ficha verificada (ficha/<ID>/, ver
 #     scripts/fichas).
-# Si un archivo está en los dos repositorios, manda el de www.
+# web/ va en la raíz del sitio; si un archivo ya estaba allí, manda el de web/.
 # Las imágenes no se guardan en el repositorio: cuando una ficha se retira o
 # marca algo como privado, la siguiente publicación ya no lo lleva.
 #
-# Se ejecuta al cambiar main, por horario y al terminar cada difusión. Un
-# cambio en www sale en la siguiente pasada, o al momento con Run workflow. Fuera
+# Se ejecuta al cambiar main, por horario y al terminar cada difusión; fuera
 # del primer caso, solo publica si algo ha cambiado. El horario pide cada 15
 # minutos, pero GitHub se salta muchas pasadas y pueden pasar horas.
 # Necesita Settings → Pages → Source: GitHub Actions. Mientras Pages siga
@@ -57,19 +56,6 @@ jobs:
             echo "::notice::Pages publica desde una rama. Para activar las páginas de las fichas: Settings → Pages → Source → GitHub Actions."
           fi
 
-      - name: Traer la web principal (repositorio www)
-        if: steps.origen.outputs.tipo == 'workflow'
-        uses: actions/checkout@v4
-        with:
-          repository: ArchipielagoVivo/www
-          ref: main
-          path: _www
-          persist-credentials: false
-
-      - name: Versión de la web principal
-        if: steps.origen.outputs.tipo == 'workflow'
-        run: echo "WWW_SHA=$(git -C _www rev-parse HEAD)" >> "$GITHUB_ENV"
-
       - uses: actions/setup-node@v4
         if: steps.origen.outputs.tipo == 'workflow'
         with:
@@ -86,8 +72,8 @@ jobs:
           set -euo pipefail
           mkdir _site
           git archive HEAD | tar -x -C _site
-          git -C _www archive HEAD | tar -x -C _site
-          rm -f _site/CNAME   # el dominio se elige en Settings → Pages
+          cp -a _site/web/. _site/
+          rm -r _site/web
           npm ci --prefix scripts/fichas --ignore-scripts
           node scripts/fichas/generar.mjs --salida _site
 
