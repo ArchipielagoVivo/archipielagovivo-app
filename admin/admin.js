@@ -9,6 +9,7 @@ import { initBlog } from './blog.js';
 import { initTv } from './tv.js';
 import { initImport, googleSheet } from './import.js';
 import { initTeamItems } from './team-items.js';
+import { initItemActions, isHidden } from './item-actions.js';
 import { renderChanges } from '../mi-ficha/changes.js';
 
 const cfg = window.MAPA_CONFIG;
@@ -41,6 +42,7 @@ const FIELD_TYPES = {
 let session = null;
 let me = null; // fila de staff
 let entities = []; // elementos (tabla items)
+let publication = new Map(); // id de la ficha oculta → sus permisos de publicación
 let proposals = new Map(); // id de la ficha → cambios propuestos pendientes
 let locations = [];
 let current = null; // entidad abierta en el editor
@@ -63,7 +65,21 @@ initImport({ box: $('#imp-card'), source: googleSheet, sb, esc, flash, getTypes:
 const teamItems = initTeamItems({ sb, esc, flash, bucket: BUCKET, getTypes: () => types, open: async (id) => {
   await loadEntities();
   openEditor(entities.find((e) => e.id === id));
+}, merge: async (id) => {
+  await loadEntities();
+  const e = entities.find((x) => x.id === id);
+  if (e) actions.openMerge(e);
 } });
+const actions = initItemActions({
+  sb, esc, flash, bucket: BUCKET, imageUrl, storedPath, typeOf, getItems: () => entities, reasons: hiddenReasons,
+  done: async (text) => {
+    if ($('#editor').open) $('#editor').close();
+    await loadEntities();
+    if ($('#view-team-items').hidden) { flash($('#list-msg'), text, 'ok'); return; }
+    await teamItems.load();
+    flash($('#ti-msg'), text, 'ok');
+  }
+});
 
 // ---------- Sesión ----------
 async function boot() {
@@ -192,8 +208,37 @@ async function loadEntities() {
   if (error) { $('#list').innerHTML = `<p class="empty">Error: ${esc(error.message)}</p>`; return; }
   entities = data;
   proposals = new Map((changes.data || []).map((c) => [c.item_id, c]));
+  await loadPublication();
   updateCounts();
   renderList();
+}
+
+// Solo de las ocultas, para decir por qué lo están. null si no se ha podido leer.
+async function loadPublication() {
+  const found = new Map();
+  const ids = entities.filter(isHidden).map((e) => e.id);
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await sb.from('consents').select('item_id, status, withdrawn_at')
+      .eq('purpose', 'publication').in('item_id', ids.slice(i, i + 100));
+    if (error) { publication = null; return; }
+    data.forEach((c) => found.set(c.item_id, [...(found.get(c.item_id) || []), c]));
+  }
+  publication = found;
+}
+
+function hiddenReasons(e) {
+  const consents = publication?.get(e.id) || [];
+  const granted = consents.some((c) => c.status === 'granted' && !c.withdrawn_at);
+  const needs = publication && e.team_state !== 'unclaimed' && typeOf(e.type).requires_publication_consent;
+  return [
+    e.verification_status === 'rejected' && 'Rechazada por el equipo.',
+    e.status !== 'active' && e.source !== 'import' && 'La quitó del mapa el equipo.',
+    needs && !granted && (consents.length ? 'No dio o retiró el permiso de publicación.' : 'No consta el permiso de publicación.'),
+    granted && e.source === 'import' && e.status !== 'active' && 'Tiene permiso: no estaba activa en la hoja de Google o se ocultó después.',
+    e.source === 'import' && 'Vino de la hoja de Google.',
+    e.team_state && 'La añadió el equipo de oficio.',
+    e.verification_notes && 'Notas: ' + e.verification_notes.slice(0, 200)
+  ].filter(Boolean);
 }
 
 function updateCounts() {
@@ -204,8 +249,8 @@ function updateCounts() {
 const noAnswer = (e) => e.team_state === 'unclaimed' || e.team_state === 'declined';
 
 function matchesFilter(e, f) {
-  if (f === 'all') return true;
-  if (f === 'hidden') return e.status !== 'active';
+  if (f === 'all') return !isHidden(e);
+  if (f === 'hidden') return e.status !== 'active' && e.verification_status !== 'rejected';
   if (f === 'pending' && proposals.has(e.id)) return true;
   // Sin respuesta de la entidad no hay nada que verificar (Fichas de oficio).
   if (f === 'pending' && noAnswer(e)) return false;
@@ -227,17 +272,23 @@ function locLabel(id) {
 }
 
 function renderList() {
+  flash($('#list-msg'), '');
   const f = $('#list-filter').value;
   const ty = $('#list-type')?.value || '';
   const q = norm($('#list-search').value);
-  const rows = entities
-    .filter((e) => matchesFilter(e, f))
+  const found = entities
     .filter((e) => !ty || e.type === ty)
     .filter((e) => !q || norm([e.name, e.id, e.locality, e.area, e.contributor_email, e.contributor_name,
       ...Object.values(e.data || {}).map((v) => [].concat(v).join(' '))].join(' ')).includes(q));
+  const rows = found.filter((e) => matchesFilter(e, f));
+  // Al buscar en «Todas», que no parezca que una oculta no existe.
+  const out = f === 'all' && q ? found.filter(isHidden).length : 0;
+  const more = out ? `<p class="empty">Hay ${out} más entre las ocultas o rechazadas.</p>` : '';
+  const bulk = me?.role === 'admin' && rows.length > 0 && (f === 'hidden' || f === 'rejected');
+  $('#list-bulk').hidden = !bulk;
 
   if (!rows.length) {
-    $('#list').innerHTML = `<p class="empty">${f === 'pending' ? 'No hay nada pendiente de verificar. 🎉' : 'Sin resultados.'}</p>`;
+    $('#list').innerHTML = more || `<p class="empty">${f === 'pending' ? 'No hay nada pendiente de verificar. 🎉' : 'Sin resultados.'}</p>`;
     return;
   }
   $('#list').innerHTML = rows.map((e) => {
@@ -245,15 +296,33 @@ function renderList() {
     const img = imageUrl(e.img);
     const place = [e.locality, e.area].filter(Boolean).join(', ') || locLabel(e.location_id);
     const when = new Date(e.created_at).toLocaleDateString(cfg.locale || 'es');
-    return `<button class="item" data-id="${esc(e.id)}">
+    const card = `<button class="item" data-id="${esc(e.id)}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span class="noimg" style="color:${esc(t.color || '')}">${esc(t.icon || (e.name || '?')[0].toUpperCase())}</span>`}
       <span><h3>${esc(e.name)}</h3>
       <span class="sub">${esc([t.label, place].filter(Boolean).join(' · '))}</span><br>
       <span class="sub">Alta: ${esc(when)} · ${esc(e.id)}</span><br>
-      ${statusBadge(e)}${proposals.has(e.id) ? ' <span class="badge b-changes">Cambios por revisar</span>' : ''}</span>
+      ${statusBadge(e)}${proposals.has(e.id) ? ' <span class="badge b-changes">Cambios por revisar</span>' : ''}
+      ${isHidden(e) ? `<br><span class="sub">${hiddenReasons(e).map(esc).join('<br>')}</span>` : ''}</span>
     </button>`;
-  }).join('');
+    return bulk ? `<div class="item-pick"><label class="check"><input type="checkbox" value="${esc(e.id)}" aria-label="Marcar ${esc(e.name)}"> Marcar</label>${card}</div>` : card;
+  }).join('') + more;
+  countBulk();
 }
+
+// Eliminar varias a la vez, solo en los filtros de ocultas y rechazadas.
+const marked = () => $$('#list .item-pick input:checked').map((c) => entities.find((e) => e.id === c.value));
+function countBulk() {
+  const n = marked().length;
+  $('#bulk-delete').disabled = !n;
+  $('#bulk-delete').textContent = n ? `Eliminar las marcadas (${n})…` : 'Eliminar las marcadas…';
+  $('#bulk-all').checked = n > 0 && n === $$('#list .item-pick').length;
+}
+$('#list').addEventListener('change', countBulk);
+$('#bulk-all').addEventListener('change', (ev) => {
+  $$('#list .item-pick input').forEach((c) => { c.checked = ev.target.checked; });
+  countBulk();
+});
+$('#bulk-delete').addEventListener('click', () => actions.openDelete(marked()));
 
 $('#list').addEventListener('click', (ev) => {
   const b = ev.target.closest('.item');
@@ -435,6 +504,8 @@ function openEditor(item) {
   $('#ed-reject').hidden = !item || current.verification_status === 'rejected';
   $('#ed-hide').textContent = current.status === 'active' ? 'Ocultar ficha' : 'Volver a mostrar';
   $('#ed-hide').hidden = !item;
+  $('#ed-delete').hidden = !item || me?.role !== 'admin' || !isHidden(item);
+  $('#ed-merge').hidden = !item || me?.role !== 'admin';
   renderProposal();
   renderHistory();
   $('#editor').showModal();
@@ -642,6 +713,8 @@ $('#ed-verify').onclick = async () => {
 $('#ed-hide').onclick = async () => {
   if (await save({ status: current.status === 'active' ? 'hidden' : 'active' })) closeAndRefresh();
 };
+$('#ed-delete').onclick = () => actions.openDelete([current]);
+$('#ed-merge').onclick = () => actions.openMerge(current);
 $('#ed-reject').onclick = async () => {
   if (!confirm('¿Rechazar esta alta? No aparecerá en el mapa. Puedes cambiarlo después.')) return;
   if (await save({ verification_status: 'rejected' })) closeAndRefresh();
