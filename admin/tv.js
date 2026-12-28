@@ -43,7 +43,7 @@ export function initTv({ sb, esc, getSession }) {
   const isPrivate = () => Boolean(form.querySelector('[name="private"][value="video"]:checked'));
   const granted = (test) => consents.some((c) => c.status === 'granted' && !c.withdrawn_at && test(c));
   const hasTvConsent = () => granted((c) => c.purpose === 'tv'
-    || (c.purpose === 'publication' && /archipiélago vivo tv/i.test(c.consent_text || '')));
+    || (['publication', 'youtube'].includes(c.purpose) && /archipiélago vivo tv/i.test(c.consent_text || '')));
 
   function stopPlayer() {
     try { player?.destroy(); } catch { /* el reproductor ya no estaba */ }
