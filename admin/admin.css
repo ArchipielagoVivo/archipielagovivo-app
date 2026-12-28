@@ -200,3 +200,4 @@ div.item-pick { display: grid; gap: .3rem; align-content: start; }
 .it-img img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; }
 .it-add { display: grid; gap: .25rem; } .it-add button { padding: .15rem .5rem; font-size: .8rem; }
 .it-yes { color: var(--ok); font-weight: 700; } .it-withdrawn, .it-no { color: var(--danger); } .it-none { color: #666; }
+.claim + .claim { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .25rem; }

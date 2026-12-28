@@ -188,6 +188,21 @@ cada logo y dice por qué falla el que no se puede traer.
 
 - Quien llega desde el mapa, sin enlace, puede pedirlo. Se envía solo al correo
   de contacto de la ficha, una vez al día y tres en total.
+- Si la ficha no tiene correo de contacto, o ya no es suyo, dejan otro y lo
+  confirman (`20261228233000_reclamar_fichas_de_oficio.sql`):
+
+  | Piden | Sin correo de contacto en la ficha | Con otro correo en la ficha |
+  | --- | --- | --- |
+  | Aceptarla, con un correo del dominio de su web | Entran directamente. | Lo decide el equipo. |
+  | Aceptarla, con cualquier otro | Ponen un código en su web o red y lo decide el equipo. | Igual. |
+  | Eliminarla | Se oculta al confirmar el correo; el equipo la borra o la devuelve al mapa. | Sigue en el mapa hasta que lo decida el equipo. |
+
+  «Directamente» exige que el dominio del correo sea justo el de la portada de la
+  web publicada; no vale con correos gratuitos ni webs compartidas. Límites: tres
+  peticiones por correo al día, cinco por ficha y cuarenta por hora en total; se
+  ocultan solas dos fichas por correo al mes y diez al día. La que el equipo
+  devuelve al mapa no se vuelve a ocultar sola. Se decide en el panel → Fichas
+  de oficio, y quien lo pidió recibe la respuesta.
 - El correo de contacto no se publica.
 - Mientras nadie responde no hay permisos: la ficha no entra en la difusión, el
   boletín ni la TV.

@@ -234,10 +234,16 @@
   };
 
   // De oficio: la añadió el equipo con información pública, sin que se inscribieran.
-  const teamUrl = function (e) { return '../mi-ficha/?oficio=' + encodeURIComponent(e.id); };
   const teamNote = function (e) {
     return '<div class="mv-team"><p>El equipo de ' + esc(cfg.name) + ' añadió esta ficha de oficio, con información pública. ' +
-      'La entidad no se ha inscrito.</p><p>¿Es la suya? <a href="' + esc(teamUrl(e)) + '">Acéptenla, complétenla o elimínenla</a>.</p></div>';
+      'La entidad no se ha inscrito.</p></div>';
+  };
+  // Al pie, para la propia entidad.
+  const teamClaim = function (e) {
+    const url = '../mi-ficha/?oficio=' + encodeURIComponent(e.id);
+    return '<section class="mv-claim" aria-labelledby="mv-claim-title"><h4 id="mv-claim-title">¿Es suya esta entidad?</h4>' +
+      '<a class="mv-claim-accept" href="' + esc(url) + '">Aceptar y completar la ficha</a>' +
+      '<a class="mv-claim-delete" href="' + esc(url + '&para=eliminar') + '">Eliminarla</a></section>';
   };
 
   const cardHtml = function (e) {
@@ -286,10 +292,8 @@
     const chip = window.AVPending ? window.AVPending.chipHtml(e) : '';
 
     return '<h2 id="mv-card-title" tabindex="-1">' + esc(e.name) + '</h2>' +
-      (!img ? '' : team
-        ? '<a class="mv-img av-pending-img av-team" href="' + esc(teamUrl(e)) + '" aria-label="Por qué está aquí esta ficha" title="' +
-          esc(window.AVPending.TEAM_LABEL) + '"><img src="' + esc(img) + '" alt="" loading="lazy"></a>'
-        : '<div class="mv-img' + (pending ? ' av-pending-img' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>') +
+      (!img ? ''
+        : '<div class="mv-img' + (pending ? ' av-pending-img' : '') + (team ? ' av-team' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>') +
       '<p class="mv-meta"><em>' + esc((t.icon ? t.icon + ' ' : '') + t.label) + '</em></p>' +
       (place ? '<p class="mv-meta">📍 ' + esc(place) + (e.location_level === 'exact' ? '' : ' · punto aproximado') + '</p>' : '') +
       (team ? teamNote(e) : '') +
@@ -303,7 +307,7 @@
         return '<div><dt>' + d[0] + '</dt><dd>' + d[1] + '</dd></div>';
       }).join('') + '</dl>' +
       '<div class="mv-share"><a href="' + esc(share) + '">Enlace a esta ficha</a></div>' +
-      (team ? '' : '<p class="mv-own">¿Es su ficha? <a href="../mi-ficha/">Entren para cambiarla</a>.</p>');
+      (team ? teamClaim(e) : '<p class="mv-own">¿Es su ficha? <a href="../mi-ficha/">Entren para cambiarla</a>.</p>');
   };
 
   const small = window.matchMedia('(max-width: 760px)');

@@ -154,3 +154,8 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 }
 
 .mv-card .mv-team { margin: .6rem 0; padding: .5rem .7rem; background: #eceef8; border-left: 3px solid #666db0; border-radius: 6px; }
+.mv-claim { margin-top: 1.25rem; padding-top: .9rem; border-top: 1px solid #dde2e0; display: grid; gap: .6rem; justify-items: start; }
+.mv-card .mv-claim h4 { margin: 0; font-size: 1rem; text-transform: none; letter-spacing: 0; color: inherit; }
+.mv-claim .mv-claim-accept { padding: .6rem 1.1rem; border-radius: 999px; background: var(--mv-primary); color: #fff; text-decoration: none; }
+.mv-claim .mv-claim-accept:hover { text-decoration: underline; }
+.mv-claim .mv-claim-delete { padding: .35rem 0; color: #b3261e; }

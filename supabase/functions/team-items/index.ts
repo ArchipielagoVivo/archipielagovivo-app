@@ -15,15 +15,25 @@
  *  Cualquiera, desde la ficha en el mapa:
  *   POST {action:"request_link", id}             manda el enlace propio al correo
  *                                                de contacto que consta en la ficha
+ *   POST {action:"claim", id, kind, email}       reclamarla (accept) o quitarla
+ *                                                (delete) con otro correo: manda
+ *                                                un enlace para confirmarlo
+ *   POST {action:"claim_state", token}           cómo va esa petición
+ *   POST {action:"claim_confirm", token}         confirma el correo
+ *   POST {action:"claim_place", token, place}    dónde han puesto el código
+ *  Administración:
+ *   POST {action:"resolve", claim, approve, note?}  decide la petición y responde
+ *  Las reglas están en la migración 20261228233000.
  *
  * Abrir el enlace no borra nada: la página pide confirmar y hace este POST.
  *
- * Secretos: BREVO_API_KEY, MAIL_FROM, OWNER_URL (mi-ficha/), SITE_NAME, SITE_URL.
+ * Secretos: BREVO_API_KEY, MAIL_FROM, OWNER_URL (mi-ficha/), ADMIN_URL,
+ * SITE_NAME, SITE_URL y, si se usa, VERIFIER_EMAILS.
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { brevo } from '../_shared/brevo.ts';
-import { buildLinkMail, buildMail } from './mail.ts';
+import { buildAnswerMail, buildClaimMail, buildLinkMail, buildMail, buildTeamMail } from './mail.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
 const BUCKET = 'item-images';
@@ -76,11 +86,11 @@ async function mailFor(id: string, draft: { subject?: string; body?: string } = 
   const subject = draft.subject ?? settings?.team_mail_subject;
   const body = draft.body ?? settings?.team_mail_body;
   if (!subject?.trim() || !body?.trim()) throw new Error('Falta el asunto o el texto del correo');
-  const site = env('SITE_URL', 'https://archipielagovivo.org').replace(/\/+$/, '');
+  const siteUrl = env('SITE_URL', 'https://archipielagovivo.org').replace(/\/+$/, '');
   return {
     item, link,
     mail: buildMail({
-      site: env('SITE_NAME', 'Archipiélago Vivo'), siteUrl: site, privacyUrl: `${site}/privacidad.html`,
+      site: env('SITE_NAME', 'Archipiélago Vivo'), siteUrl, privacyUrl: `${siteUrl}/privacidad.html`,
       mapUrl: settings?.public_map_url ?? '',
       // En el fragmento (#), que no llega a los registros de ningún servidor.
       link: `${env('OWNER_URL')}#ficha=${link.token}`,
@@ -118,17 +128,82 @@ async function sendOne(id: string, by: string): Promise<string> {
   return 'failed';
 }
 
+async function deliver(to: string[], mail: { subject: string; html: string; text: string }): Promise<void> {
+  const res = await brevo(env('BREVO_API_KEY'), 'POST', '/smtp/email', {
+    sender: sender(), to: to.map((email) => ({ email })), subject: mail.subject, htmlContent: mail.html, textContent: mail.text
+  });
+  if (!res.ok) throw new Error(`Brevo ${res.status}: ${await res.text()}`);
+}
+const site = () => env('SITE_NAME', 'Archipiélago Vivo');
+const isToken = (t: unknown) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(t ?? ''));
+
+// ---------- Reclamar o quitar una ficha con otro correo ----------
+async function claim(body: Record<string, unknown>): Promise<Response> {
+  if (body.website_confirm) return json({ ok: true }); // trampa para robots
+  const email = String(body.email ?? '').trim();
+  const kind = body.kind === 'delete' ? 'delete' : 'accept';
+  if (email.length > 200 || !/^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(email)) return json({ error: 'Revisen la dirección de correo.' }, 400);
+  const { data, error } = await db.rpc('request_item_claim', { p_item: String(body.id), p_kind: kind, p_email: email });
+  if (error) throw error;
+  if (data.result === 'gone') return json({ error: 'Esta ficha ya no está sin respuesta. Recarguen el mapa.' }, 404);
+  if (data.result === 'limit') return json({ error: 'Hay demasiadas peticiones seguidas. Vuelvan a probar mañana.' }, 429);
+  if (data.result === 'sent') {
+    await deliver([data.email], buildClaimMail({ site: site(), name: data.name, kind, link: `${env('OWNER_URL')}#reclamo=${data.token}` }));
+  }
+  return json({ ok: true });
+}
+
+async function teamEmails(): Promise<string[]> {
+  const fixed = env('VERIFIER_EMAILS').split(/[,;\s]+/).filter(Boolean);
+  if (fixed.length) return fixed;
+  const { data, error } = await db.from('staff').select('user_id').eq('role', 'admin');
+  if (error) throw error;
+  const users = await Promise.all((data ?? []).map((r) => db.auth.admin.getUserById(r.user_id)));
+  return [...new Set(users.map((u) => u.data?.user?.email).filter((e): e is string => !!e))];
+}
+
+async function claimState(body: Record<string, unknown>): Promise<Response> {
+  const { data, error } = isToken(body.token) ? await db.rpc('item_claim', {
+    p_token: body.token, p_confirm: body.action === 'claim_confirm',
+    p_place: body.action === 'claim_place' ? String(body.place ?? '') : null
+  }) : { data: null, error: null };
+  if (error) throw error;
+  if (!data) return json({ error: 'Este enlace ya no sirve.' }, 404);
+  const { notify, ...state } = data;
+  if (notify) {
+    // La petición ya está guardada y sale en el panel aunque falle el aviso.
+    try {
+      const to = await teamEmails();
+      if (to.length) await deliver(to, buildTeamMail({ ...state, site: site(), link: env('ADMIN_URL') }));
+    } catch (err) { console.error('team-items claim notify', err); }
+  }
+  return json(state);
+}
+
+async function resolve(body: Record<string, unknown>, by: string): Promise<Response> {
+  const approve = body.approve === true;
+  const { data, error } = await db.rpc('resolve_item_claim', { p_id: Number(body.claim), p_approve: approve, p_by: by });
+  if (error) throw new Error(error.message);
+  if (data.kind === 'delete' && approve && !await remove(data.item)) throw new Error('La ficha ya no está');
+  try {
+    await deliver([data.email], buildAnswerMail({
+      site: site(), name: data.name, kind: data.kind, approved: approve, note: String(body.note ?? '').slice(0, 1000),
+      link: data.ficha ? `${env('OWNER_URL')}#ficha=${data.ficha}` : undefined
+    }));
+  } catch (err) {
+    console.error('team-items resolve', body.claim, err);
+    return json({ ok: true, mailed: false, email: data.email });
+  }
+  return json({ ok: true, mailed: true });
+}
+
 // No dice si la ficha existe, si tiene correo ni cuál es.
 async function requestLink(id: string): Promise<void> {
   const { data, error } = await db.rpc('request_team_item_link', { p_item: id });
   if (error) throw error;
   const row = data?.[0];
   if (!row) return;
-  const mail = buildLinkMail({ site: env('SITE_NAME', 'Archipiélago Vivo'), name: row.name, link: `${env('OWNER_URL')}#ficha=${row.token}` });
-  const res = await brevo(env('BREVO_API_KEY'), 'POST', '/smtp/email', {
-    sender: sender(), to: [{ email: row.email }], subject: mail.subject, htmlContent: mail.html, textContent: mail.text
-  });
-  if (!res.ok) throw new Error(`Brevo ${res.status}: ${await res.text()}`);
+  await deliver([row.email], buildLinkMail({ site: site(), name: row.name, link: `${env('OWNER_URL')}#ficha=${row.token}` }));
 }
 
 async function remove(id: string): Promise<boolean> {
@@ -215,9 +290,13 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    if (body.action === 'claim') return await claim(body);
+    if (['claim_state', 'claim_confirm', 'claim_place'].includes(String(body.action))) return await claimState(body);
+
     const admin = await adminId(req);
     if (!admin) return json({ error: 'Solo la administración puede hacer esto.' }, 403);
     if (body.action === 'delete') return json({ deleted: await remove(String(body.id)) });
+    if (body.action === 'resolve') return await resolve(body, admin);
     if (body.action === 'logo') return await logo(String(body.url));
     if (body.action === 'preview') {
       const { item, mail } = await mailFor(String(body.id), { subject: body.subject as string, body: body.body as string });
@@ -242,7 +321,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error('team-items', err);
     // El detalle, solo a la administración: las otras acciones son públicas.
-    const detail = !body.token && body.action !== 'request_link' && err instanceof Error ? err.message : '';
+    const detail = !body.token && !['request_link', 'claim'].includes(String(body.action)) && err instanceof Error ? err.message : '';
     return json({ error: detail || 'No se ha podido completar.' }, 500);
   }
 });
