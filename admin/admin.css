@@ -168,7 +168,7 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
 
 /* Fusionar y eliminar */
 .bulk { display: flex; gap: 1rem; align-items: center; margin-bottom: .75rem; }
-.item-pick { display: grid; gap: .3rem; align-content: start; }
+div.item-pick { display: grid; gap: .3rem; align-content: start; }
 #mg-dialog[open], #del-dialog[open] { display: flex; flex-direction: column; }
 #del-dialog { width: min(620px, 96vw); }
 .del-list { overflow-wrap: anywhere; }
@@ -187,3 +187,16 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
   .mg-table td:nth-child(2)::before { content: 'La que se queda'; } .mg-table td:nth-child(3)::before { content: 'La otra'; }
   .mg-table td::before { font-size: .8rem; color: #555; }
 }
+
+/* Listado en tabla: contacto, permisos e imagen */
+#list-count { margin: 0 0 .5rem; }
+.it-wrap { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0 .5rem; }
+.it-table { font-size: .85rem; margin: 0; }
+.it-table small { color: #666; }
+.it-table .sort { border: 0; background: none; padding: 0; font-weight: 700; white-space: nowrap; }
+.it-table .item-open { text-align: left; font-weight: 700; }
+.it-table .it-mail { overflow-wrap: anywhere; min-width: 9rem; }
+.it-table td:has(> .item-open) { min-width: 13rem; }
+.it-img img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; }
+.it-add { display: grid; gap: .25rem; } .it-add button { padding: .15rem .5rem; font-size: .8rem; }
+.it-yes { color: var(--ok); font-weight: 700; } .it-withdrawn, .it-no { color: var(--danger); } .it-none { color: #666; }

@@ -10,6 +10,7 @@ import { initTv } from './tv.js';
 import { initImport, googleSheet } from './import.js';
 import { initTeamItems } from './team-items.js';
 import { initItemActions, isHidden } from './item-actions.js';
+import { initItemTable, initQuickImage, readConsents } from './item-table.js';
 import { renderChanges } from '../mi-ficha/changes.js';
 
 const cfg = window.MAPA_CONFIG;
@@ -42,7 +43,8 @@ const FIELD_TYPES = {
 let session = null;
 let me = null; // fila de staff
 let entities = []; // elementos (tabla items)
-let publication = new Map(); // id de la ficha oculta → sus permisos de publicación
+let consents = null; // id de la ficha → sus permisos; null si no se han podido leer
+let asTable = false; // el listado, en tabla o en tarjetas
 let proposals = new Map(); // id de la ficha → cambios propuestos pendientes
 let locations = [];
 let current = null; // entidad abierta en el editor
@@ -160,6 +162,8 @@ async function openView(view) {
   $$('#ad-nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   if (view === 'pending' || view === 'all') {
     $('#list-filter').value = view === 'pending' ? 'pending' : 'all';
+    ['#list-data', '#list-image'].forEach((s) => { $(s).value = ''; });
+    asTable = view === 'all';
     show('#view-list');
     await loadEntities();
   } else if (view === 'blog') {
@@ -201,45 +205,46 @@ async function loadTypes() {
 
 async function loadEntities() {
   $('#list').innerHTML = '<p class="empty">Cargando…</p>';
-  const [{ data, error }, changes] = await Promise.all([
+  const [{ data, error }, changes, permits] = await Promise.all([
     sb.from('items').select('*').order('created_at', { ascending: false }),
-    sb.from('item_changes').select('*').eq('status', 'pending')
+    sb.from('item_changes').select('*').eq('status', 'pending'),
+    readConsents(sb)
   ]);
   if (error) { $('#list').innerHTML = `<p class="empty">Error: ${esc(error.message)}</p>`; return; }
   entities = data;
   proposals = new Map((changes.data || []).map((c) => [c.item_id, c]));
-  await loadPublication();
+  consents = permits;
   updateCounts();
   renderList();
 }
 
-// Solo de las ocultas, para decir por qué lo están. null si no se ha podido leer.
-async function loadPublication() {
-  const found = new Map();
-  const ids = entities.filter(isHidden).map((e) => e.id);
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await sb.from('consents').select('item_id, status, withdrawn_at')
-      .eq('purpose', 'publication').in('item_id', ids.slice(i, i + 100));
-    if (error) { publication = null; return; }
-    data.forEach((c) => found.set(c.item_id, [...(found.get(c.item_id) || []), c]));
-  }
-  publication = found;
-}
-
+// Por qué no se ve una ficha oculta o rechazada.
 function hiddenReasons(e) {
-  const consents = publication?.get(e.id) || [];
-  const granted = consents.some((c) => c.status === 'granted' && !c.withdrawn_at);
-  const needs = publication && e.team_state !== 'unclaimed' && typeOf(e.type).requires_publication_consent;
+  const own = (consents?.get(e.id) || []).filter((c) => c.purpose === 'publication');
+  const granted = own.some((c) => c.status === 'granted' && !c.withdrawn_at);
+  const needs = consents && e.team_state !== 'unclaimed' && typeOf(e.type).requires_publication_consent;
   return [
     e.verification_status === 'rejected' && 'Rechazada por el equipo.',
     e.status !== 'active' && e.source !== 'import' && 'La quitó del mapa el equipo.',
-    needs && !granted && (consents.length ? 'No dio o retiró el permiso de publicación.' : 'No consta el permiso de publicación.'),
+    needs && !granted && (own.length ? 'No dio o retiró el permiso de publicación.' : 'No consta el permiso de publicación.'),
     granted && e.source === 'import' && e.status !== 'active' && 'Tiene permiso: no estaba activa en la hoja de Google o se ocultó después.',
     e.source === 'import' && 'Vino de la hoja de Google.',
     e.team_state && 'La añadió el equipo de oficio.',
     e.verification_notes && 'Notas: ' + e.verification_notes.slice(0, 200)
   ].filter(Boolean);
 }
+
+const table = initItemTable({
+  esc, imageUrl, select: $('#list-data'), imageSelect: $('#list-image'), getConsents: () => consents, onSort: renderList
+});
+const quickImage = initQuickImage({
+  sb, bucket: BUCKET, find: (id) => entities.find((e) => e.id === id),
+  message: (text, kind) => flash($('#list-msg'), text, kind),
+  done: (e, small) => {
+    renderList();
+    flash($('#list-msg'), `Imagen de «${e.name}» guardada.${small ? ' Es pequeña y se puede ver borrosa: si encuentran otra más grande, cámbienla en la ficha.' : ''}`, 'ok');
+  }
+});
 
 function updateCounts() {
   const n = entities.filter((e) => matchesFilter(e, 'pending')).length;
@@ -278,17 +283,31 @@ function renderList() {
   const q = norm($('#list-search').value);
   const found = entities
     .filter((e) => !ty || e.type === ty)
+    .filter(table.matches)
     .filter((e) => !q || norm([e.name, e.id, e.locality, e.area, e.contributor_email, e.contributor_name,
       ...Object.values(e.data || {}).map((v) => [].concat(v).join(' '))].join(' ')).includes(q));
-  const rows = found.filter((e) => matchesFilter(e, f));
+  const rows = table.sorted(found.filter((e) => matchesFilter(e, f)));
   // Al buscar en «Todas», que no parezca que una oculta no existe.
   const out = f === 'all' && q ? found.filter(isHidden).length : 0;
   const more = out ? `<p class="empty">Hay ${out} más entre las ocultas o rechazadas.</p>` : '';
   const bulk = me?.role === 'admin' && rows.length > 0 && (f === 'hidden' || f === 'rejected');
   $('#list-bulk').hidden = !bulk;
+  $('#list').className = asTable ? '' : 'grid';
+  $('#list-view').textContent = asTable ? 'Ver en tarjetas' : 'Ver en tabla';
+  $('#list-count').textContent = `${rows.length} ${rows.length === 1 ? 'ficha' : 'fichas'}`
+    + (consents ? '' : '. No se han podido leer los permisos: recarguen la página.');
 
   if (!rows.length) {
     $('#list').innerHTML = more || `<p class="empty">${f === 'pending' ? 'No hay nada pendiente de verificar. 🎉' : 'Sin resultados.'}</p>`;
+    return;
+  }
+  if (asTable) {
+    $('#list').innerHTML = table.html(rows, {
+      pick: bulk,
+      extra: (e) => `<small>${esc([typeOf(e.type).label, [e.locality, e.area].filter(Boolean).join(', ') || locLabel(e.location_id)].filter(Boolean).join(' · '))}</small> ${statusBadge(e)}
+        ${isHidden(e) ? `<br><small>${hiddenReasons(e).map(esc).join('<br>')}</small>` : ''}`
+    }) + '<p class="hint">«—» quiere decir que no consta. Quien se dio de baja del boletín desde un correo solo aparece en Brevo.</p>' + more;
+    countBulk();
     return;
   }
   $('#list').innerHTML = rows.map((e) => {
@@ -325,12 +344,19 @@ $('#bulk-all').addEventListener('change', (ev) => {
 $('#bulk-delete').addEventListener('click', () => actions.openDelete(marked()));
 
 $('#list').addEventListener('click', (ev) => {
-  const b = ev.target.closest('.item');
+  const act = ev.target.closest('[data-sort], [data-upload], [data-paste]')?.dataset;
+  if (act?.sort) { table.sortBy(act.sort); return; }
+  if (act?.upload) { quickImage.upload(act.upload); return; }
+  if (act?.paste) { quickImage.paste(act.paste); return; }
+  const b = ev.target.closest('.item, .item-open');
   if (b) openEditor(entities.find((e) => e.id === b.dataset.id));
 });
 $('#list-filter').addEventListener('change', renderList);
 $('#list-type')?.addEventListener('change', renderList);
 $('#list-search').addEventListener('input', renderList);
+// Ordenar por estos datos y poner imágenes se hace en la tabla.
+for (const s of ['#list-data', '#list-image']) $(s).addEventListener('change', (ev) => { if (ev.target.value) asTable = true; renderList(); });
+$('#list-view').addEventListener('click', () => { asTable = !asTable; renderList(); });
 $('#new-entity').addEventListener('click', () => openEditor(null));
 
 // ---------- Editor ----------
