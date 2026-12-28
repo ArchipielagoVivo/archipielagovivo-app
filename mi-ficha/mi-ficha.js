@@ -26,7 +26,7 @@ let session = null;
 let items = [];
 let types = [];
 
-const contact = cfg.contactEmail ? ` a ${esc(cfg.contactEmail)}` : '';
+const contact = cfg.contactEmail ? ` a <a href="mailto:${esc(cfg.contactEmail)}">${esc(cfg.contactEmail)}</a>` : '';
 const hideForm = () => { formRoot.hidden = true; formRoot.replaceChildren(); };
 
 // ---------- Entrar ----------
@@ -34,8 +34,9 @@ function showLogin(message = '') {
   hideForm();
   view.innerHTML = `<form class="mf-card mf-login">
     <h2>Entra con tu correo</h2>
-    <p>Escribe el correo que diste al inscribir la ficha y te enviamos un enlace para entrar. No hace falta contraseña.</p>
-    <label for="mf-email">Correo electrónico</label>
+    <p>Usa el correo que pusiste como persona de contacto al inscribir la ficha. No se publica y puede ser distinto del que se ve en el mapa.</p>
+    <p>Te enviamos un enlace para entrar, sin contraseña.</p>
+    <label for="mf-email">Tu correo de contacto (el privado)</label>
     <input id="mf-email" type="email" name="email" required autocomplete="email">
     <button class="button button-primary">Enviarme el enlace</button>
     <p class="mf-msg err" role="status">${esc(message)}</p>
@@ -101,9 +102,11 @@ function showList() {
     ? `<h2>Tus fichas</h2><ul class="mf-list">${items.map((it) =>
         `<li><button type="button" data-act="open" data-id="${esc(it.id)}"><strong>${esc(it.name)}</strong>
          <span class="mf-state">${esc(stateText(it))}</span></button></li>`).join('')}</ul>`
-    : `<div class="mf-card"><h2>No hay ninguna ficha con este correo</h2>
-       <p>Puede que la inscribieras con otro. Sal y prueba con ese, o escríbenos${contact} con el nombre de la ficha.</p>
-       <a class="button button-primary" href="../inscripcion/">Inscribir una ficha nueva</a></div>`);
+    : `<div class="mf-card"><h2>Este correo no es el de contacto de ninguna ficha</h2>
+       <p>Para entrar hace falta el correo que se puso como persona de contacto al inscribirla. No es el que se ve en el mapa, aunque a veces coincidan.</p>
+       <p>Prueba con otro correo. Si no recuerdas cuál era, escríbenos${contact} con el nombre de la ficha.</p>
+       <p><button type="button" class="button button-primary" data-act="logout">Probar con otro correo</button></p>
+       <a href="../inscripcion/">Inscribir una ficha nueva</a></div>`);
 }
 
 // La ficha con los cambios propuestos encima, para seguir editándolos.
