@@ -3,8 +3,9 @@
  * Convierte las hojas data, _locations, _consents, _manual, _gdpr y
  * form_responses en lo que espera import_items. No escribe nada.
  *
- * Regla general: nada de lo que hoy no es público pasa a serlo. Una ficha
- * que no salía en el mapa anterior entra oculta.
+ * Una ficha sin verificar entra como cualquier inscripción: visible con la
+ * marca de pendiente y en «Por verificar». Sin permiso de publicación o
+ * inactiva, entra oculta.
  */
 const FIELDS = ['format', 'category', 'tags', 'mission', 'description', 'activity', 'audience',
   'territory', 'founded', 'needs', 'offers', 'license', 'url', 'email', 'phone', 'video',
@@ -245,12 +246,14 @@ export function mapWorkbook(sheets, types, dbLocations) {
 
     const consents = mapConsents(r, consentsById.get(id) || [], n, created);
     const mayPublish = yes(r.consent_publication);
-    const isPublic = verified && mayPublish && key(r.status) === 'activo';
+    const isPublic = mayPublish && key(r.status) === 'activo';
     if (!isPublic) {
-      const why = [!verified && 'sin verificar', !mayPublish && 'sin permiso de publicación',
+      const why = [!mayPublish && 'sin permiso de publicación',
         key(r.status) !== 'activo' && `estado «${text(r.status) || 'vacío'}»`].filter(Boolean).join(', ');
-      n.push(`No está en el mapa actual (${why}): entra oculta.`);
+      n.push(`Entra oculta (${why}).`);
       if (!mayPublish) skip.set(id, 'No dio permiso de publicación.');
+    } else if (!verified) {
+      n.push('Sin verificar: sale en el mapa con la marca de pendiente y queda en «Por verificar».');
     }
     if (erasures.has(id)) skip.set(id, 'Pidió que se borraran sus datos.');
 

@@ -42,7 +42,7 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
         <td><input type="checkbox" value="${esc(i.id)}" aria-label="Traer ${esc(i.name)}" ${on ? 'checked' : ''} ${can ? '' : 'disabled'}></td>
         <td>${esc(i.name)}<br><small>${esc(i.id)}</small></td>
         <td>${i.type === 'persona' ? 'Persona' : 'Entidad'}</td><td>${esc(i.location)}</td>
-        <td>${i.status === 'active' ? 'Sí' : 'Oculta'}</td>
+        <td>${i.status !== 'active' ? 'Oculta' : i.verification_status === 'verified' ? 'Sí' : 'Pendiente'}</td>
         <td>${why.map(esc).join('<br>')}</td></tr>`).join('')}
       </tbody></table></div>
       <button type="button" id="imp-go" class="primary"></button>`;
