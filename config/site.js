@@ -58,7 +58,7 @@ window.MAPA_CONFIG = {
     // partial: la zona real es más pequeña, así que solo se traza el borde.
     zones: {
       url: 'municipios.geojson',
-      attribution: 'Límites: <a href="https://www.ign.es/">&copy; Instituto Geográfico Nacional</a>, CC BY 4.0',
+      attribution: 'Límites: <a href="https://opendata.sitcan.es/">Gobierno de Canarias</a> (simplificados), <a href="https://creativecommons.org/licenses/by/3.0/es/">CC BY 3.0</a>',
       field: 'territory',
       levels: {
         '1 - Barrio': { level: 'municipality', partial: true },

@@ -1,72 +1,78 @@
 /*
  * Genera map/municipios.geojson: los 88 municipios de Canarias y las 8 islas.
  *
- * Los límites son los del Instituto Geográfico Nacional (CC BY 4.0), tomados
- * del paquete es-atlas, que los publica ya muy aligerados (se apartan de la costa hasta cerca de 1 km).
- * Sirven para situar una zona en el mapa, no como deslinde.
+ * Parte de «Islas y municipios», del Gobierno de Canarias (GRAFCAN), CC BY 3.0 ES:
+ * https://opendata.sitcan.es/upload/unidades-administrativas/gobcan_unidades-administrativas_municipios.geojson
+ * El original pesa 47 MB y no se guarda aquí. Se aligera para situar una zona
+ * en el mapa; no sirve como deslinde.
  *
- *   npm ci && npm run generar
+ *   npm ci && npm run generar -- ruta/al/archivo.geojson
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { feature, merge } from 'topojson-client';
+import { topology } from 'topojson-server';
+import { filter, filterWeight, presimplify, simplify } from 'topojson-simplify';
 
-const require = createRequire(import.meta.url);
-const source = JSON.parse(readFileSync(require.resolve('es-atlas/es/municipalities.json'), 'utf8'));
+const path = process.argv[2];
+if (!path) throw new Error('Falta la ruta del GeoJSON original');
+const source = JSON.parse(readFileSync(path, 'utf8'));
 
-// Rectángulo que contiene cada isla: [oeste, sur, este, norte].
-const ISLANDS = {
-  'El Hierro': [-18.3, 27.5, -17.8, 27.95],
-  'La Gomera': [-17.45, 27.95, -17.0, 28.3],
-  'La Palma': [-18.1, 28.4, -17.65, 28.95],
-  'Tenerife': [-17.0, 27.95, -16.0, 28.7],
-  'Gran Canaria': [-15.95, 27.65, -15.25, 28.25],
-  'Fuerteventura': [-14.6, 28.0, -13.75, 28.8],
-  'La Graciosa': [-13.56, 29.21, -13.44, 29.31],
-  'Lanzarote': [-13.95, 28.8, -13.3, 29.5]
-};
-const MAIN = Object.keys(ISLANDS).filter((name) => name !== 'La Graciosa');
+// En grados cuadrados; 1e-6 son unos 0,01 km².
+const DETAIL = 2e-6;     // detalle que se quita de los bordes
+const MIN_ISLET = 5e-6;  // los roques más pequeños no se dibujan
 
-const boxOf = (ring) => ring.reduce(
-  (b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)],
-  [Infinity, Infinity, -Infinity, -Infinity]
-);
-// La primera isla cuyo rectángulo contiene el polígono entero.
-const islandOf = (polygon, names = Object.keys(ISLANDS)) => {
-  const p = boxOf(polygon[0]);
-  return names.find((name) => {
-    const b = ISLANDS[name];
-    return p[0] >= b[0] && p[1] >= b[1] && p[2] <= b[2] && p[3] <= b[3];
-  });
-};
+// Los municipios vecinos comparten borde: se simplifica una sola vez para los dos.
+const full = presimplify(topology({ municipios: source }));
+const detailed = simplify(full, DETAIL);
+const topo = filter(detailed, filterWeight(detailed, MIN_ISLET));
+const geometries = topo.objects.municipios.geometries;
 
-const canarias = source.objects.municipalities.geometries.filter((g) => /^(35|38)/.test(g.id));
+const LOWER = new Set(['de', 'del', 'y']);
+const titleCase = (s) => s.toLocaleLowerCase('es').split(' ')
+  .map((w, i) => (i && LOWER.has(w) ? w : w[0].toLocaleUpperCase('es') + w.slice(1))).join(' ')
+  .replace(/ de (La|Los) /g, (m) => m.toLowerCase());
 
-const polygonsOf = (geometry) => (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates);
 const round = (n) => Math.round(n * 1e4) / 1e4;
+const roundRing = (ring) => ring.map(([x, y]) => [round(x), round(y)])
+  .filter((p, i, all) => !i || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1]);
 const toFeature = (properties, polygons) => ({
   type: 'Feature',
   properties,
   geometry: {
     type: 'MultiPolygon',
-    coordinates: polygons.map((rings) => rings.map((ring) => ring.map(([x, y]) => [round(x), round(y)])))
+    coordinates: polygons
+      .map((rings) => rings.map(roundRing).filter((ring) => ring.length > 3))
+      .filter((rings) => rings.length)
   }
 });
 
-const municipalities = canarias.map((g) => {
-  const polygons = polygonsOf(feature(source, g).geometry);
-  const island = islandOf(polygons[0], MAIN);
-  if (!island) throw new Error('Municipio sin isla: ' + g.properties.name);
-  return toFeature({ level: 'municipality', name: g.properties.name, island }, polygons);
+const municipalities = geometries.map((g) => {
+  const { type, coordinates } = feature(topo, g).geometry;
+  return toFeature(
+    { level: 'municipality', name: titleCase(g.properties.nombre), island: titleCase(g.properties.isla) },
+    type === 'Polygon' ? [coordinates] : coordinates
+  );
 }).sort((a, b) => a.properties.name.localeCompare(b.properties.name, 'es'));
 
-const land = merge(source, canarias).coordinates;
-const islands = Object.keys(ISLANDS).map((name) =>
-  toFeature({ level: 'island', name }, land.filter((polygon) => islandOf(polygon) === name)));
+// La Graciosa es parte de Teguise. Se reconoce por su posición: cabe en el
+// rectángulo y, a diferencia de Montaña Clara, llega al sur de 29,25.
+const isGraciosa = ([ring]) => ring.every(([x, y]) => x > -13.56 && x < -13.44 && y > 29.2 && y < 29.31) &&
+  ring.some(([, y]) => y < 29.25);
+const landOf = (island) => merge(topo, geometries.filter((g) => g.properties.isla === island)).coordinates;
+const islands = [...new Set(geometries.map((g) => g.properties.isla))].flatMap((island) => {
+  const land = landOf(island);
+  const name = titleCase(island);
+  if (name !== 'Lanzarote') return [toFeature({ level: 'island', name }, land)];
+  return [
+    toFeature({ level: 'island', name }, land.filter((p) => !isGraciosa(p))),
+    toFeature({ level: 'island', name: 'La Graciosa' }, land.filter(isGraciosa))
+  ];
+}).sort((a, b) => a.properties.name.localeCompare(b.properties.name, 'es'));
 
 const out = {
   type: 'FeatureCollection',
-  license: 'Límites: © Instituto Geográfico Nacional de España, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Simplificados; sin valor de deslinde.',
+  license: 'Fuente: Gobierno de Canarias, «Islas y municipios» (GRAFCAN), CC BY 3.0 ES (https://creativecommons.org/licenses/by/3.0/es/). ' +
+    'Última actualización según datos.gob.es: 14/06/2021. Bordes simplificados; sin carácter oficial.',
   features: islands.concat(municipalities)
 };
 writeFileSync(new URL('../../map/municipios.geojson', import.meta.url), JSON.stringify(out) + '\n');

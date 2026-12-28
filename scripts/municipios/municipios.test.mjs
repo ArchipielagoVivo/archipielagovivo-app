@@ -23,14 +23,16 @@ test('están los 88 municipios y las 8 islas, con geometría', () => {
   assert.ok(features.every((f) => f.geometry.coordinates.length));
 });
 
-test('cada municipio se encuentra por su nombre oficial', () => {
+test('cada municipio se encuentra por su nombre', () => {
   for (const { properties: p } of features.filter((f) => f.properties.level === 'municipality')) {
     assert.equal(name(p.island, p.name), p.name);
   }
 });
 
 test('reconoce nombres corrientes sin confundir islas', () => {
-  assert.equal(name('Tenerife', 'La Laguna'), 'San Cristóbal de La Laguna');
+  assert.equal(name('Tenerife', 'San Cristóbal de La Laguna'), 'La Laguna');
+  assert.equal(name('Gran Canaria', 'Santa María de Guía de Gran Canaria'), 'Santa María de Guía');
+  assert.equal(name('El Hierro', 'El Pinar de El Hierro'), 'El Pinar');
   assert.equal(name('Gran Canaria', 'Palmas de Gran Canaria, Las'), 'Las Palmas de Gran Canaria');
   assert.equal(name('Lanzarote', 'San Bartolomé'), 'San Bartolomé');
   assert.equal(name('Gran Canaria', 'San Bartolomé'), 'San Bartolomé de Tirajana');

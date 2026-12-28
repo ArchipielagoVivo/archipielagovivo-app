@@ -14,32 +14,32 @@
       .split(/[^a-z0-9]+/).filter(function (w) { return w && SKIP.indexOf(w) === -1; }).sort().join(' ');
   };
 
-  // Nombres de uso corriente → nombre oficial.
+  // Otras formas de escribirlos → nombre en municipios.geojson.
   const ALIASES = {};
   [
-    ['La Laguna', 'San Cristóbal de La Laguna'],
+    ['San Cristóbal de La Laguna', 'La Laguna'],
     ['Santa Cruz', 'Santa Cruz de Tenerife', 'Tenerife'],
     ['Santa Cruz', 'Santa Cruz de la Palma', 'La Palma'],
-    ['Vilaflor', 'Vilaflor de Chasna'],
+    ['Vilaflor de Chasna', 'Vilaflor'],
     ['La Victoria', 'La Victoria de Acentejo'],
     ['La Matanza', 'La Matanza de Acentejo'],
     ['Icod', 'Icod de los Vinos'],
     ['Granadilla', 'Granadilla de Abona'],
     ['San Miguel', 'San Miguel de Abona'],
     ['Las Palmas', 'Las Palmas de Gran Canaria'],
-    ['Santa María de Guía', 'Santa María de Guía de Gran Canaria'],
-    ['Guía', 'Santa María de Guía de Gran Canaria', 'Gran Canaria'],
+    ['Santa María de Guía de Gran Canaria', 'Santa María de Guía'],
+    ['Guía', 'Santa María de Guía', 'Gran Canaria'],
     ['La Aldea', 'La Aldea de San Nicolás'],
     ['San Nicolás de Tolentino', 'La Aldea de San Nicolás'],
     ['Santa Lucía', 'Santa Lucía de Tirajana'],
-    ['Valsequillo', 'Valsequillo de Gran Canaria'],
+    ['Valsequillo de Gran Canaria', 'Valsequillo'],
     ['San Mateo', 'Vega de San Mateo'],
     ['San Bartolomé', 'San Bartolomé de Tirajana', 'Gran Canaria'],
     ['Mazo', 'Villa de Mazo'],
-    ['Fuencaliente', 'Fuencaliente de la Palma'],
+    ['Fuencaliente de La Palma', 'Fuencaliente'],
     ['Los Llanos', 'Los Llanos de Aridane'],
     ['San Sebastián', 'San Sebastián de la Gomera'],
-    ['El Pinar', 'El Pinar de El Hierro']
+    ['El Pinar de El Hierro', 'El Pinar']
   ].forEach(function (a) { ALIASES[key(a[0]) + '|' + key(a[2])] = key(a[1]); });
 
   /**
