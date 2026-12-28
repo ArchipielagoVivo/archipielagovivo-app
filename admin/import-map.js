@@ -11,7 +11,7 @@ const FIELDS = ['format', 'category', 'tags', 'mission', 'description', 'activit
   'territory', 'founded', 'needs', 'offers', 'license', 'url', 'email', 'phone', 'video',
   'instagram', 'facebook', 'bsky', 'linkedin', 'github', 'mastodon', 'pixelfed', 'telegram',
   'threads', 'tiktok', 'whatsapp', 'x', 'youtube'];
-const CONSENTS = ['publication', 'accuracy', 'contact', 'whatsapp', 'newsletter', 'youtube'];
+const CONSENTS = ['publication', 'accuracy', 'contact', 'whatsapp', 'telegram', 'newsletter', 'youtube'];
 const HIDDEN_NAME = 'Iniciativa de Archipiélago Vivo'; // como en el mapa anterior
 const TIME_ZONE = 'Atlantic/Canary';
 

@@ -102,7 +102,7 @@ window.MAPA_CONFIG = {
   consents: {
     publication: 'Pueden publicar esta información en el mapa, sin lo que he marcado como privado.',
     contact: 'Escríbanme si tienen dudas sobre mi ficha.',
-    whatsapp: 'Quiero entrar en la comunidad de WhatsApp de Archipiélago Vivo.',
+    telegram: 'Quiero entrar en la comunidad de Telegram de Archipiélago Vivo.',
     newsletter: 'Quiero recibir las novedades por correo cada dos semanas.',
     youtube: 'Pueden subir una copia de mi videopresentación a su canal de YouTube.'
   }
