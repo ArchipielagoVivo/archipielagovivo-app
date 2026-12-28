@@ -20,7 +20,7 @@
     <nav id="ad-nav" hidden>
       <button data-view="pending" class="active">Por verificar <span id="ad-n-pending" class="pill"></span></button>
       <button data-view="all">Todas</button>
-      <button data-view="team-items" data-admin>Fichas de oficio</button>
+      <button data-view="team-items" data-admin>Fichas de oficio <span id="ad-n-claims" class="pill"></span></button>
       <button data-view="subscribers">Suscriptores</button>
       <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
       <button data-view="types" data-admin>Tipos</button>
@@ -193,6 +193,12 @@
     </section>
 
     <section id="view-team-items" class="stack" hidden>
+      <div class="card" id="ti-claims" hidden>
+        <h2>Peticiones por decidir</h2>
+        <p class="hint">Personas que dicen que una ficha de oficio es suya o que piden quitarla. Han confirmado su correo. Al decidir, se les responde por correo.</p>
+        <div id="ti-claims-list"></div>
+      </div>
+      <p id="ti-claims-msg" class="msg" role="status"></p>
       <div class="card" id="ti-import">
         <h2>Añadir fichas de oficio desde un Excel</h2>
         <p class="hint">Para entidades tan importantes y representativas que el mapa no podría funcionar sin ellas, aunque no se hayan inscrito. Solo con información que ellas mismas tienen publicada. Salen en el mapa con el icono de Archipiélago Vivo y sin ningún permiso: ni boletín, ni bienvenida en redes, ni TV. No se escribe a nadie al subir el archivo. Para corregir o completar fichas que ya subieron, cambien el Excel y vuelvan a subirlo: verán qué cambia en cada una.</p>

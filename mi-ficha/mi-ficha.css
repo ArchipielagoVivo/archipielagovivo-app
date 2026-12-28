@@ -23,3 +23,7 @@
 .mf-data div { margin: 0 0 .6rem; }
 .mf-data dt { font-weight: 650; }
 .mf-data dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+
+/* Reclamar una ficha de oficio */
+.mf-trap { position: absolute; left: -9999px; }
+.mf-code { font: 700 1.6rem/1.2 ui-monospace, monospace; letter-spacing: .08em; padding: .8rem 1rem; background: #eceef8; border-radius: 8px; text-align: center; user-select: all; }

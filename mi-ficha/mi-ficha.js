@@ -12,10 +12,14 @@ const cfg = window.MAPA_CONFIG;
 const linkFailed = /[#&?]error(_code)?=/.test(location.hash + location.search);
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 // Fichas de oficio (las añadió el equipo). Con su enlace propio, que llega por
-// correo: #ficha=<token>. Desde el mapa, sin él: ?oficio=<id>.
+// correo: #ficha=<token>. Desde el mapa, sin él: ?oficio=<id>, y con
+// &para=eliminar si lo que quieren es quitarla.
 const teamToken = (location.hash.match(/^#ficha=([0-9a-f-]{36})$/i) || [])[1] || null;
 const teamId = (new URLSearchParams(location.search).get('oficio') || '').toUpperCase();
-const askLink = !teamToken && /^[A-Z0-9-]{4,32}$/.test(teamId);
+const wantsDelete = new URLSearchParams(location.search).get('para') === 'eliminar';
+// Quien reclama una ficha o pide quitarla con otro correo: #reclamo=<token>.
+const claimToken = (location.hash.match(/^#reclamo=([0-9a-f-]{36})$/i) || [])[1] || null;
+const askLink = !teamToken && !claimToken && /^[A-Z0-9-]{4,32}$/.test(teamId);
 const view = document.getElementById('mf-view');
 const formRoot = document.getElementById('inscripcion-form');
 
@@ -25,7 +29,7 @@ const imageUrl = (img) => /^https?:\/\//i.test(img) ? img
 
 if (cfg.theme?.primary) document.documentElement.style.setProperty('--color-primary-dark', cfg.theme.primary);
 
-if (teamToken || askLink) {
+if (teamToken || askLink || claimToken) {
   document.getElementById('mf-title').textContent = 'Su ficha en el mapa';
   document.getElementById('mf-lead').hidden = true;
 }
@@ -169,16 +173,118 @@ const teamNotice = (it) => (it.team_state === 'claimed' ? '' : `<div class="mf-c
   <p><strong>Para que la ficha sea suya</strong>, enciendan en el último paso el permiso de publicación y guarden. Si guardan sin encenderlo, no saldrá en el mapa.</p>
   <button type="button" class="av-link-button" data-act="choice">Volver a las opciones</button></div>`);
 
-// Desde el mapa, sin el enlace: se envía solo al correo que consta en la ficha.
-function showAskLink() {
+// ---------- Desde el mapa, sin el enlace ----------
+const claimMsg = '<p class="mf-msg" role="status"></p>';
+async function showAskLink() {
   hideForm();
-  view.innerHTML = `<div class="mf-card">${whyHere('')}
-    <p>Para comprobar que son ustedes, enviamos un enlace al correo de contacto que consta en la ficha.</p>
-    <button type="button" class="button button-primary" data-act="ask">Enviar el enlace a ese correo</button>
-    <p class="mf-msg" role="status"></p>
-    <p>¿No reconocen el correo o no llega? Escríbannos${contact} con el nombre de la ficha.</p>
-    ${cfg.privacyUrl ? `<p><a href="${esc(cfg.privacyUrl)}">Cómo cuidamos los datos</a></p>` : ''}</div>`;
+  view.innerHTML = '<p>Cargando…</p>';
+  const { data: info, error } = await sb.rpc('team_item_contact', { p_item: teamId });
+  if (error) {
+    view.innerHTML = `<div class="mf-card"><p>No se ha podido cargar la ficha. Vuelvan a probar en un momento.</p>
+      <button type="button" class="button button-secondary" data-act="ask-again">Volver a probar</button></div>`;
+    return;
+  }
+  if (!info) {
+    view.innerHTML = `<div class="mf-card"><h2>Esta ficha ya no espera respuesta</h2>
+      <p>Puede que la entidad ya la haya aceptado o que se haya quitado del mapa. Si es suya, <a href="./">entren con su correo de contacto</a>.</p>
+      <p>Si necesitan ayuda, escríbannos${contact}.</p></div>`;
+    return;
+  }
+  const intro = wantsDelete ? `<h2>Quitar del mapa la ficha de ${esc(info.name)}</h2>
+    <p>La añadimos de oficio, con información que ya era pública. Si no quieren estar, la quitamos y no volveremos a añadirla.</p>` : whyHere(info.name);
+  const after = !wantsDelete
+    ? 'Si es un correo de la web de la entidad, entrarán directamente. Si no, les diremos cómo demostrar que es suya.'
+    : 'En cuanto lo confirmen dejará de verse en el mapa. Después el equipo lo revisa y la borra.';
+  const form = `<form class="mf-login" data-claim>
+      <label for="mf-claim-email">Su correo</label>
+      <input id="mf-claim-email" type="email" name="email" required maxlength="200" autocomplete="email">
+      <input type="text" name="website_confirm" tabindex="-1" autocomplete="off" aria-hidden="true" class="mf-trap">
+      <button class="button ${info.contact ? 'button-secondary' : 'button-primary'}">Enviar un enlace para confirmarlo</button>${claimMsg}
+    </form>`;
+  view.innerHTML = `<div class="mf-card">${intro}${info.contact ? `
+    <p>Para comprobar que son ustedes, enviamos un enlace al correo de contacto que consta en la ficha.${wantsDelete ? ' El botón para eliminarla está al final de la página que se abre.' : ''}</p>
+    <button type="button" class="button button-primary" data-act="ask">Enviar el enlace a ese correo</button>${claimMsg}</div>
+    <details class="mf-card"><summary>No llega o no tenemos acceso a ese correo</summary>
+      <p>Déjennos otro. Cuando lo confirmen, el equipo lo revisará${wantsDelete ? ' y les responderá' : ' y les diremos cómo demostrar que la entidad es suya'}.</p>${form}</details>`
+    : `<p>No tenemos un correo de la entidad con el que comprobarlo, así que necesitamos el suyo. ${after}</p>${form}</div>`}
+    <div class="mf-card"><p>El correo no se publica: solo lo usamos para esto. ${cfg.privacyUrl ? `<a href="${esc(cfg.privacyUrl)}#oficio">Cómo cuidamos los datos</a>.` : ''}</p>
+      <p>¿Necesitan ayuda? Escríbannos${contact} con el nombre de la ficha.</p></div>`;
 }
+
+const callClaim = async (body) => {
+  const { data, error } = await sb.functions.invoke('team-items', { body });
+  if (!error) return data;
+  const detail = await error.context?.json?.().catch(() => null);
+  throw Object.assign(new Error(detail?.error || 'No se ha podido completar. Vuelvan a probar en unos minutos.'), { status: error.context?.status });
+};
+
+// Con el enlace del correo que acaban de dejar: #reclamo=<token>.
+async function loadClaim(action = 'claim_state', extra = {}) {
+  const c = await callClaim({ action, token: claimToken, ...extra });
+  if (c.ficha) {
+    // El correo es de la web de la entidad: pasan a su ficha.
+    history.replaceState(null, '', `${location.pathname}#ficha=${c.ficha}`);
+    location.reload();
+    return;
+  }
+  const name = `<strong>${esc(c.name)}</strong>`;
+  const mail = `<strong>${esc(c.email)}</strong>`;
+  let html;
+  if (c.status === 'sent') {
+    html = c.kind === 'delete'
+      ? `<h2>¿Quitar del mapa la ficha de ${esc(c.name)}?</h2><p>Su correo es ${mail}. Les escribiremos ahí cuando el equipo lo haya revisado.</p>
+        <button type="button" class="button mf-danger" data-act="claim-confirm">Sí, quitar la ficha</button>${claimMsg}`
+      : `<h2>Confirmen que ${esc(c.name)} es su entidad</h2><p>Su correo es ${mail}.</p>
+        <button type="button" class="button button-primary" data-act="claim-confirm">Sí, es nuestra entidad</button>${claimMsg}`;
+  } else if (c.status === 'done') {
+    html = `<h2>Hecho</h2><p>Hemos comprobado que ${name} es su entidad. El enlace para gestionar la ficha está en ${mail}. Si no lo encuentran, escríbannos${contact}.</p>`;
+  } else if (c.status === 'denied') {
+    html = `<h2>Petición revisada</h2><p>Les hemos respondido a ${mail}. Si creen que es un error, escríbannos${contact}.</p>`;
+  } else if (c.kind === 'delete') {
+    html = `<h2>${c.hid ? 'La ficha ya no se ve en el mapa' : 'Hemos recibido su petición'}</h2>
+      <p>${c.hid ? `El equipo revisará la petición antes de borrar del todo la ficha de ${name}.` : `El equipo la revisará antes de quitar la ficha de ${name}.`} Les escribiremos a ${mail}.</p>`;
+  } else {
+    html = `<h2>${c.place ? 'Lo comprobaremos' : 'Un último paso'}</h2>
+      ${c.place ? `<p>Gracias. Buscaremos el código en «${esc(c.place)}» y les escribiremos a ${mail}. No lo quiten hasta entonces.</p>`
+        : `<p>Para comprobar que ${name} es suya, pongan este código un momento en su web o en la descripción de una de sus redes:</p>`}
+      <p class="mf-code">${esc(c.code)}</p>
+      <form class="mf-login" data-place><label for="mf-place">${c.place ? '¿Lo han puesto en otro sitio?' : '¿Dónde lo han puesto?'}</label>
+        <input id="mf-place" name="place" required maxlength="300" placeholder="Enlace a su web o a su perfil">
+        <button class="button ${c.place ? 'button-secondary' : 'button-primary'}">Ya está puesto</button>${claimMsg}</form>
+      <p>También pueden escribirnos desde una de esas cuentas o desde un correo de la entidad${contact}, con el código.</p>
+      <p>Pueden volver a esta página cuando lo tengan, con el mismo enlace del correo.</p>`;
+  }
+  view.innerHTML = `<div class="mf-card" tabindex="-1">${html}</div>`;
+  if (action !== 'claim_state') view.firstElementChild.focus();
+}
+async function showClaim() {
+  hideForm();
+  view.innerHTML = '<p>Cargando…</p>';
+  try { await loadClaim(); } catch (err) {
+    view.innerHTML = err.status === 404
+      ? `<div class="mf-card"><h2>Este enlace ya no sirve</h2><p>Los enlaces duran 7 días. También puede que la ficha ya se haya borrado o tenga respuesta. Pueden volver a pedirlo desde la ficha en el mapa o escribirnos${contact}.</p></div>`
+      : `<div class="mf-card"><p>${esc(err.message)}</p><button type="button" class="button button-secondary" data-act="claim-again">Volver a probar</button></div>`;
+  }
+}
+
+view.addEventListener('submit', async (ev) => {
+  const form = ev.target.closest('[data-claim], [data-place]');
+  if (!form) return;
+  ev.preventDefault();
+  const button = form.querySelector('button');
+  const msg = form.querySelector('.mf-msg');
+  const say = (text, bad) => { msg.className = 'mf-msg' + (bad ? ' err' : ''); msg.textContent = text; };
+  button.disabled = true;
+  say('Enviando…');
+  try {
+    if ('place' in form.dataset) { await loadClaim('claim_place', { place: form.place.value }); return; }
+    await callClaim({ action: 'claim', id: teamId, kind: wantsDelete ? 'delete' : 'accept', email: form.email.value.trim(), website_confirm: form.website_confirm.value });
+    say(`Listo. Abran el correo que les hemos enviado a ${form.email.value.trim()} y confirmen. Puede tardar unos minutos o estar en correo no deseado.`);
+  } catch (err) {
+    button.disabled = false;
+    say(err.message, true);
+  }
+});
 
 function showList() {
   hideForm();
@@ -286,15 +392,26 @@ view.addEventListener('click', async (ev) => {
       b.parentElement.querySelector('.mf-msg').textContent = err.message;
     }
   }
+  if (b.dataset.act === 'ask-again') showAskLink();
+  if (b.dataset.act === 'claim-again') showClaim();
+  if (b.dataset.act === 'claim-confirm') {
+    b.disabled = true;
+    try { await loadClaim('claim_confirm'); } catch (err) {
+      b.disabled = false;
+      const msg = b.parentElement.querySelector('.mf-msg');
+      msg.className = 'mf-msg err';
+      msg.textContent = err.message;
+    }
+  }
   if (b.dataset.act === 'ask') {
     const msg = b.parentElement.querySelector('.mf-msg');
     b.disabled = true;
     msg.textContent = 'Enviando…';
     const { error } = await sb.functions.invoke('team-items', { body: { action: 'request_link', id: teamId } });
     if (error) b.disabled = false;
-    // No dice si hay correo ni cuál es: eso solo lo sabe la entidad.
+    // No dice cuál es el correo: eso solo lo sabe la entidad.
     msg.textContent = error ? 'No se ha podido enviar. Vuelvan a probar en unos minutos.'
-      : 'Listo. Si la ficha tiene correo de contacto, el enlace llegará en unos minutos. Se puede pedir una vez al día.';
+      : 'Listo. El enlace llegará en unos minutos. Se puede pedir una vez al día y tres en total.';
   }
   if (b.dataset.act === 'delete') {
     const msg = b.parentElement.querySelector('.mf-msg');
@@ -325,8 +442,9 @@ sb.auth.onAuthStateChange((_ev, s) => {
   const changed = (s?.user?.id || null) !== (session?.user?.id || null);
   session = s;
   // Fuera de la llamada: supabase-js no admite otras peticiones dentro.
-  if (changed && !teamToken && !askLink) setTimeout(() => (session ? load() : showLogin()), 0);
+  if (changed && !teamToken && !askLink && !claimToken) setTimeout(() => (session ? load() : showLogin()), 0);
 });
-if (askLink) showAskLink();
+if (claimToken) showClaim();
+else if (askLink) showAskLink();
 else if (session || teamToken) load();
 else showLogin(linkFailed ? 'Ese enlace ha caducado o ya se usó. Pide otro.' : '');
