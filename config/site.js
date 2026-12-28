@@ -48,7 +48,8 @@ window.MAPA_CONFIG = {
     // Filtros del mapa por campos de la ficha, además de «Qué» y «Dónde».
     filters: [
       { key: 'needs', label: 'Necesidades' },
-      { key: 'offers', label: 'Ofrecimientos' }
+      { key: 'offers', label: 'Ofrecimientos' },
+      { key: 'tags', label: 'Etiquetas', closed: true }
     ],
     spreadMeters: { locality: 350, area: 3000, region: 15000 }
   },

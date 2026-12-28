@@ -27,7 +27,7 @@
   // ---------- Mapa ----------
   const mapCfg = cfg.map || {};
   const map = L.map('map', { zoomControl: false }).setView(mapCfg.center || [0, 0], mapCfg.zoom || 3);
-  L.control.zoom({ position: 'bottomleft', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(map);
+  L.control.zoom({ position: 'bottomright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(map);
   L.tileLayer(mapCfg.tiles.url, {
     maxZoom: mapCfg.maxZoom || 18,
     attribution: mapCfg.tiles.attribution
@@ -137,10 +137,28 @@
   const isFilter = function (key) {
     return (mapCfg.filters || []).some(function (f) { return f.key === key; });
   };
-  const filterChips = function (key, v) {
-    return [].concat(v || []).map(function (o) {
-      return '<button type="button" class="mv-chip" data-filter="' + esc(key) + '" data-value="' + esc(o) +
-        '" title="Ver todas las fichas con «' + esc(o) + '»">' + esc(o) + '</button>';
+  // Un campo de filtro puede venir como lista o como texto separado por comas
+  // (etiquetas). «Medio-ambiente» y «#medio ambiente» son la misma opción:
+  // la regla es la misma que tagKey en inscripcion/form.js.
+  const filterKey = function (s) {
+    return fold(s).split(/[^a-z0-9]+/).filter(Boolean).join(' ') || fold(s).trim();
+  };
+  const fieldTexts = function (e, key) {
+    const v = (e.data || {})[key];
+    return (Array.isArray(v) ? v : String(v == null ? '' : v).split(/[,;\n]/))
+      .map(function (x) { return String(x).replace(/^[#\s]+/, '').trim(); }).filter(filterKey);
+  };
+  const filterChips = function (e, key) {
+    const f = filters.find(function (x) { return x.key === key; });
+    const seen = new Set();
+    return fieldTexts(e, key).filter(function (o) {
+      const k = filterKey(o);
+      return !seen.has(k) && seen.add(k);
+    }).map(function (o) {
+      const k = filterKey(o);
+      const label = esc(f ? f.name(k) : o);
+      return '<button type="button" class="mv-chip" data-filter="' + esc(key) + '" data-value="' + esc(k) +
+        '" title="Ver todas las fichas con «' + label + '»">' + label + '</button>';
     }).join(' ');
   };
 
@@ -161,7 +179,7 @@
         if (u) links.push(socialLink(f, u));
         return;
       }
-      const html = isFilter(f.key) ? filterChips(f.key, v) : fieldValue(f, v);
+      const html = isFilter(f.key) ? filterChips(e, f.key) : fieldValue(f, v);
       if (!html) return;
       const name = f.section || '';
       let s = sections.find(function (x) { return x.name === name; });
@@ -205,7 +223,14 @@
   const card = document.getElementById('mv-card');
   const cardBody = document.getElementById('mv-card-body');
   const cardClose = document.getElementById('mv-card-close');
-  let selected = null;
+  const list = document.getElementById('mv-list');
+  const listBody = document.getElementById('mv-list-body');
+  // Con sitio, el listado va en una segunda banda junto a la ficha.
+  // Sin sitio, comparten panel y se pasa de uno a otra con «Volver».
+  const wide = window.matchMedia('(min-width: 1200px)');
+  let selected = null;     // ficha abierta
+  let listOpen = false;
+  let front = 'card';      // cuál se ve cuando solo cabe uno
 
   const markSelected = function (marker, on) {
     const node = marker.getElement();
@@ -218,26 +243,43 @@
     return { paddingTopLeft: [left + 50, 50], paddingBottomRight: [50, 50] };
   };
 
-  // Recorrido dentro del panel: { item } es una ficha y { filter } un listado.
-  let trail = [];
+  const FUNNEL = '<svg class="mv-funnel" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
 
-  const backHtml = function () {
-    const prev = trail[trail.length - 2];
-    if (!prev) return '';
-    return '<button type="button" class="mv-back" data-back>← Volver a ' +
-      (prev.item ? esc(prev.item.e.name) : 'la lista') + '</button>';
+  // Todo / Entidades / Personas: es el mismo filtro que «Qué».
+  const typeSwitch = function () {
+    const f = filters.find(function (x) { return x.key === 'type'; });
+    if (!f) return '';
+    const base = matching(f);
+    const slugs = Object.keys(types);
+    const everything = !f.active.size || f.active.size === slugs.length;
+    const button = function (value, label, n, on) {
+      return '<button type="button" data-type="' + esc(value) + '" aria-pressed="' + on + '"' +
+        (n || on ? '' : ' disabled') + '>' + esc(label) + ' <span>' + n + '</span></button>';
+    };
+    return '<div class="mv-switch" role="group" aria-label="Qué se muestra">' +
+      button('', 'Todo', base.length, everything) +
+      slugs.map(function (slug) {
+        const n = base.filter(function (i) { return i.e.type === slug; }).length;
+        return button(slug, types[slug].label_plural || types[slug].label, n, !everything && f.active.has(slug));
+      }).join('') + '</div>';
   };
 
   const listHtml = function () {
-    return '<h2 id="mv-card-title" tabindex="-1">' + esc(filterSummary()) + '</h2>' +
+    const active = filters.filter(function (f) { return f.active.size && f.key !== 'type'; });
+    return (selected && !wide.matches
+      ? '<button type="button" class="mv-back" data-back>← Volver a ' + esc(selected.e.name) + '</button>' : '') +
+      '<h2 id="mv-list-title" tabindex="-1">' + FUNNEL + '<span>' + (active.map(function (f) {
+        return '<small>' + esc(f.title) + '</small>' + esc(Array.from(f.active).map(f.name).join(', '));
+      }).join('') || 'Listado') + '</span></h2>' +
+      typeSwitch() +
       '<p class="mv-meta">' + shown.length + (shown.length === 1 ? ' ficha' : ' fichas') +
       ' · <button type="button" class="mv-link" data-clear>Quitar filtro</button></p>' +
-      '<ul class="mv-list">' + shown.map(function (item) {
+      '<ul class="mv-items">' + shown.map(function (item) {
         const e = item.e;
         const t = types[e.type] || {};
         const img = imageUrl(e.img);
         const place = [e.locality, e.area].filter(Boolean).join(', ');
-        return '<li><button type="button" data-id="' + esc(e.id) + '">' +
+        return '<li><button type="button" data-id="' + esc(e.id) + '"' + (item === selected ? ' aria-current="true"' : '') + '>' +
           '<span class="mv-thumb">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : esc(t.icon || '')) + '</span>' +
           '<span><strong>' + esc(e.name) + '</strong><span class="mv-meta">' +
           esc([t.label, place].filter(Boolean).join(' · ')) + '</span>' +
@@ -245,65 +287,135 @@
       }).join('') + '</ul>';
   };
 
-  const showPanel = function () {
-    const view = trail[trail.length - 1];
-    if (selected) markSelected(selected.marker, false);
-    selected = view.item || null;
-    if (selected) markSelected(selected.marker, true);
-    cardBody.innerHTML = backHtml() + (view.item ? cardHtml(view.item.e) : listHtml());
+  // Resalta en la ficha los valores por los que se está filtrando.
+  const markChips = function () {
+    cardBody.querySelectorAll('.mv-chip').forEach(function (b) {
+      const f = filters.find(function (x) { return x.key === b.dataset.filter; });
+      if (f && f.active.has(b.dataset.value)) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    });
+  };
+
+  const paintCard = function () {
+    cardBody.innerHTML = (listOpen && !wide.matches
+      ? '<button type="button" class="mv-back" data-back>← Volver al listado</button>' : '') + cardHtml(selected.e);
     cardBody.scrollTop = 0;
-    if (small.matches) toggleFilters(false);
-    if (!card.open) card.show();
-    document.getElementById('mv-card-title').focus();
+    markChips();
+  };
+
+  // Abre y cierra las bandas según lo que haya y lo que quepa.
+  const layout = function () {
+    const showCard = !!selected && (wide.matches || !listOpen || front === 'card');
+    const showList = listOpen && (wide.matches || !selected || front === 'list');
+    if (showCard !== card.open) { if (showCard) card.show(); else card.close(); }
+    if (showList !== list.open) { if (showList) list.show(); else list.close(); }
+    if (small.matches && (showCard || showList)) toggleFilters(false);
+    // Si entre las dos bandas y los filtros no queda mapa, los filtros se pliegan.
+    const stage = filtersBox.parentElement;
+    if (showCard && showList && stage.clientWidth < 640) toggleFilters(false);
     map.invalidateSize({ pan: false });
   };
 
   const openCard = function (item) {
-    trail = [{ item: item }];
-    showPanel();
+    if (selected) markSelected(selected.marker, false);
+    selected = item;
+    markSelected(item.marker, true);
+    front = 'card';
+    paintCard();
+    if (listOpen) listBody.querySelectorAll('[data-id]').forEach(function (b) {
+      if (b.dataset.id === item.e.id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    layout();
+    document.getElementById('mv-card-title').focus();
   };
 
   const closeCard = function () {
-    if (!card.open) return;
     if (selected) markSelected(selected.marker, false);
     selected = null;
-    trail = [];
-    card.close();
-    map.invalidateSize({ pan: false });
+    if (listOpen) listBody.querySelectorAll('[aria-current]').forEach(function (b) { b.removeAttribute('aria-current'); });
+    layout();
+  };
+
+  const closeList = function () {
+    listOpen = false;
+    front = 'card';
+    layout();
+  };
+
+  const closeAll = function () {
+    listOpen = false;
+    closeCard();
+  };
+
+  // Lleva el mapa hasta el marcador, aunque esté dentro de un grupo.
+  const reveal = function (item) {
+    cluster.zoomToShowLayer(item.marker, function () { map.panInside(item.marker.getLatLng(), mapPadding()); });
   };
 
   const openList = function (filter) {
-    trail.push({ filter: filter });
+    listOpen = true;
+    front = 'list';
     setFilter(filter);
-    showPanel();
-    map.fitBounds(L.latLngBounds(shown.map(function (i) { return i.marker.getLatLng(); })), Object.assign({ maxZoom: 12 }, mapPadding()));
-  };
-
-  const goBack = function () {
-    trail.pop();
-    const view = trail[trail.length - 1];
-    if (!view) return closeCard();
-    if (view.filter) setFilter(view.filter);
-    showPanel();
-    if (view.item) cluster.zoomToShowLayer(view.item.marker);
+    listBody.scrollTop = 0;
+    layout();
+    document.getElementById('mv-list-title').focus();
+    // Una ficha de «toda Canarias» no tiene un punto propio al que acercarse.
+    const near = shown.some(function (i) { return i.e.location_level !== 'region'; });
+    map.fitBounds(L.latLngBounds(shown.map(function (i) { return i.marker.getLatLng(); })),
+      Object.assign({ maxZoom: near ? 12 : 8 }, mapPadding()));
   };
 
   cardBody.addEventListener('click', function (ev) {
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.filter) openList({ key: b.dataset.filter, value: b.dataset.value });
-    else if (b.dataset.id) {
-      const item = all.find(function (i) { return i.e.id === b.dataset.id; });
-      trail.push({ item: item });
-      showPanel();
-      cluster.zoomToShowLayer(item.marker);
-    } else if ('back' in b.dataset) goBack();
-    else if ('clear' in b.dataset) clearFilters();
+    else if ('back' in b.dataset) {
+      front = 'list';
+      paintList();
+      layout();
+      document.getElementById('mv-list-title').focus();
+    }
   });
 
-  cardClose.addEventListener('click', closeCard);
+  const paintList = function () { listBody.innerHTML = listHtml(); };
+
+  listBody.addEventListener('click', function (ev) {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.id) {
+      const item = all.find(function (i) { return i.e.id === b.dataset.id; });
+      openCard(item);
+      reveal(item);
+    } else if ('type' in b.dataset) {
+      const f = filters.find(function (x) { return x.key === 'type'; });
+      f.active.clear();
+      if (b.dataset.type) f.active.add(b.dataset.type);
+      syncChecks();
+      render();
+      const again = listBody.querySelector('[data-type="' + b.dataset.type + '"]');
+      if (again) again.focus();
+    } else if ('back' in b.dataset) {
+      openCard(selected);
+      reveal(selected);
+    } else if ('clear' in b.dataset) {
+      clearFilters();
+    }
+  });
+
+  cardClose.addEventListener('click', function () { if (wide.matches) closeCard(); else closeAll(); });
+  document.getElementById('mv-list-close').addEventListener('click', function () {
+    if (wide.matches) closeList(); else closeAll();
+  });
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape' && ev.target.id !== 'mv-search') closeCard();
+    if (ev.key !== 'Escape' || ev.target.id === 'mv-search') return;
+    if (!wide.matches) closeAll();
+    else if (list.open && (!card.open || list.contains(ev.target))) closeList();
+    else closeCard();
+  });
+  wide.addEventListener('change', function () {
+    if (selected) paintCard();
+    if (listOpen) paintList();
+    layout();
   });
   // Al girar el móvil o cambiar el ancho, la ficha pasa de lado a abajo.
   small.addEventListener('change', function () { map.invalidateSize({ pan: false }); });
@@ -385,41 +497,65 @@
     render();
   };
 
-  const filterSummary = function () {
-    return filters.filter(function (f) { return f.active.size; }).map(function (f) {
-      return f.title + ': ' + f.names(Array.from(f.active)).join(', ');
-    }).join(' · ');
-  };
-
   const setBadge = function (node, n) {
     node.textContent = n;
     node.hidden = !n;
   };
 
-  const render = function () {
+  // Fichas que cumplen la búsqueda y los filtros; `except` deja uno fuera.
+  const matching = function (except) {
     const q = fold(searchInput.value);
-    shown = all.filter(function (item) {
+    return all.filter(function (item) {
       if (q && item.text.indexOf(q) === -1) return false;
       return filters.every(function (f) {
-        return !f.active.size || f.values(item.e).some(function (v) { return f.active.has(v); });
+        return f === except || !f.active.size || f.values(item.e).some(function (v) { return f.active.has(v); });
       });
     });
+  };
+
+  const render = function () {
+    shown = matching();
     cluster.clearLayers();
     cluster.addLayers(shown.map(function (item) { return item.marker; }));
 
     let total = 0;
     filters.forEach(function (f) { setBadge(f.badge, f.active.size); total += f.active.size; });
     setBadge(document.getElementById('mv-filters-n'), total);
+    filtersToggle.setAttribute('aria-label', 'Filtros' + (total ? ': ' + total + (total === 1 ? ' activo' : ' activos') : ''));
     filtersClear.disabled = !total;
     document.getElementById('mv-count').textContent = shown.length + ' en el mapa';
     filtersDone.textContent = 'Ver ' + shown.length + ' en el mapa';
 
-    // Si el panel muestra un listado, sigue a los filtros.
-    const view = trail[trail.length - 1];
-    if (card.open && view && view.filter) {
-      if (total) cardBody.innerHTML = backHtml() + listHtml();
-      else goBack();
+    markChips();
+    // El listado sigue a los filtros y se cierra cuando no queda ninguno.
+    if (listOpen) {
+      if (total) paintList();
+      else {
+        const inList = list.contains(document.activeElement);
+        closeList();
+        if (selected) {
+          if (!wide.matches) paintCard();
+          if (inList) document.getElementById('mv-card-title').focus();
+        }
+      }
     }
+  };
+
+  // Buscador dentro de un grupo con muchas opciones (etiquetas).
+  const addOptionSearch = function (box, title) {
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'mv-option-search';
+    input.placeholder = 'Buscar en ' + title.toLowerCase() + '…';
+    input.setAttribute('aria-label', input.placeholder.replace('…', ''));
+    input.addEventListener('input', function () {
+      const q = filterKey(input.value);
+      box.querySelectorAll('label').forEach(function (l) {
+        const c = l.querySelector('input');
+        l.hidden = !!q && !c.checked && filterKey(l.children[1].textContent).indexOf(q) === -1;
+      });
+    });
+    box.querySelector('fieldset').prepend(input);
   };
 
   // entries: [{ value, text, html }]. Solo salen las opciones que tiene alguna ficha.
@@ -440,11 +576,14 @@
       }).join('') + '</fieldset>';
     const f = {
       key: key, title: title, box: box, active: new Set(), values: values, badge: box.querySelector('.mv-badge'),
-      names: function (vs) {
-        return vs.map(function (v) { return entries.find(function (x) { return x.value === v; }).text; });
+      name: function (v) {
+        const x = entries.find(function (y) { return y.value === v; });
+        return x ? x.text : v;
       }
     };
+    if (used.length > 12) addOptionSearch(box, title);
     box.addEventListener('change', function (ev) {
+      if (ev.target.type !== 'checkbox') return;
       if (ev.target.checked) f.active.add(ev.target.value); else f.active.delete(ev.target.value);
       render();
     });
@@ -452,25 +591,31 @@
     document.getElementById('mv-filter-groups').appendChild(box);
   };
 
-  // Opciones de un campo de la ficha (necesita, ofrece…), reunidas de todos los tipos.
+  // Opciones de un campo de la ficha (necesita, ofrece, etiquetas…). Manda la
+  // grafía de las opciones del campo; si es texto libre, la que más se repite.
   const fieldOptions = function (key) {
-    const names = new Set();
+    const names = {};
+    const add = function (text, n) {
+      const k = filterKey(text);
+      names[k] = names[k] || {};
+      names[k][text] = (names[k][text] || 0) + n;
+    };
     Object.keys(types).forEach(function (slug) {
       (types[slug].fields || []).forEach(function (f) {
-        if (f.key === key) (f.options || []).forEach(function (o) { names.add(o); });
+        if (f.key === key) (f.options || []).forEach(function (o) { add(o, Infinity); });
       });
     });
-    all.forEach(function (item) { fieldValues(item.e, key).forEach(function (v) { names.add(v); }); });
-    return Array.from(names).sort(function (a, b) { return a.localeCompare(b, cfg.locale || 'es'); })
-      .map(function (o) { return { value: o, text: o, html: esc(o) }; });
+    all.forEach(function (item) { fieldTexts(item.e, key).forEach(function (o) { add(o, 1); }); });
+    return Object.keys(names).map(function (k) {
+      const text = Object.keys(names[k]).reduce(function (a, b) { return names[k][b] > names[k][a] ? b : a; });
+      return { value: k, text: text, html: esc(text) };
+    }).sort(function (a, b) { return a.text.localeCompare(b.text, cfg.locale || 'es'); });
   };
-  const fieldValues = function (e, key) {
-    return [].concat((e.data || {})[key] || []).map(String);
-  };
+  const fieldValues = function (e, key) { return fieldTexts(e, key).map(filterKey); };
 
   filtersToggle.addEventListener('click', function () {
     const open = filtersBox.hidden;
-    if (open && small.matches) closeCard();
+    if (open && small.matches) closeAll();
     toggleFilters(open);
   });
   filtersDone.addEventListener('click', function () {
@@ -517,13 +662,12 @@
       }), function (e) { return [e.type]; }, true);
     }
     (mapCfg.filters || []).forEach(function (f) {
-      addFilter(f.key, f.label, fieldOptions(f.key), function (e) { return fieldValues(e, f.key); }, true);
+      addFilter(f.key, f.label, fieldOptions(f.key), function (e) { return fieldValues(e, f.key); }, !f.closed);
     });
     if (layerDefs.length > 1) {
       addFilter('layer', 'Dónde', layerDefs.map(function (l) { return { value: l.slug, text: l.label, html: esc(l.label) }; }),
         function (e) { return [e.layer]; }, true);
     }
-    if (window.innerWidth >= 1000) toggleFilters(true);
     render();
 
     // ?id=… (y los antiguos ?entity= / ?feature=) abren la ficha.
@@ -533,7 +677,7 @@
       const hit = all.find(function (i) { return i.e.id === wanted.toUpperCase(); });
       if (hit) {
         openCard(hit);
-        cluster.zoomToShowLayer(hit.marker);
+        reveal(hit);
       }
     }
   }).catch(function (err) {
