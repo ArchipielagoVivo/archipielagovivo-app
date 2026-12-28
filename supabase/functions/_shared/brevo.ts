@@ -68,6 +68,20 @@ export async function syncItemContacts(db: any, key: string, listIds: number[]) 
   return out;
 }
 
+// Saca una dirección de las listas. Dice si ya no está en ninguna.
+export async function removeFromLists(key: string, email: string, listIds: number[]): Promise<boolean> {
+  let ok = true;
+  for (const id of listIds) {
+    const res = await brevo(key, 'POST', `/contacts/lists/${id}/contacts/remove`, { emails: [email] });
+    // 400: ya no estaba en la lista; se comprueba para no darlo por hecho.
+    if (res.ok) continue;
+    const c = await brevo(key, 'GET', `/contacts/${encodeURIComponent(email)}?identifierType=email_id`);
+    const gone = c.status === 404 || (c.ok && !((await c.json()).listIds ?? []).includes(id));
+    if (!gone) { ok = false; console.error('brevo remove', res.status); }
+  }
+  return ok;
+}
+
 // Saca de la lista a quien retiró el permiso en su ficha. Se llama en cada
 // pasada de la difusión, no solo al preparar el borrador.
 // deno-lint-ignore no-explicit-any
@@ -77,16 +91,7 @@ export async function removeWithdrawn(db: any, key: string, listIds: number[]): 
   if (error) throw error;
   let done = 0;
   for (const { email } of data ?? []) {
-    let ok = true;
-    for (const id of listIds) {
-      const res = await brevo(key, 'POST', `/contacts/lists/${id}/contacts/remove`, { emails: [email] });
-      // 400: ya no estaba en la lista; se comprueba para no darlo por hecho.
-      if (res.ok) continue;
-      const c = await brevo(key, 'GET', `/contacts/${encodeURIComponent(email)}?identifierType=email_id`);
-      const gone = c.status === 404 || (c.ok && !((await c.json()).listIds ?? []).includes(id));
-      if (!gone) { ok = false; console.error('brevo remove', res.status); }
-    }
-    if (!ok) continue;
+    if (!await removeFromLists(key, email, listIds)) continue;
     const { error: de } = await db.from('newsletter_item_contacts').delete().eq('email', email);
     if (de) throw de;
     done++;

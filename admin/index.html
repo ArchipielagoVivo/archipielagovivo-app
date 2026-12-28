@@ -21,6 +21,7 @@
       <button data-view="pending" class="active">Por verificar <span id="ad-n-pending" class="pill"></span></button>
       <button data-view="all">Todas</button>
       <button data-view="team-items" data-admin>Fichas de oficio</button>
+      <button data-view="subscribers">Suscriptores</button>
       <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
       <button data-view="types" data-admin>Tipos</button>
       <button data-view="blog">Blog</button>
@@ -161,6 +162,26 @@
         </select>
       </div>
       <div id="out-list" class="stack" aria-live="polite"></div>
+    </section>
+
+    <section id="view-subscribers" hidden>
+      <div class="card">
+        <h2>Suscriptores</h2>
+        <p class="hint">Miembros de la red que se apuntaron en la <a href="../boletin/" target="_blank" rel="noopener">página de suscripción</a> y lo confirmaron por correo. No salen en el mapa. Aquí está lo que pidió cada persona. Quien se da de baja con el enlace del boletín sigue en esta lista, pero Brevo ya no le escribe.</p>
+        <div class="toolbar">
+          <input id="sub-search" type="search" placeholder="Buscar por correo…" aria-label="Buscar por correo">
+          <select id="sub-filter" aria-label="Qué suscriptores ver">
+            <option value="">Sin ficha</option>
+            <option value="newsletter">Sin ficha, con boletín</option>
+            <option value="community">Sin ficha, con comunidad</option>
+            <option value="item">Ya tienen ficha</option>
+            <option value="all">Todos</option>
+          </select>
+          <span id="sub-count" class="hint" role="status"></span>
+        </div>
+        <p id="sub-msg" class="msg" role="status"></p>
+        <div class="imp-scroll"><table class="table"><thead><tr><th>Correo</th><th>Boletín</th><th>Comunidad de Telegram</th><th>Ficha</th><th></th></tr></thead><tbody id="sub-body"></tbody></table></div>
+      </div>
     </section>
 
     <section id="view-team-items" class="stack" hidden>
