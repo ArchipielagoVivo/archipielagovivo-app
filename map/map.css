@@ -4,12 +4,10 @@
 html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 /* El listado y la ficha ocupan columnas a la derecha, de arriba abajo; el mapa se encoge a su lado. */
 body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto auto; }
-.mv-header { grid-area: 1 / 1; display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; background: var(--mv-primary); color: #fff; flex-wrap: wrap; }
-.mv-brand { display: flex; align-items: center; gap: .5rem; color: inherit; text-decoration: none; font-weight: 700; }
-.mv-brand img { height: 32px; width: auto; }
-.mv-brand img:not([src]) { display: none; }
-#mv-search { flex: 1 1 120px; min-width: 0; max-width: 420px; padding: .45rem .7rem; border-radius: 999px; border: 0; font-size: 1rem; }
-.mv-count { font-size: .85rem; opacity: .85; }
+.mv-header { grid-area: 1 / 1; position: relative; z-index: 2; display: flex; align-items: center; gap: .75rem; min-height: 56px; padding: .4rem .75rem; background: #fff; border-bottom: 1px solid var(--color-border); container: cabecera / inline-size; }
+#mv-search { flex: 0 1 200px; min-width: 0; padding: .45rem .7rem; border: 1px solid #8fa5ab; border-radius: 999px; background: var(--color-soft); font: inherit; }
+#mv-search:focus-visible { outline: 3px solid var(--mv-primary); outline-offset: 1px; }
+.mv-count { color: var(--color-muted); font-size: .85rem; white-space: nowrap; }
 .mv-stage { grid-area: 2 / 1; position: relative; isolation: isolate; min-width: 0; }
 #map { height: 100%; }
 
@@ -68,6 +66,9 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-thumb { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; overflow: hidden; background: #eef4f5; font-size: 1.3rem; }
 .mv-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
+/* El menú del mapa comparte fila con el buscador: enlaces algo más juntos. */
+@container menu (min-width: 740.1px) { .mv-header .main-nav { font-size: .9rem; } .mv-header .main-nav a:not(.nav-cta) { padding-inline: .4rem; } }
+
 /* Listado: segunda banda, entre el mapa y la ficha */
 .mv-list { grid-column: 2 / 3; width: 320px; background: #f8fbfb; }
 .mv-list h2 { display: flex; gap: .6rem; }
@@ -85,11 +86,11 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-chip[aria-current] { background: var(--mv-primary); color: #fff; }
 
 /* Filtros */
-.mv-filters-toggle { flex: none; position: relative; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 1px solid rgba(255,255,255,.6); border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.mv-filters-toggle { flex: none; position: relative; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 1px solid var(--color-border); border-radius: 50%; background: #fff; color: var(--mv-primary); cursor: pointer; }
 .mv-filters-toggle svg { width: 1.3rem; height: 1.3rem; fill: currentColor; }
 .mv-filters-toggle .mv-badge { position: absolute; top: -.3rem; right: -.35rem; margin: 0; font-family: inherit; }
 .mv-filters-toggle:focus-visible { outline: 3px solid var(--mv-accent); outline-offset: 2px; }
-.mv-filters-toggle[aria-expanded="true"] { background: #fff; color: var(--mv-primary); }
+.mv-filters-toggle[aria-expanded="true"] { background: var(--mv-primary); color: #fff; }
 .mv-badge { display: inline-block; min-width: 1.1rem; margin-left: .4rem; padding: 0 .3rem; border-radius: 999px; background: var(--mv-accent); color: #1d1d1b; font-size: .75rem; line-height: 1.1rem; text-align: center; vertical-align: 1px; }
 .mv-filters { position: absolute; z-index: 1000; top: .75rem; left: .75rem; width: 250px; max-height: calc(100% - 1.5rem); display: flex; flex-direction: column; background: #fff; border-radius: 10px; box-shadow: 0 1px 6px rgba(0,0,0,.3); font-size: .9rem; }
 #mv-filter-groups { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .25rem .9rem; }
@@ -112,8 +113,7 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
   .mv-list { grid-column: 3 / 4; width: clamp(320px, 34vw, 420px); background: #fff; }
 }
 @media (min-width: 761px) {
-  .mv-header { container-type: inline-size; }
-  @container (max-width: 640px) { #mv-name { display: none; } }
+  @container cabecera (max-width: 720px) { .brand span { display: none; } }
 }
 
 /* Móvil: la ficha sube desde abajo y los filtros ocupan el sitio del mapa. */
@@ -121,10 +121,15 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
   body { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
   .mv-card, .mv-list { grid-area: 3 / 1; width: 100%; }
   .mv-card { height: 60vh; height: 60dvh; border-radius: 16px 16px 0 0; box-shadow: 0 -2px 10px rgba(0,0,0,.25); }
-  .mv-header { gap: .5rem; }
-  .mv-brand { flex: 1 1 100%; }
-  #mv-search { flex: 1 1 0; min-width: 0; }
-  .mv-count { position: absolute; top: .9rem; right: .75rem; }
+  /* Dos filas: marca, cuántas hay y menú; debajo, buscador y filtros. */
+  .mv-header { flex-wrap: wrap; gap: .4rem .5rem; }
+  .mv-header .brand { flex: 1 1 0; min-width: 0; font-size: 1rem; }
+  .brand span { overflow: hidden; text-overflow: ellipsis; }
+  @container cabecera (max-width: 360px) { .brand span { display: none; } }
+  .site-nav { order: 1; flex: none; width: 2.5rem; min-width: 0; }
+  .menu-toggle { justify-content: center; width: 2.5rem; min-height: 2.5rem; padding: 0; overflow: hidden; font-size: 0; }
+  #mv-search { order: 3; flex: 1 1 calc(100% - 3rem); width: 0; max-width: none; }
+  .mv-filters-toggle { order: 4; }
   .mv-filters { inset: 0; width: auto; max-height: none; border-radius: 0; font-size: 1rem; }
   #mv-filter-groups { flex: 1; }
   .mv-filters label { padding: .45rem 0; }

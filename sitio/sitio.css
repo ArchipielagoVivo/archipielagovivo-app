@@ -1,0 +1,78 @@
+/*
+ * ARCHIPIÉLAGO VIVO · Lo común a todas las páginas: colores, letra,
+ * cabecera, menú y pie. El HTML está en esta misma carpeta y lo pone en
+ * cada página scripts/sitio/montar.mjs al publicar.
+ */
+:root {
+  --color-bg: #ffffff;
+  --color-text: #111111;
+  --color-muted: #56646a;
+  --color-soft: #f1f7f8;
+  --color-primary: #d5eaee;
+  --color-primary-dark: #0f5c6e;
+  --color-border: #d3dee1;
+  --font-base: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --container: 1120px;
+  --radius: 1rem;
+  --shadow: 0 1rem 3rem rgba(0, 0, 0, 0.06);
+}
+
+/* Cabecera */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-height: 64px;
+  padding: 0 1rem;
+  background: #fff;
+  border-bottom: 1px solid var(--color-border);
+}
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; color: inherit; font-size: 1.05rem; font-weight: 750; text-decoration: none; white-space: nowrap; }
+.brand img { display: block; width: 36px; height: 36px; border-radius: 6px; }
+
+@media (max-width: 350px) {
+  .site-header { gap: 0.75rem; }
+  .brand { gap: 0.4rem; font-size: 0.92rem; }
+}
+
+/* Menú: enlaces a la vista si caben en el hueco que deja la cabecera; si no, detrás del botón. */
+.site-nav { flex: 1 1 0; align-self: stretch; position: relative; display: flex; align-items: center; justify-content: flex-end; min-width: 6.25rem; container: menu / inline-size; }
+.main-nav { display: flex; align-items: center; gap: 0.15rem; font-size: 0.95rem; }
+.main-nav a { padding: 0.45rem 0.55rem; border-radius: 0.5rem; color: var(--color-muted); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.main-nav a:hover { color: var(--color-text); background: var(--color-soft); }
+.main-nav a[aria-current] { color: var(--color-primary-dark); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.4em; }
+.main-nav .nav-cta { margin-left: 0.35rem; padding-inline: 0.95rem; border-radius: 999px; background: var(--color-primary-dark); color: #fff; }
+.main-nav .nav-cta:hover { background: #0a4452; color: #fff; }
+.main-nav .nav-cta[aria-current] { color: #fff; }
+.menu-toggle { display: none; flex: none; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 0.8rem; border: 1px solid var(--color-border); border-radius: 999px; background: #fff; color: var(--color-primary-dark); font: 650 0.95rem/1 var(--font-base); cursor: pointer; }
+.menu-toggle svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.menu-toggle[aria-expanded="true"] { background: var(--color-primary); }
+:is(.brand, .main-nav a, .menu-toggle):focus-visible { outline: 3px solid var(--color-primary-dark); outline-offset: 2px; }
+
+@container menu (max-width: 740px) {
+  .menu-toggle { display: inline-flex; }
+  .main-nav { position: absolute; top: calc(100% + 0.4rem); right: 0; z-index: 1; display: none; flex-direction: column; align-items: stretch; width: min(17rem, calc(100vw - 2rem)); max-height: calc(100vh - 5.5rem); max-height: calc(100dvh - 5.5rem); overflow-y: auto; padding: 0.5rem; border: 1px solid var(--color-border); border-radius: var(--radius); background: #fff; box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.18); font-size: 1rem; }
+  .main-nav.is-open { display: flex; }
+  .main-nav a { padding: 0.6rem 0.8rem; }
+  .main-nav .nav-cta { margin: 0.35rem 0 0; text-align: center; }
+}
+
+/* Pie, con la franja de los colores del logo */
+.site-footer { border-top: 6px solid; border-image: linear-gradient(90deg, #9bd6e8 50%, #feef64 50%) 1; background: #10282f; color: #d3dfe2; font-size: 0.95rem; line-height: 1.6; scroll-margin-top: 64px; }
+.footer-content { display: grid; grid-template-columns: 1.4fr 1fr 1.3fr 1fr; gap: 2rem 2.5rem; width: min(100% - 2rem, var(--container)); margin-inline: auto; padding: 3rem 0 2rem; }
+.site-footer h2 { margin: 0 0 0.6rem; color: #fff; font-size: 1rem; line-height: 1.4; letter-spacing: 0; }
+.site-footer :is(ul, p) { margin: 0; padding: 0; list-style: none; }
+.site-footer a { display: inline-block; padding: 0.2rem 0; color: #fff; text-decoration-color: #7d989f; text-underline-offset: 0.2em; overflow-wrap: anywhere; }
+.site-footer a:hover { text-decoration-color: currentColor; }
+.site-footer a:focus-visible { outline: 3px solid #feef64; outline-offset: 2px; }
+.footer-redes ul { columns: 2; }
+.site-footer .footer-end { grid-column: 1 / -1; padding-top: 1.25rem; border-top: 1px solid #34505a; font-size: 0.88rem; }
+@media (max-width: 860px) { .footer-content { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 420px) {
+  .footer-content { gap: 1.75rem 1.25rem; }
+  .footer-content > :is(section:first-child, .footer-redes) { grid-column: 1 / -1; }
+}

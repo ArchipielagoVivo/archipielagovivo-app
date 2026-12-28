@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Página no encontrada · Archipiélago Vivo</title>
-  <style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.6}</style>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/sitio/sitio.css">
+  <link rel="stylesheet" href="/styles.css">
   <script>
     // Una ficha recién verificada (o que ya no tiene página) se abre en el mapa.
     var m = location.pathname.match(/^(.*)\/ficha\/([A-Za-z0-9-]{4,32})\/?$/);
@@ -12,7 +14,15 @@
   </script>
 </head>
 <body>
-  <h1>Esta página no existe</h1>
-  <p>Puede que la dirección haya cambiado. Busquen en el <a href="https://archipielagovivo.org/map/">mapa</a> o vuelvan a <a href="https://archipielagovivo.org">archipielagovivo.org</a>.</p>
+  <!-- sitio:cabecera -->
+
+  <main class="section">
+    <div class="container narrow">
+      <h1>Esta página no existe</h1>
+      <p>Puede que la dirección haya cambiado. Busquen en el <a href="/map/">mapa</a> o vuelvan a la <a href="/">portada</a>.</p>
+    </div>
+  </main>
+
+  <!-- sitio:pie -->
 </body>
 </html>
