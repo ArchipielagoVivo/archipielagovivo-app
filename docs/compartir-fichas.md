@@ -41,11 +41,14 @@ El diseño está en `scripts/fichas/tarjeta.mjs` y las vistas lejanas, en
 
 ## Cómo se actualiza
 
-El workflow *Publicar la web* se ejecuta al cambiar `main` y cada 15
-minutos. Si algo ha cambiado, lo rehace todo desde la vista
+El workflow *Publicar la web* se ejecuta al cambiar `main`, por horario y
+cada vez que termina *Difusión de fichas verificadas*. Si algo ha cambiado, lo rehace todo desde la vista
 `public_items`, que ya excluye lo privado, lo oculto y lo que no tiene
-permiso de publicación, y lo publica en GitHub Pages. GitHub puede retrasar
-unos minutos las tareas programadas.
+permiso de publicación, y lo publica en GitHub Pages.
+
+El horario pide una pasada cada 15 minutos, pero GitHub se salta muchas y
+entre dos pueden pasar horas. Si hay prisa, por ejemplo al retirar una
+ficha: **Actions → Publicar la web → Run workflow**.
 
 Las imágenes no se guardan en el repositorio, así que no quedan en su
 historial: al retirar una ficha, su página y su imagen desaparecen en la
