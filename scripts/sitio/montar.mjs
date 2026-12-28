@@ -9,6 +9,7 @@
  *
  *   node scripts/sitio/montar.mjs _site
  */
+import { createHash } from 'node:crypto';
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,20 @@ function adaptar(html, url, conPie) {
     `$1href="${url}" aria-current="page"`);
 }
 
+// Añade a cada estilo y programa propio una huella de su contenido (?v=…), para
+// que nadie vea una página nueva con los estilos viejos que guardó su navegador.
+async function conHuella(html, sitio, archivo) {
+  const locales = [...html.matchAll(/(?:href|src)="([^":?#]+\.(?:css|js))"/g)].map((m) => m[1]);
+  for (const ruta of new Set(locales)) {
+    const destino = ruta.startsWith('/') ? path.join(sitio, ruta) : path.resolve(path.dirname(archivo), ruta);
+    const datos = await readFile(destino).catch(() => null);
+    if (!datos) continue;
+    const v = createHash('sha256').update(datos).digest('hex').slice(0, 8);
+    html = html.replaceAll(`="${ruta}"`, `="${ruta}?v=${v}"`);
+  }
+  return html;
+}
+
 export async function montarSitio(sitio) {
   const carpeta = path.join(sitio, 'sitio');
   const piezas = {};
@@ -50,7 +65,7 @@ export async function montarSitio(sitio) {
     const url = '/' + f.split(path.sep).join('/').replace(/(^|\/)index\.html$/, '$1');
     const listo = montar(html, piezas, url);
     if (listo === html) continue;
-    await writeFile(archivo, listo);
+    await writeFile(archivo, await conHuella(listo, sitio, archivo));
     n++;
   }
   return n;

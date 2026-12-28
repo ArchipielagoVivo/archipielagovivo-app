@@ -69,6 +69,16 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 /* El menú del mapa comparte fila con el buscador: enlaces algo más juntos. */
 @container menu (min-width: 740.1px) { .mv-header .main-nav { font-size: .9rem; } .mv-header .main-nav a:not(.nav-cta) { padding-inline: .4rem; } }
 
+/* Añadir una ficha */
+.mv-add { position: absolute; z-index: 500; left: 1rem; bottom: 1.75rem; display: inline-flex; align-items: center; gap: .45rem; min-height: 48px; padding: 0 1.15rem 0 .85rem; border-radius: 999px; background: var(--mv-primary); color: #fff; font-weight: 700; text-decoration: none; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.mv-add:hover { background: #0a4452; }
+.mv-add:focus-visible { outline: 3px solid var(--mv-accent); outline-offset: 2px; }
+.mv-add svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.mv-card .mv-own { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid #e3eaec; }
+
+/* Dentro de la portada (?vista=portada) */
+.mv-embedded :is(.mv-header, .mv-add) { display: none; }
+
 /* Listado: segunda banda, entre el mapa y la ficha */
 .mv-list { grid-column: 2 / 3; width: 320px; background: #f8fbfb; }
 .mv-list h2 { display: flex; gap: .6rem; }
