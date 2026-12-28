@@ -1,11 +1,17 @@
 name: Publicar la web
 
-# Publica en GitHub Pages las páginas del repositorio y, además, una página
-# con su imagen por cada ficha verificada (ficha/<ID>/, ver scripts/fichas).
+# Publica archipielagovivo.org en GitHub Pages. Junta tres cosas:
+#   - la portada, la agenda, el blog y las páginas legales, de web/;
+#   - el mapa y las demás páginas (map/, inscripcion/, mi-ficha/, admin/…);
+#   - una página con su imagen por cada ficha verificada (ficha/<ID>/, ver
+#     scripts/fichas).
+# web/ va en la raíz del sitio; si un archivo ya estaba allí, manda el de web/.
 # Las imágenes no se guardan en el repositorio: cuando una ficha se retira o
 # marca algo como privado, la siguiente publicación ya no lo lleva.
 #
-# Se ejecuta al cambiar main y cada 15 minutos, si algo ha cambiado.
+# Se ejecuta al cambiar main, por horario y al terminar cada difusión; en
+# los dos últimos casos, solo publica si algo ha cambiado. El horario pide cada 15
+# minutos, pero GitHub se salta muchas pasadas y pueden pasar horas.
 # Necesita Settings → Pages → Source: GitHub Actions. Mientras Pages siga
 # publicando desde una rama, no hace nada.
 
@@ -14,6 +20,10 @@ on:
     branches: [main]
   schedule:
     - cron: "7,22,37,52 * * * *"
+  workflow_run:
+    workflows: ["Difusión de fichas verificadas"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -54,7 +64,13 @@ jobs:
       - name: ¿Ha cambiado algo?
         id: estado
         if: steps.origen.outputs.tipo == 'workflow'
-        run: node scripts/fichas/generar.mjs --comprobar
+        run: |
+          # Run workflow publica siempre: también vacía la caché de GitHub Pages.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "cambios=true" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/fichas/generar.mjs --comprobar
+          fi
 
       - name: Preparar la web y las fichas
         if: steps.estado.outputs.cambios == 'true'
@@ -62,6 +78,8 @@ jobs:
           set -euo pipefail
           mkdir _site
           git archive HEAD | tar -x -C _site
+          cp -a _site/web/. _site/
+          rm -r _site/web
           npm ci --prefix scripts/fichas --ignore-scripts
           node scripts/fichas/generar.mjs --salida _site
 

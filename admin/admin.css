@@ -155,3 +155,35 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
 /* Punto en el mapa (barrios) */
 .ed-point-map { height: 300px; margin: .4rem 0; border: 1px solid var(--line); border-radius: 8px; background: #e8eef0; isolation: isolate; }
 #ed-point button { margin: 0 .3rem .4rem 0; }
+
+.b-team { background: #eceef8; color: #3f4687; }
+#ti-dialog[open] { display: flex; flex-direction: column; }
+.ti-body { padding: 1rem; overflow: auto; }
+#ti-frame { width: 100%; height: 58vh; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.imp-scroll select { min-width: 8.5rem; }
+.ti-changes { margin: .3rem 0; padding: 0; list-style: none; }
+.ti-changes label { font-weight: 400; overflow-wrap: anywhere; }
+.ti-changes del { color: #666; }
+.ti-changes ins { text-decoration: none; background: #e3f4e6; }
+
+/* Fusionar y eliminar */
+.bulk { display: flex; gap: 1rem; align-items: center; margin-bottom: .75rem; }
+.item-pick { display: grid; gap: .3rem; align-content: start; }
+#mg-dialog[open], #del-dialog[open] { display: flex; flex-direction: column; }
+#del-dialog { width: min(620px, 96vw); }
+.del-list { overflow-wrap: anywhere; }
+.del-list li + li { margin-top: .5rem; }
+.mg-keep { margin: 1rem 0; border: 1px solid var(--line); border-radius: 10px; }
+.mg-table { table-layout: fixed; }
+.mg-table th:first-child { width: 8rem; } .mg-table th:last-child, .mg-table td:last-child { width: 6rem; }
+.mg-table th, .mg-table td { vertical-align: top; }
+.mg-table label { display: flex; gap: .4rem; align-items: flex-start; overflow-wrap: anywhere; }
+.mg-table input { width: auto; flex: none; margin: .2rem 0 0; }
+.mg-table img { max-width: 90px; max-height: 90px; border-radius: 8px; }
+@media (max-width: 640px) {
+  .mg-table thead { display: none; }
+  .mg-table tr { display: grid; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  .mg-table th:first-child, .mg-table td, .mg-table td:last-child { width: auto; border: 0; padding: .2rem 0; }
+  .mg-table td:nth-child(2)::before { content: 'La que se queda'; } .mg-table td:nth-child(3)::before { content: 'La otra'; }
+  .mg-table td::before { font-size: .8rem; color: #555; }
+}

@@ -56,7 +56,7 @@ export function sheetDate(v) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-const toRecords = (rows) => {
+export const toRecords = (rows) => {
   if (!rows?.length) return [];
   const head = rows[0].map((h) => String(h).trim());
   return rows.slice(1).filter((r) => r.some((v) => text(v)))
@@ -76,7 +76,7 @@ function editDistance(a, b) {
 }
 
 // Nuestra opción para un valor de la hoja. Solo corrige erratas claras.
-function matchOption(value, options) {
+export function matchOption(value, options) {
   const k = key(value);
   const exact = options.find((o) => key(o) === k);
   if (exact) return { value: exact };

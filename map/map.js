@@ -195,10 +195,18 @@
     }).join(' ');
   };
 
+  // De oficio: la añadió el equipo con información pública, sin que se inscribieran.
+  const teamUrl = function (e) { return '../mi-ficha/?oficio=' + encodeURIComponent(e.id); };
+  const teamNote = function (e) {
+    return '<div class="mv-team"><p>El equipo de ' + esc(cfg.name) + ' añadió esta ficha de oficio, con información pública. ' +
+      'La entidad no se ha inscrito.</p><p>¿Es la suya? <a href="' + esc(teamUrl(e)) + '">Acéptenla, complétenla o elimínenla</a>.</p></div>';
+  };
+
   const cardHtml = function (e) {
     const t = types[e.type] || { fields: [], label: '' };
     const data = e.data || {};
     const pending = e.verification_status === 'pending';
+    const team = !!window.AVPending && window.AVPending.isTeam(e);
     const img = imageUrl(e.img);
     const place = [e.locality, e.area].filter(Boolean).join(', ');
 
@@ -240,9 +248,13 @@
     const chip = window.AVPending ? window.AVPending.chipHtml(e) : '';
 
     return '<h2 id="mv-card-title" tabindex="-1">' + esc(e.name) + '</h2>' +
-      (img ? '<div class="mv-img' + (pending ? ' av-pending-img' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>' : '') +
+      (!img ? '' : team
+        ? '<a class="mv-img av-pending-img av-team" href="' + esc(teamUrl(e)) + '" aria-label="Por qué está aquí esta ficha" title="' +
+          esc(window.AVPending.TEAM_LABEL) + '"><img src="' + esc(img) + '" alt="" loading="lazy"></a>'
+        : '<div class="mv-img' + (pending ? ' av-pending-img' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>') +
       '<p class="mv-meta"><em>' + esc((t.icon ? t.icon + ' ' : '') + t.label) + '</em></p>' +
       (place ? '<p class="mv-meta">📍 ' + esc(place) + '</p>' : '') +
+      (team ? teamNote(e) : '') +
       sections.map(function (s) {
         return (s.name ? '<h4>' + esc(s.name) + '</h4>' : '') + s.rows.join('');
       }).join('') +
@@ -711,12 +723,18 @@
     // ?id=… (y los antiguos ?entity= / ?feature=) abren la ficha.
     const params = new URLSearchParams(location.search);
     const wanted = params.get('id') || params.get('item') || params.get('entity') || params.get('feature');
-    if (wanted) {
-      const hit = all.find(function (i) { return i.e.id === wanted.toUpperCase(); });
+    const openId = function (id) {
+      const hit = all.find(function (i) { return i.e.id === id.toUpperCase(); });
       if (hit) {
         openCard(hit);
         reveal(hit);
       }
+      return !!hit;
+    };
+    // Si se unió a otra ficha, se abre esa.
+    if (wanted && !openId(wanted) && !mapCfg.dataUrl) {
+      rest('rpc/merged_into?p_id=' + encodeURIComponent(wanted))
+        .then(function (id) { if (id) openId(id); }).catch(function () {});
     }
   }).catch(function (err) {
     const div = document.createElement('div');

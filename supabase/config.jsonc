@@ -19,12 +19,13 @@
   },
 
   // Las funciones se protegen con su propio secreto (NOTIFY_SECRET) o
-  // son públicas (blog-feed, newsletter, y la página de mantenimiento con su código de un solo uso), así que no exigen sesión de Supabase.
+  // son públicas (blog-feed, newsletter, team-items, que comprueba la sesión o el enlace, y la página de mantenimiento con su código de un solo uso), así que no exigen sesión de Supabase.
   "functions": {
     "notify-verifiers": { "verify_jwt": false },
     "announce": { "verify_jwt": false },
     "newsletter": { "verify_jwt": false },
     "blog-feed": { "verify_jwt": false },
+    "team-items": { "verify_jwt": false },
     "maintenance": { "verify_jwt": false }
   }
 }
