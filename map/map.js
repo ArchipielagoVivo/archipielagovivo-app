@@ -59,6 +59,12 @@
       if (zoneFor !== e) return;
       const zone = window.AVScope.zoneOf(e, zones, geo.features);
       if (!zone) return;
+      if (zone.circle) {
+        zoneLayer.addLayer(L.circle([zone.circle.lat, zone.circle.lon], {
+          radius: zone.circle.radius, interactive: false, className: 'mv-zone mv-zone-approx'
+        })).addTo(map);
+        return;
+      }
       zoneLayer.addData(zone.feature).setStyle({
         className: 'mv-zone' + (zone.partial ? ' mv-zone-partial' : '')
       }).addTo(map);

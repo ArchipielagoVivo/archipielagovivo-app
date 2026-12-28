@@ -1,7 +1,7 @@
 /*
  * ARCHIPIÉLAGO VIVO · ÁMBITO DE CADA FICHA
  * Dice qué zona del mapa corresponde a una ficha según su territorio:
- * el municipio o la isla. Sale solo de lo que la ficha hace público; si el
+ * el barrio (un círculo aproximado), el municipio, la comarca o la isla. Sale solo de lo que la ficha hace público; si el
  * territorio o el lugar son privados, no hay zona.
  */
 (function (root) {
@@ -43,29 +43,38 @@
   ].forEach(function (a) { ALIASES[key(a[0]) + '|' + key(a[2])] = key(a[1]); });
 
   /**
-   * item      ficha pública: { area, locality, data }
-   * cfg       { field, levels: { 'valor del campo': { level, partial } } }
+   * item      ficha pública: { area, locality, lat, lon, location_level, data }
+   * cfg       { field, levels: { 'valor del campo': { level, partial, radius } } }
    * features  zonas de municipios.geojson
-   * Devuelve { feature, partial } o null.
+   * Devuelve { circle: { lat, lon, radius } }, { feature, partial } o null.
+   * El círculo solo sale si la ficha publica su punto exacto.
    */
   const zoneOf = function (item, cfg, features) {
     const rule = (cfg.levels || {})[(item.data || {})[cfg.field]];
     if (!rule || !item.area) return null;
+    if (rule.radius && item.location_level === 'exact') {
+      return { circle: { lat: item.lat, lon: item.lon, radius: rule.radius } };
+    }
     const island = key(item.area);
-    let match;
+    const find = function (level, match) {
+      return features.find(function (f) { return f.properties.level === level && match(f.properties); });
+    };
+    let feature;
     if (rule.level === 'island') {
-      match = function (p) { return key(p.name) === island; };
+      feature = find('island', function (p) { return key(p.name) === island; });
     } else {
       const town = key(item.locality);
       if (!town) return null;
       const official = ALIASES[town + '|' + island] || ALIASES[town + '|'] || town;
       // La Graciosa pertenece a Teguise, que está en Lanzarote.
       const home = island === key('La Graciosa') ? key('Lanzarote') : island;
-      match = function (p) { return key(p.name) === official && key(p.island) === home; };
+      feature = find('municipality', function (p) { return key(p.name) === official && key(p.island) === home; });
+      // La comarca es la del municipio.
+      if (feature && rule.level === 'comarca') {
+        const own = feature.properties;
+        feature = find('comarca', function (p) { return p.name === own.comarca && p.island === own.island; });
+      }
     }
-    const feature = features.find(function (f) {
-      return f.properties.level === rule.level && match(f.properties);
-    });
     return feature ? { feature: feature, partial: !!rule.partial } : null;
   };
 

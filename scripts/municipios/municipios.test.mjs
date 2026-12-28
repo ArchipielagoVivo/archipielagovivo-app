@@ -7,8 +7,9 @@ const { features } = JSON.parse(readFileSync(new URL('../../map/municipios.geojs
 const cfg = {
   field: 'territory',
   levels: {
-    '1 - Barrio': { level: 'municipality', partial: true },
+    '1 - Barrio': { level: 'municipality', partial: true, radius: 500 },
     '2 - Municipio': { level: 'municipality' },
+    '3 - Comarca': { level: 'comarca' },
     '4 - Isla': { level: 'island' }
   }
 };
@@ -16,9 +17,10 @@ const zone = (area, locality, territory = '2 - Municipio') =>
   globalThis.AVScope.zoneOf({ area, locality, data: { territory } }, cfg, features);
 const name = (...args) => zone(...args)?.feature.properties.name;
 
-test('están los 88 municipios y las 8 islas, con geometría', () => {
+test('están los 88 municipios, las 27 comarcas y las 8 islas, con geometría', () => {
   const count = (level) => features.filter((f) => f.properties.level === level).length;
   assert.equal(count('municipality'), 88);
+  assert.equal(count('comarca'), 27);
   assert.equal(count('island'), 8);
   assert.ok(features.every((f) => f.geometry.coordinates.length));
 });
@@ -47,11 +49,29 @@ test('barrio e isla', () => {
   assert.equal(name('Tenerife', 'Arafo', '4 - Isla'), 'Tenerife');
 });
 
+test('la comarca sale del municipio', () => {
+  assert.equal(name('Tenerife', 'Arafo', '3 - Comarca'), 'Valle de Güímar');
+  assert.equal(name('Gran Canaria', 'San Bartolomé', '3 - Comarca'), 'Suroeste');
+  assert.equal(zone('Tenerife', 'Adeje', '3 - Comarca').feature.properties.island, 'Tenerife');
+  for (const { properties: p } of features.filter((f) => f.properties.level === 'municipality')) {
+    assert.ok(name(p.island, p.name, '3 - Comarca'), p.name);
+  }
+});
+
+test('el círculo del barrio solo sale con el punto exacto público', () => {
+  const at = (area, location_level) => globalThis.AVScope.zoneOf(
+    { area, locality: 'Arafo', lat: 28.34, lon: -16.42, location_level, data: { territory: '1 - Barrio' } }, cfg, features);
+  assert.deepEqual(at('Tenerife', 'exact').circle, { lat: 28.34, lon: -16.42, radius: 500 });
+  assert.equal(at('Tenerife', 'locality').circle, undefined);
+  assert.equal(at(null, 'region'), null);
+});
+
 test('sin zona cuando el dato es privado, falta o no es de ámbito local', () => {
   assert.equal(zone(null, null), null);
   assert.equal(zone('Tenerife', null), null);
   assert.equal(zone('Tenerife', 'Arafo', null), null);
-  assert.equal(zone('Tenerife', 'Arafo', '3 - Comarca'), null);
+  assert.equal(zone('Tenerife', null, '3 - Comarca'), null);
+  assert.equal(zone(null, null, '3 - Comarca'), null);
   assert.equal(zone('Tenerife', 'Arafo', '6 - Canarias'), null);
   assert.equal(zone('Tenerife', 'No existe'), null);
 });

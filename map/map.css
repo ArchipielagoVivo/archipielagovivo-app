@@ -32,8 +32,9 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-selected { z-index: 10000 !important; }
 .mv-selected .mv-marker { outline: 4px solid var(--mv-accent); outline-offset: 1px; }
 
-/* Municipio o isla de la ficha abierta */
+/* Zona de la ficha abierta: barrio, municipio, comarca o isla */
 .mv-zone { fill: var(--mv-primary); fill-opacity: .16; stroke: var(--mv-primary); stroke-width: 2.5; stroke-opacity: .85; }
+.mv-zone-approx { stroke-dasharray: 7 6; }
 .mv-zone-partial { fill-opacity: 0; stroke-dasharray: 7 6; }
 
 /* Ficha */
