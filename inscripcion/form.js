@@ -87,6 +87,7 @@
       case 'group': {
         const details = el('details', { class: 'av-group', open: field.collapsed ? null : true },
           el('summary', { text: field.label }),
+          field.help ? el('p', { class: 'av-group-help', text: field.help }) : null,
           el('div', { class: 'av-group-body' }, field.fields.map(renderField))
         );
         return details;
@@ -649,6 +650,23 @@
 
   const SOCIAL_PLACEHOLDER = '@usuario o enlace';
 
+  // Redes donde la difusión publica y menciona automáticamente (por API).
+  // El resto solo se muestran como enlaces en la ficha.
+  const NETWORK_NAMES = { bsky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram' };
+  function socialGroups(socials) {
+    const auto = Array.isArray(CFG.autoMentionNetworks) ? CFG.autoMentionNetworks : ['bsky', 'mastodon', 'telegram'];
+    const first = auto.map((k) => socials.find((s) => s.name === k)).filter(Boolean);
+    const rest = socials.filter((s) => !first.includes(s));
+    const names = first.map((s) => s.label || NETWORK_NAMES[s.name] || s.name);
+    const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' y ' + names[names.length - 1] : names[0];
+    const groups = [];
+    if (first.length) groups.push({ type: 'group', label: 'Redes donde te mencionamos', fields: first,
+      help: `Cuando verifiquemos tu ficha, publicaremos una bienvenida en ${list} y te mencionaremos. Pon tu usuario o el enlace a tu perfil.` });
+    if (rest.length) groups.push({ type: 'group', label: first.length ? 'Otras redes' : 'Redes sociales', collapsed: rest.length > 4, fields: rest,
+      help: first.length ? 'Aparecerán como enlaces en tu ficha del mapa. En estas redes no publicamos de forma automática.' : undefined });
+    return groups;
+  }
+
   function buildFormConfig(type, locations) {
     const fields = Array.isArray(type.fields) ? type.fields : [];
     const sections = [];
@@ -718,9 +736,7 @@
         ]
       },
       ...sections.map((name, i) => ({ id: 'sec' + i, title: name, description: intros.get(name), fields: bySection.get(name) })),
-      ...(socials.length ? [{ id: 'redes', title: 'Redes y enlaces', fields: [
-        { type: 'group', label: 'Redes sociales', collapsed: socials.length > 4, fields: socials }
-      ] }] : []),
+      ...(socials.length ? [{ id: 'redes', title: 'Redes y enlaces', fields: socialGroups(socials) }] : []),
       {
         id: 'permisos',
         title: 'Tus datos y permisos',

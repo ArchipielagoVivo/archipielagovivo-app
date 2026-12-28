@@ -52,6 +52,9 @@ window.MAPA_CONFIG = {
     imagesBucket: 'blog-images'
   },
 
+  // Redes con publicación automática (por API): el formulario las pide primero.
+  autoMentionNetworks: ['bsky', 'mastodon', 'telegram'],
+
   pendingLabel: 'Pendiente de verificación',
 
   consents: {

@@ -117,7 +117,9 @@ body {
 .av-field input[type=file],
 .av-field select,
 .av-field textarea {
+  box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
   font: inherit;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--color-border, #d8ddd5);
@@ -152,6 +154,9 @@ body {
 }
 .av-group summary { cursor: pointer; font-weight: 650; }
 .av-group-body { padding-top: 0.75rem; }
+.av-group-help { margin: 0.5rem 0 0; color: var(--color-muted, #5f665f); font-size: 0.95rem; }
+.av-form, .av-step, .av-group, .av-field { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.av-option { overflow-wrap: anywhere; }
 
 .av-image-preview { margin-top: 0.75rem; display: flex; gap: 1rem; align-items: center; }
 .av-image-preview img { max-height: 160px; border-radius: 0.5rem; }
