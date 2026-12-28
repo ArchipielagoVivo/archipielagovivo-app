@@ -699,8 +699,29 @@
     });
   };
 
+  // En cada grupo salen solo las opciones que tienen fichas con lo elegido en los
+  // demás, y su número. Lo marcado se queda siempre a la vista, para poder quitarlo.
+  const paintOptions = function (f) {
+    const counts = {};
+    matching(f).forEach(function (item) {
+      new Set(f.values(item.e)).forEach(function (v) { counts[v] = (counts[v] || 0) + 1; });
+    });
+    const q = f.search ? filterKey(f.search.value) : '';
+    let any = false;
+    f.box.querySelectorAll('label').forEach(function (l) {
+      const c = l.querySelector('input');
+      const n = counts[c.value] || 0;
+      const useful = n > 0 || c.checked;
+      any = any || useful;
+      l.lastElementChild.textContent = n;
+      l.hidden = !useful || (!!q && !c.checked && filterKey(l.children[1].textContent).indexOf(q) === -1);
+    });
+    f.box.hidden = !any;
+  };
+
   const render = function () {
     shown = matching();
+    filters.forEach(paintOptions);
     cache = {};
     arrange(map.getZoom());
 
@@ -728,29 +749,23 @@
   };
 
   // Buscador dentro de un grupo con muchas opciones (etiquetas).
-  const addOptionSearch = function (box, title) {
+  const addOptionSearch = function (f) {
+    const title = f.title;
     const input = document.createElement('input');
     input.type = 'search';
     input.className = 'mv-option-search';
     input.placeholder = 'Buscar en ' + title.toLowerCase() + '…';
     input.setAttribute('aria-label', input.placeholder.replace('…', ''));
-    input.addEventListener('input', function () {
-      const q = filterKey(input.value);
-      box.querySelectorAll('label').forEach(function (l) {
-        const c = l.querySelector('input');
-        l.hidden = !!q && !c.checked && filterKey(l.children[1].textContent).indexOf(q) === -1;
-      });
-    });
-    box.querySelector('fieldset').prepend(input);
+    input.addEventListener('input', function () { paintOptions(f); });
+    f.search = input;
+    f.box.querySelector('fieldset').prepend(input);
   };
 
-  // entries: [{ value, text, html }]. Solo salen las opciones que tiene alguna ficha.
+  // entries: [{ value, text, html }]. Solo entran las opciones que tiene alguna ficha.
   const addFilter = function (key, title, entries, values, open) {
-    const counts = {};
-    all.forEach(function (item) {
-      new Set(values(item.e)).forEach(function (v) { counts[v] = (counts[v] || 0) + 1; });
-    });
-    const used = entries.filter(function (x) { return counts[x.value]; });
+    const known = new Set();
+    all.forEach(function (item) { values(item.e).forEach(function (v) { known.add(v); }); });
+    const used = entries.filter(function (x) { return known.has(x.value); });
     if (!used.length) return;
 
     const box = document.createElement('details');
@@ -758,7 +773,7 @@
     box.innerHTML = '<summary>' + esc(title) + '<span class="mv-badge" hidden></span></summary>' +
       '<fieldset aria-label="' + esc(title) + '">' + used.map(function (x) {
         return '<label><input type="checkbox" value="' + esc(x.value) + '"><span>' + x.html + '</span>' +
-          '<span class="mv-n">' + counts[x.value] + '</span></label>';
+          '<span class="mv-n"></span></label>';
       }).join('') + '</fieldset>';
     const f = {
       key: key, title: title, box: box, active: new Set(), values: values, badge: box.querySelector('.mv-badge'),
@@ -767,11 +782,26 @@
         return x ? x.text : v;
       }
     };
-    if (used.length > 12) addOptionSearch(box, title);
+    if (used.length > 12) addOptionSearch(f);
     box.addEventListener('change', function (ev) {
       if (ev.target.type !== 'checkbox') return;
-      if (ev.target.checked) f.active.add(ev.target.value); else f.active.delete(ev.target.value);
+      const input = ev.target;
+      const groups = document.getElementById('mv-filter-groups');
+      const top = input.getBoundingClientRect().top;
+      if (input.checked) f.active.add(input.value);
+      else {
+        f.active.delete(input.value);
+        // Si lo que sigue marcado en el grupo ya no da ninguna ficha, se quita también.
+        if (f.active.size && matching(f).length && !matching().length) {
+          f.active.clear();
+          syncChecks();
+        }
+      }
       render();
+      // Los grupos cambian de alto: lo que se acaba de pulsar no se mueve de sitio.
+      if (input.offsetParent) groups.scrollTop += input.getBoundingClientRect().top - top;
+      else if (box.offsetParent) box.querySelector('summary').focus();
+      else filtersToggle.focus();
     });
     filters.push(f);
     document.getElementById('mv-filter-groups').appendChild(box);
