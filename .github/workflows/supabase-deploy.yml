@@ -1,0 +1,114 @@
+name: Desplegar Supabase
+
+# Aplica las migraciones y los datos iniciales, guarda los secretos de las
+# funciones y despliega las Edge Functions. Se ejecuta al cambiar algo en
+# supabase/ en main, o a mano desde la pestaña Actions.
+#
+# Secretos del repositorio (Settings → Secrets and variables → Actions):
+#   Obligatorios
+#     SUPABASE_ACCESS_TOKEN   token personal (supabase.com → Account → Access Tokens)
+#     SUPABASE_PROJECT_REF    las 20 letras de https://<ref>.supabase.co
+#     SUPABASE_DB_PASSWORD    contraseña de la base de datos del proyecto
+#     NOTIFY_SECRET           texto aleatorio largo; protege notify-verifiers y announce
+#   Correo (uno de los dos)
+#     BREVO_API_KEY | RESEND_API_KEY
+#     MAIL_FROM               "Archipiélago Vivo <remitente-validado@dominio>"
+#   Opcionales
+#     VERIFIER_EMAILS         si falta, se avisa al equipo con rol admin o verifier
+#     BSKY_HANDLE, BSKY_APP_PASSWORD
+#     MASTODON_URL, MASTODON_TOKEN
+#     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+# Variables del repositorio (opcionales, pestaña Variables):
+#     SITE_BASE_URL           dirección donde se publican admin/, map/… (por defecto GitHub Pages)
+#     SEND_CONFIRMATION       true para enviar el correo de confirmación a quien se inscribe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar secretos
+        id: check
+        run: |
+          missing=""
+          for v in SUPABASE_ACCESS_TOKEN PROJECT_REF SUPABASE_DB_PASSWORD NOTIFY_SECRET; do
+            [ -n "${!v:-}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "Faltan secretos:$missing. No se despliega nada."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Base de datos (migraciones y datos iniciales)
+        if: steps.check.outputs.ready == 'true'
+        env:
+          NOTIFY_VERIFIERS_URL: https://${{ secrets.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/notify-verifiers
+        run: |
+          npx --yes supabase@3 db push --remote="$PROJECT_REF" \
+            --password "$SUPABASE_DB_PASSWORD" --include-seed --yes
+
+      - name: Secretos de las funciones
+        if: steps.check.outputs.ready == 'true'
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          VERIFIER_EMAILS: ${{ secrets.VERIFIER_EMAILS }}
+          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+          MASTODON_URL: ${{ secrets.MASTODON_URL }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SEND_CONFIRMATION: ${{ vars.SEND_CONFIRMATION }}
+          SITE_BASE_URL: ${{ vars.SITE_BASE_URL }}
+        run: |
+          set -euo pipefail
+          base="${SITE_BASE_URL:-https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}}"
+          base="${base%/}"
+          umask 077
+          f="$RUNNER_TEMP/functions.env"
+          {
+            echo "SITE_NAME=Archipiélago Vivo"
+            echo "SITE_URL=https://archipielagovivo.org"
+            echo "BLOG_URL=https://archipielagovivo.org/blog.html"
+            echo "ADMIN_URL=$base/admin/"
+            echo "NOTIFY_SECRET=$NOTIFY_SECRET"
+            for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS SEND_CONFIRMATION \
+                     BSKY_HANDLE BSKY_APP_PASSWORD MASTODON_URL MASTODON_TOKEN \
+                     TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+              if [ -n "${!v:-}" ]; then printf '%s=%s\n' "$v" "${!v}"; fi
+            done
+          } > "$f"
+          npx --yes supabase@3 secrets set --remote="$PROJECT_REF" --env-file "$f" --yes
+          rm -f "$f"
+
+      - name: Edge Functions
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          npx --yes supabase@3 functions deploy notify-verifiers announce blog-feed \
+            --remote="$PROJECT_REF" --use-api --no-verify-jwt --yes

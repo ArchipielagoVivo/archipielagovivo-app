@@ -34,14 +34,19 @@ jobs:
   announce:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Llamar a announce
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
+          # SUPABASE_PROJECT_REF o de config/site.js (la clave anon es pública).
+          if [ -z "${SUPABASE_URL:-}" ] && [ -n "${PROJECT_REF:-}" ]; then SUPABASE_URL="https://${PROJECT_REF}.supabase.co"; fi
+          if [ -z "${SUPABASE_URL:-}" ]; then SUPABASE_URL=$(sed -nE "s/^ *supabaseUrl: *'([^']+)'.*/\1/p" config/site.js | grep -v TU-PROYECTO || true); fi
           if [ -z "${SUPABASE_URL:-}" ] || [ -z "${NOTIFY_SECRET:-}" ]; then
             echo "Sin SUPABASE_URL o NOTIFY_SECRET: nada que hacer."
             exit 0

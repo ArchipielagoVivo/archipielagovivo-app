@@ -4,9 +4,8 @@ name: Supabase keepalive
 # actividad. Esta acción hace una escritura real (public.keepalive())
 # dos veces por semana para que nunca llegue a pausarse.
 #
-# Requiere en Settings → Secrets and variables → Actions:
-#   SUPABASE_URL       https://TU-PROYECTO.supabase.co
-#   SUPABASE_ANON_KEY  clave anon (pública)
+# Toma la dirección y la clave anon (pública) de config/site.js, o de los
+# secretos SUPABASE_URL / SUPABASE_PROJECT_REF y SUPABASE_ANON_KEY.
 
 on:
   schedule:
@@ -20,15 +19,22 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Llamar a keepalive()
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
+          # Si no hay secreto SUPABASE_URL / SUPABASE_ANON_KEY, se toman de
+          # SUPABASE_PROJECT_REF o de config/site.js (la clave anon es pública).
+          if [ -z "${SUPABASE_URL:-}" ] && [ -n "${PROJECT_REF:-}" ]; then SUPABASE_URL="https://${PROJECT_REF}.supabase.co"; fi
+          if [ -z "${SUPABASE_URL:-}" ]; then SUPABASE_URL=$(sed -nE "s/^ *supabaseUrl: *'([^']+)'.*/\1/p" config/site.js | grep -v TU-PROYECTO || true); fi
+          if [ -z "${SUPABASE_ANON_KEY:-}" ]; then SUPABASE_ANON_KEY=$(sed -nE "s/^ *supabaseAnonKey: *'([^']+)'.*/\1/p" config/site.js | grep -v TU-CLAVE || true); fi
           if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
-            echo "::error::Faltan los secretos SUPABASE_URL y SUPABASE_ANON_KEY"
-            exit 1
+            echo "Supabase aún no está configurado: nada que hacer."
+            exit 0
           fi
           curl --fail --show-error --silent \
             --retry 3 --retry-delay 5 \

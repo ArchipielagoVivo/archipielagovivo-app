@@ -1,0 +1,28 @@
+// Configuración de Supabase para el CLI (despliegue desde GitHub Actions).
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "archipielagovivo",
+
+  "db": {
+    "major_version": 17,
+    // Secretos de Vault que usa el aviso al equipo verificador. Los rellena
+    // el workflow de despliegue desde los secretos de GitHub.
+    "vault": {
+      "notify_verifiers_url": "env(NOTIFY_VERIFIERS_URL)",
+      "notify_verifiers_secret": "env(NOTIFY_SECRET)"
+    },
+    // Datos iniciales: tipos de ficha, islas y ajustes de difusión.
+    "seed": {
+      "enabled": true,
+      "sql_paths": ["./seed/types.sql", "./seed/locations.sql", "./seed/settings.sql"]
+    }
+  },
+
+  // Las funciones se protegen con su propio secreto (NOTIFY_SECRET) o
+  // son públicas (blog-feed), así que no exigen sesión de Supabase.
+  "functions": {
+    "notify-verifiers": { "verify_jwt": false },
+    "announce": { "verify_jwt": false },
+    "blog-feed": { "verify_jwt": false }
+  }
+}

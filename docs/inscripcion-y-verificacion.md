@@ -71,6 +71,8 @@ etiqueta (`chipHtml`) para que se distinga.
 
 ## Puesta en marcha de los avisos (una sola vez)
 
+Lo hace el workflow *Desplegar Supabase* (ver [puesta-en-marcha.md](puesta-en-marcha.md)). A mano con el CLI:
+
 1. Desplegar la función: `supabase functions deploy notify-verifiers --no-verify-jwt`
 2. Secretos de la función:
    ```sh
