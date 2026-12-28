@@ -678,7 +678,8 @@
 
   function showSuccess(payload, entityId) {
     const published = !!(payload.consents && payload.consents.publication) || currentType.requires_publication_consent === false;
-    const mapUrl = CFG.mapUrl || '/mapa.html';
+    const base = CFG.mapUrl || '../map/';
+    const mapUrl = entityId ? base + (base.includes('?') ? '&' : '?') + 'item=' + encodeURIComponent(entityId) : base;
     root.replaceChildren(
       el('div', { class: 'av-success', role: 'status', tabindex: '-1' },
         el('h3', { text: '¡Gracias! Hemos recibido tu inscripción.' }),
@@ -692,7 +693,7 @@
         el('p', { class: 'av-help', text:
           'Para cambiar algo o retirarla, escríbenos indicando ese código' +
           (CFG.contactEmail ? ' a ' + CFG.contactEmail : '') + '.' }),
-        published ? el('a', { class: 'button button-primary', href: mapUrl, text: 'Ver el mapa' }) : null
+        published ? el('a', { class: 'button button-primary', href: mapUrl, text: entityId ? 'Ver tu ficha en el mapa' : 'Ver el mapa' }) : null
       )
     );
     root.querySelector('.av-success').focus();

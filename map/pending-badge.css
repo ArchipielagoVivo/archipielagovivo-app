@@ -50,21 +50,27 @@
 
 /* Marcador del mapa */
 
-.av-pending {
+/* Los iconos de Leaflet ya son position: absolute; no se toca su posición
+   (si no, los marcadores pendientes se desplazan en el mapa). */
+.av-pending:not(.leaflet-marker-icon) {
   position: relative;
 }
 
+/* El reloj va centrado sobre el borde de un marcador redondo, arriba a la
+   derecha (a 45°: 14,6 % desde la esquina del cuadrado que lo contiene). */
 .av-pending::after {
+  --av-badge: 14px;
   content: "";
   position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 12px;
-  height: 12px;
+  top: calc(14.6% - var(--av-badge) / 2);
+  right: calc(14.6% - var(--av-badge) / 2);
+  width: var(--av-badge);
+  height: var(--av-badge);
   border-radius: 50%;
   background: var(--av-pending-bg) var(--av-pending-icon) center / 80% no-repeat;
-  box-shadow: 0 0 0 1.5px var(--av-pending-ring);
+  box-shadow: 0 0 0 1.5px var(--av-pending-ring), 0 1px 3px rgba(0, 0, 0, 0.3);
   pointer-events: none;
+  z-index: 1;
 }
 
 /* Etiqueta de texto (popup, listados, panel) */
