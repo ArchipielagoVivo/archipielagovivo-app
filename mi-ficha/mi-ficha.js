@@ -23,8 +23,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const imageUrl = (img) => /^https?:\/\//i.test(img) ? img
   : sb.storage.from(cfg.imagesBucket || 'item-images').getPublicUrl(img).data.publicUrl;
 
-if (cfg.siteUrl) document.getElementById('mf-home').href = cfg.siteUrl;
-if (cfg.theme?.logo) Object.assign(document.getElementById('mf-logo'), { src: cfg.theme.logo, hidden: false });
 if (cfg.theme?.primary) document.documentElement.style.setProperty('--color-primary-dark', cfg.theme.primary);
 
 if (teamToken || askLink) {

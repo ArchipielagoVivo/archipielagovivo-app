@@ -9,7 +9,6 @@
   const view = document.getElementById('bl-view');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  if (cfg.theme?.logo) Object.assign(document.getElementById('bl-logo'), { src: cfg.theme.logo, hidden: false });
   if (cfg.theme?.primary) document.documentElement.style.setProperty('--color-primary-dark', cfg.theme.primary);
 
   async function call(body) {
@@ -116,6 +115,7 @@
     const token = new URLSearchParams(location.hash.slice(1)).get('t');
     if (token) showConfirm(token); else showSignup();
   }
-  window.addEventListener('hashchange', start);
+  // «Contacto», en el menú, también cambia el #: no hay que vaciar el formulario.
+  window.addEventListener('hashchange', () => { if (location.hash !== '#contacto') start(); });
   start();
 })();

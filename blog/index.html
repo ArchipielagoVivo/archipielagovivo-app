@@ -3,31 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Blog</title>
-  <link rel="icon" href="../icons/favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32x32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="../icons/favicon-16x16.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png">
-  <link rel="manifest" href="../icons/site.webmanifest">
-  <link rel="stylesheet" href="blog.css">
-  <style>
-    body { margin: 0; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1d; }
-    .bl-head { padding: 1rem; border-bottom: 1px solid #dde2e0; } .bl-head a { color: inherit; font-weight: 700; text-decoration: none; }
-    main { max-width: 1100px; margin: 0 auto; padding: 2rem 1rem 4rem; }
-  </style>
+  <title>Blog · Archipiélago Vivo</title>
+  <!--
+    El blog público es /blog.html (web/blog.html). Esta página solo
+    redirige allí y conserva ?p=<entrada> y ?tag=<etiqueta>.
+    blog.js, render.js y blog.css siguen en esta carpeta: los cargan
+    /blog.html y la vista previa del panel.
+  -->
+  <link rel="canonical" href="https://archipielagovivo.org/blog.html">
+  <meta name="robots" content="noindex">
+  <script>
+    location.replace('/blog.html' + location.search + location.hash);
+  </script>
+  <noscript><meta http-equiv="refresh" content="0; url=/blog.html"></noscript>
 </head>
 <body>
-  <header class="bl-head"><a id="bl-home" href="/"></a></header>
-  <main><div id="blog" class="blog-root"></div></main>
-  <script src="../config/site.js"></script>
-  <script type="module">
-    import { mountBlog } from './blog.js';
-    const cfg = window.MAPA_CONFIG;
-    document.title = (cfg.blog?.title || 'Blog') + ' · ' + cfg.name;
-    document.getElementById('bl-home').textContent = cfg.name;
-    if (cfg.siteUrl) document.getElementById('bl-home').href = cfg.siteUrl;
-    if (cfg.theme?.primary) document.documentElement.style.setProperty('--p', cfg.theme.primary);
-    mountBlog(document.getElementById('blog'), cfg);
-  </script>
+  <p>El blog se ha mudado a <a href="/blog.html">archipielagovivo.org/blog.html</a>.</p>
 </body>
 </html>

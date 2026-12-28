@@ -13,28 +13,11 @@
   <link rel="manifest" href="/site.webmanifest" />
   <meta name="theme-color" content="#ffffff" />
   <script src="/analytics.js" defer></script>
+  <link rel="stylesheet" href="/sitio/sitio.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/" aria-label="Inicio de Archipiélago Vivo">Archipiélago Vivo</a>
-
-    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav">
-      <span class="sr-only">Abrir menú</span>
-      ☰
-    </button>
-
-    <nav id="main-nav" class="main-nav" aria-label="Navegación principal">
-      <a href="/#que-es">Qué es</a>
-      <a href="/map/">Mapa</a>
-      <a href="/agenda.html">Agenda</a>
-      <a href="/blog.html">Blog</a>
-      <a href="/inscripcion/">Inscripción</a>
-      <a href="https://tv.archipielagovivo.org/">TV</a>
-      <a href="https://chat.whatsapp.com/HhhMOfygVpe51BZMyk6mzS" target="_blank" rel="noopener noreferrer">Comunidad</a>
-      <a href="#contacto">Contacto</a>
-    </nav>
-  </header>
+  <!-- sitio:cabecera -->
 
   <main>
     <section class="legal-hero">
@@ -83,7 +66,7 @@
             <h2>3. Identificador <code>av_session</code></h2>
             <p>Si la URL no contiene un identificador de sesión, el navegador genera aleatoriamente un valor denominado <code>av_session</code>. Ese valor se añade únicamente a enlaces que llevan al dominio <code>archipielagovivo.org</code> o a sus subdominios.</p>
             <p>El objetivo es poder agrupar de forma aproximada distintas páginas visitadas durante una misma navegación. El identificador no se guarda en una cookie ni en el almacenamiento local del navegador.</p>
-            <p>Los enlaces hacia WhatsApp, redes sociales, GitHub u otros dominios externos no reciben este identificador mediante el sistema de analítica de Archipiélago Vivo.</p>
+            <p>Los enlaces hacia Telegram, redes sociales, GitHub u otros dominios externos no reciben este identificador mediante el sistema de analítica de Archipiélago Vivo.</p>
             <p>Una recarga o una nueva entrada sin <code>av_session</code> puede generar un identificador diferente. El sistema está diseñado deliberadamente para evitar reconocer de forma persistente al navegador.</p>
           </section>
 
@@ -108,7 +91,7 @@
             <p>La analítica propia envía los eventos definidos por Archipiélago Vivo a una aplicación de Google Apps Script. La petición se realiza sin credenciales del navegador y sin enviar el <em>referrer</em> como campo analítico. Google puede procesar los metadatos técnicos imprescindibles para operar su infraestructura.</p>
 
             <h3>Enlaces externos</h3>
-            <p>WhatsApp, redes sociales, servicios de vídeo y otras plataformas enlazadas pueden utilizar sus propias cookies o tecnologías cuando decides visitar esos servicios. Sus tratamientos se rigen por sus respectivas políticas.</p>
+            <p>Telegram, redes sociales, servicios de vídeo y otras plataformas enlazadas pueden utilizar sus propias cookies o tecnologías cuando decides visitar esos servicios. Sus tratamientos se rigen por sus respectivas políticas.</p>
           </section>
 
           <section id="control" class="legal-section">
@@ -128,43 +111,6 @@
     </section>
   </main>
 
-  <footer id="contacto" class="site-footer">
-    <div class="container footer-content">
-      <p><strong>Archipiélago Vivo</strong></p>
-
-      <p><a href="mailto:archipielagovivo@riseup.net">archipielagovivo@riseup.net</a></p>
-
-      <div class="footer-social" aria-label="Redes sociales de Archipiélago Vivo">
-        <a href="https://www.instagram.com/archplgvivo/" target="_blank" rel="me noopener noreferrer">Instagram <span>@archplgvivo</span></a>
-        <a href="https://www.youtube.com/@ArchplgVivo" target="_blank" rel="noopener noreferrer">YouTube <span>@ArchplgVivo</span></a>
-        <a href="https://bsky.app/profile/archplgvivo.bsky.social" target="_blank" rel="me noopener noreferrer">Bluesky <span>@archplgvivo.bsky.social</span></a>
-        <a href="https://www.threads.com/@archplgvivo" target="_blank" rel="noopener noreferrer">Threads <span>@archplgvivo</span></a>
-        <a href="https://x.com/ArchplgVivo" target="_blank" rel="noopener noreferrer">X <span>@ArchplgVivo</span></a>
-        <a href="https://mastodon.art/@archplgvivo" target="_blank" rel="me noopener noreferrer">Mastodon.art <span>@archplgvivo</span></a>
-        <a href="https://pixelfed.art/archplgvivo" target="_blank" rel="me noopener noreferrer">Pixelfed.art <span>@archplgvivo</span></a>
-        <a href="https://github.com/ArchipielagoVivo" target="_blank" rel="noopener noreferrer">GitHub <span>ArchipielagoVivo</span></a>
-      </div>
-
-      <p class="footer-community"><a href="https://chat.whatsapp.com/HhhMOfygVpe51BZMyk6mzS" target="_blank" rel="noopener noreferrer">Comunidad de WhatsApp</a></p>
-
-      <nav class="footer-legal" aria-label="Información legal">
-        <a href="/aviso-legal.html">Aviso legal</a>
-        <a href="/privacidad.html">Privacidad</a>
-        <a href="/cookies.html">Cookies y medición</a>
-      </nav>
-
-      <p>Licencia: pendiente de definir</p>
-      <p>© 2026</p>
-    </div>
-  </footer>
-  <script>
-    const menuButton = document.querySelector(".menu-toggle");
-    const nav = document.querySelector("#main-nav");
-    menuButton.addEventListener("click", () => {
-      const isOpen = menuButton.getAttribute("aria-expanded") === "true";
-      menuButton.setAttribute("aria-expanded", String(!isOpen));
-      nav.classList.toggle("is-open");
-    });
-  </script>
+  <!-- sitio:pie -->
 </body>
 </html>
