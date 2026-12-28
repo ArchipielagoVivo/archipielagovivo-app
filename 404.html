@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Página no encontrada · Archipiélago Vivo</title>
+  <style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.6}</style>
+  <script>
+    // Una ficha recién verificada (o que ya no tiene página) se abre en el mapa.
+    var m = location.pathname.match(/^(.*)\/ficha\/([A-Za-z0-9-]{4,32})\/?$/);
+    if (m) location.replace(m[1] + '/map/?item=' + m[2]);
+  </script>
+</head>
+<body>
+  <h1>Esta página no existe</h1>
+  <p>Puede que la dirección haya cambiado. Busquen en el <a href="https://archipielagovivo.github.io/archipielagovivo-app/map/">mapa</a> o vuelvan a <a href="https://archipielagovivo.org">archipielagovivo.org</a>.</p>
+</body>
+</html>

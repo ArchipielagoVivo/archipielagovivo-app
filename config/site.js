@@ -10,6 +10,8 @@ window.MAPA_CONFIG = {
   // Mapa nuevo (enlace de «Ver tu ficha» al terminar la inscripción).
   // La dirección de los correos y las redes está en el panel → Ajustes.
   mapUrl: 'https://archipielagovivo.github.io/archipielagovivo-app/map/',
+  // Páginas para compartir cada ficha, con su imagen (las genera scripts/fichas).
+  shareUrl: 'https://archipielagovivo.github.io/archipielagovivo-app/ficha/',
   contactEmail: 'hola@archipielagovivo.org',
   privacyUrl: 'https://archipielagovivo.org/privacidad.html',
   privacyText: 'He leído [cómo cuidan mis datos].',
@@ -66,6 +68,14 @@ window.MAPA_CONFIG = {
         '2 - Municipio': { level: 'municipality' },
         '3 - Comarca': { level: 'comarca' },
         '4 - Isla': { level: 'island' }
+      },
+      // Ámbitos más amplios: vista de la imagen para compartir (scripts/fichas).
+      wide: {
+        '5 - Varias islas': 'archipielago',
+        '6 - Canarias': 'archipielago',
+        '7 - Macaronesia': 'macaronesia',
+        '8 - España': 'espana',
+        '9 - Internacional': 'planeta'
       }
     }
   },

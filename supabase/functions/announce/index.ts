@@ -27,6 +27,7 @@
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
  *   BREVO_API_KEY, MAIL_FROM            para el borrador del correo
  *   SITE_NAME                           nombre en el asunto del correo
+ *   SHARE_URL                           páginas para compartir cada ficha (…/ficha/), con su imagen
  *   SOCIAL_NO_MENTIONS                  redes sin comentarios de menciones, p. ej. "pixelfed,mastodon"
  *                                       (la propia ficha se sigue mencionando si tiene cuenta)
  *   SOCIAL_MIN_GAP_MINUTES              minutos mínimos entre bienvenidas (por defecto 15)
@@ -86,6 +87,44 @@ async function mentionsFor(network: string, excludeItem: string): Promise<Mentio
 }
 
 /* ------------------------------------------------------------------ */
+/* Página para compartir la ficha                                      */
+/* ------------------------------------------------------------------ */
+
+export type Share = { url: string; image: string; title: string; description: string };
+
+const unescapeHtml = (v: string) =>
+  v.replace(/&(lt|gt|quot|#39|amp);/g, (_, k) => ({ lt: '<', gt: '>', quot: '"', '#39': "'", amp: '&' }[k as string]!));
+
+// Lee la página que genera scripts/fichas. Solo vale si es de la última
+// versión de la ficha: si alguien acaba de retirar su imagen o su ubicación,
+// la anterior puede tardar unos minutos en rehacerse y no se debe publicar.
+export function parseShare(html: string, url: string, version: string): Share | null {
+  const meta = (name: string) => {
+    const m = html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)">`));
+    return m ? unescapeHtml(m[1]) : '';
+  };
+  const image = meta('og:image');
+  if (!image || meta('ficha-version') !== version) return null;
+  return { url, image, title: meta('og:title'), description: meta('og:description') };
+}
+
+async function sharePage(e: Record<string, any>): Promise<Share | null> {
+  const base = env('SHARE_URL');
+  if (!base || e.verification_status !== 'verified') return null;
+  const url = `${base.replace(/\/*$/, '/')}${encodeURIComponent(e.id)}/`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    return res.ok ? parseShare(await res.text(), url, e.content_updated_at ?? '') : null;
+  } catch {
+    return null;
+  }
+}
+
+// Cambia el enlace al mapa (…?item=ID) por el de la página de la ficha.
+export const withShareLink = (text: string, id: string, share: Share | null) =>
+  share ? text.replace(new RegExp(`https?://\\S+[?&](?:item|id)=${id}(?![\\w-])`, 'g'), share.url) : text;
+
+/* ------------------------------------------------------------------ */
 /* Bluesky                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -131,9 +170,26 @@ export async function bskyFacets(text: string, resolve = resolveDid) {
   return facets;
 }
 
-async function postBluesky(body: string, ownHandle: string | null, others: string[]) {
+// Bluesky no lee la vista previa por su cuenta: hay que mandarle la imagen.
+async function bskyCard(accessJwt: string, share: Share) {
+  const pic = await fetch(share.image);
+  if (!pic.ok) throw new Error(`imagen ${pic.status}`);
+  const up = await fetch(`${BSKY}/com.atproto.repo.uploadBlob`, {
+    method: 'POST',
+    headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${accessJwt}` },
+    body: await pic.arrayBuffer()
+  });
+  if (!up.ok) throw new Error(`Bluesky blob ${up.status}`);
+  const { blob } = (await up.json()) as { blob: unknown };
+  return {
+    $type: 'app.bsky.embed.external',
+    external: { uri: share.url, title: share.title, description: share.description, thumb: blob }
+  };
+}
+
+async function postBluesky(body: string, ownHandle: string | null, others: string[], share: Share | null) {
   const s = await bskySession();
-  const create = async (text: string, reply?: unknown) => {
+  const create = async (text: string, reply?: unknown, embed?: unknown) => {
     const record: Record<string, unknown> = {
       $type: 'app.bsky.feed.post',
       text,
@@ -142,6 +198,7 @@ async function postBluesky(body: string, ownHandle: string | null, others: strin
       langs: ['es']
     };
     if (reply) record.reply = reply;
+    if (embed) record.embed = embed;
     const res = await fetch(`${BSKY}/com.atproto.repo.createRecord`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${s.accessJwt}` },
@@ -155,7 +212,9 @@ async function postBluesky(body: string, ownHandle: string | null, others: strin
   if (ownHandle) main = `${main}\n\n@${ownHandle}`;
   if (main.length > 300) main = main.slice(0, 297) + '…';
 
-  const root = await create(main);
+  // Si la imagen falla, la bienvenida sale igual, solo con texto.
+  const embed = share ? await bskyCard(s.accessJwt, share).catch((err) => { console.error('bsky card', err); }) : undefined;
+  const root = await create(main, undefined, embed);
   let parent = root;
   for (const chunk of chunkMentions(others, '@', 10, 280)) {
     parent = await create(`Con ${chunk}`, { root, parent });
@@ -327,18 +386,24 @@ async function publishSocial() {
       continue;
     }
 
+    // La imagen de la ficha en el mapa; si aún no está lista, la suya.
+    const share = await sharePage(e);
+    const picture = share?.image ?? e.img;
+    const text = withShareLink(a.body ?? '', a.item_id, share);
+
     const results: Record<string, unknown> = { ...(a.results ?? {}) };
     const errors: string[] = [];
     const { data: t } = await db.from('item_types').select('label').eq('slug', e.type).maybeSingle();
     const alt = altText(e, t?.label);
 
     const networks: Array<[string, () => boolean, (b: string, own: string | null, o: string[]) => Promise<unknown>]> = [
-      ['bsky', () => !!(env('BSKY_HANDLE') && env('BSKY_APP_PASSWORD')), postBluesky],
+      ['bsky', () => !!(env('BSKY_HANDLE') && env('BSKY_APP_PASSWORD')),
+        (b, own, o) => postBluesky(b, own, o, share)],
       ['mastodon', () => !!(env('MASTODON_URL') && env('MASTODON_TOKEN')), postMastodon],
       ['pixelfed', () => !!(env('PIXELFED_URL') && env('PIXELFED_TOKEN')),
-        (b, own, o) => postPixelfed(b, own, o, e.img, alt)],
+        (b, own, o) => postPixelfed(b, own, o, picture, alt)],
       ['telegram', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')),
-        (b, own, o) => postTelegram(b, own, o, e.img)]
+        (b, own, o) => postTelegram(b, own, o, picture)]
     ];
 
     for (const [network, enabled, post] of networks) {
@@ -349,8 +414,8 @@ async function publishSocial() {
           ? []
           : (await mentionsFor(network, a.item_id)).map((m) => m.handle);
         results[network] = DRY
-          ? { dry_run: true, own, mentions: others.length }
-          : await post(a.body ?? '', (own as string | null) ?? null, others);
+          ? { dry_run: true, own, mentions: others.length, share: share?.url ?? null }
+          : await post(text, (own as string | null) ?? null, others);
       } catch (err) {
         errors.push(`${network}: ${(err as Error).message}`);
       }

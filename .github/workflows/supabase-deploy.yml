@@ -105,6 +105,7 @@ jobs:
             echo "BLOG_URL=https://archipielagovivo.org/blog.html"
             echo "ADMIN_URL=$base/admin/"
             echo "OWNER_URL=$base/mi-ficha/"
+            echo "SHARE_URL=$base/ficha/"
             echo "MAINTENANCE_URL=$base/mantenimiento/"
             echo "NOTIFY_SECRET=$NOTIFY_SECRET"
             for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS MAINTENANCE_EMAIL SEND_CONFIRMATION \

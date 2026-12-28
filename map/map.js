@@ -227,7 +227,10 @@
       s.rows.push('<ul class="mv-links">' + links.join('') + '</ul>');
     }
 
-    const share = location.origin + location.pathname + '?id=' + encodeURIComponent(e.id);
+    // Las verificadas tienen página propia, con su imagen al compartirla.
+    const share = cfg.shareUrl && !pending
+      ? cfg.shareUrl.replace(/\/*$/, '/') + encodeURIComponent(e.id) + '/'
+      : location.origin + location.pathname + '?id=' + encodeURIComponent(e.id);
     const day = function (d) { return d ? esc(new Date(d).toLocaleDateString(cfg.locale || 'es')) : ''; };
     const dates = [
       ['Creación', day(e.created_at)],
