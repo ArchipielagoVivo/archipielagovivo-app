@@ -86,10 +86,11 @@ function matchOption(value, options) {
 
 function mapLocations(records) {
   return records.map((r) => {
-    const label = text(r._location_label);
     const kind = key(r._type);
     const locality = text(r._municipalities);
-    const area = text(r._islands) || (kind === 'island' ? label : null);
+    const area = text(r._islands);
+    // La hoja llama a la isla «Tenerife (Sin Municipio)»; aquí es «Tenerife».
+    const label = locality ? text(r._location_label) : area;
     if (!label || !area || kind === 'archipelago') return null; // «Canarias» ya existe
     const row = {
       label, area, locality, layer: slug(area), level: locality ? 'locality' : 'area',
