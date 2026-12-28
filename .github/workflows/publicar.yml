@@ -9,8 +9,8 @@ name: Publicar la web
 # Las imágenes no se guardan en el repositorio: cuando una ficha se retira o
 # marca algo como privado, la siguiente publicación ya no lo lleva.
 #
-# Se ejecuta al cambiar main, por horario y al terminar cada difusión; fuera
-# del primer caso, solo publica si algo ha cambiado. El horario pide cada 15
+# Se ejecuta al cambiar main, por horario y al terminar cada difusión; en
+# los dos últimos casos, solo publica si algo ha cambiado. El horario pide cada 15
 # minutos, pero GitHub se salta muchas pasadas y pueden pasar horas.
 # Necesita Settings → Pages → Source: GitHub Actions. Mientras Pages siga
 # publicando desde una rama, no hace nada.
@@ -64,7 +64,13 @@ jobs:
       - name: ¿Ha cambiado algo?
         id: estado
         if: steps.origen.outputs.tipo == 'workflow'
-        run: node scripts/fichas/generar.mjs --comprobar
+        run: |
+          # Run workflow publica siempre: también vacía la caché de GitHub Pages.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "cambios=true" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/fichas/generar.mjs --comprobar
+          fi
 
       - name: Preparar la web y las fichas
         if: steps.estado.outputs.cambios == 'true'
