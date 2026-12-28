@@ -33,6 +33,9 @@ window.MAPA_CONFIG = {
   map: {
     center: [28.35, -15.9],
     zoom: 7,
+    // Vista al abrir el mapa: todo el archipiélago, sin acercarse más de boundsZoom.
+    bounds: [[27.6, -18.2], [29.45, -13.35]],
+    boundsZoom: 8,
     maxZoom: 18,
     tiles: {
       url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',

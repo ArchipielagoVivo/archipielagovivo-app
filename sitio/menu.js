@@ -8,6 +8,20 @@
     button.setAttribute('aria-expanded', String(open));
   };
 
+  // «Contacto» baja al pie sin cambiar la dirección: cambiar el # hace que el blog
+  // se pinte otra vez y la página vuelva arriba. Sin animación, porque las
+  // imágenes que se cargan por el camino moverían el destino.
+  const foot = document.getElementById('contacto');
+  if (foot) {
+    foot.tabIndex = -1;
+    document.addEventListener('click', function (ev) {
+      if (!ev.target.closest('a[href="#contacto"]')) return;
+      ev.preventDefault();
+      foot.scrollIntoView({ behavior: 'instant', block: 'start' });
+      foot.focus({ preventScroll: true });
+    });
+  }
+
   button.addEventListener('click', function () { toggle(!isOpen()); });
   document.addEventListener('click', function (ev) {
     if (isOpen() && !button.contains(ev.target) && (!nav.contains(ev.target) || ev.target.closest('a'))) toggle(false);

@@ -63,15 +63,16 @@
 
 /* Pie, con la franja de los colores del logo */
 .site-footer { border-top: 6px solid; border-image: linear-gradient(90deg, #9bd6e8 50%, #feef64 50%) 1; background: #10282f; color: #d3dfe2; font-size: 0.95rem; line-height: 1.6; scroll-margin-top: 64px; }
-.footer-content { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 2rem 2.5rem; width: min(100% - 2rem, var(--container)); margin-inline: auto; padding: 3rem 0 2rem; }
+.footer-content { display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr 1fr; gap: 2rem; width: min(100% - 2rem, var(--container)); margin-inline: auto; padding: 3rem 0 2rem; }
+.site-footer:focus { outline: none; }
 .site-footer h2 { margin: 0 0 0.6rem; color: #fff; font-size: 1rem; line-height: 1.4; letter-spacing: 0; }
 .site-footer :is(ul, p) { margin: 0; padding: 0; list-style: none; }
 .site-footer a { display: inline-block; padding: 0.2rem 0; color: #fff; text-decoration-color: #7d989f; text-underline-offset: 0.2em; overflow-wrap: anywhere; }
 .site-footer a:hover { text-decoration-color: currentColor; }
 .site-footer a:focus-visible { outline: 3px solid #feef64; outline-offset: 2px; }
 .site-footer .footer-end { grid-column: 1 / -1; padding-top: 1.25rem; border-top: 1px solid #34505a; font-size: 0.88rem; }
-@media (max-width: 860px) { .footer-content { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 420px) {
-  .footer-content { gap: 1.75rem 1.25rem; }
+@media (max-width: 860px) {
+  .footer-content { grid-template-columns: 1fr 1fr; }
   .footer-content > section:first-child { grid-column: 1 / -1; }
 }
+@media (max-width: 420px) { .footer-content { gap: 1.75rem 1.25rem; } }

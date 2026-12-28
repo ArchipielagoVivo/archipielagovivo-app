@@ -25,7 +25,10 @@
 
   <main>
     <section class="hero">
-      <div class="container hero-content">
+      <iframe class="hero-map" src="/map/?vista=portada" title="Fichas de Archipiélago Vivo en el mapa de Canarias" tabindex="-1"></iframe>
+      <a class="hero-map-tap" href="/map/" tabindex="-1" aria-hidden="true"></a>
+
+      <div class="hero-content">
         <p class="eyebrow">Mapa, directorio y red colaborativa de Canarias</p>
 
         <h1>Archipiélago Vivo</h1>
@@ -35,10 +38,35 @@
           construyen, defienden y transforman Canarias.
         </p>
 
+        <p id="contador" class="hero-count"></p>
+
         <div class="button-group">
-          <a class="button button-primary" href="/map/">Ver el mapa</a>
-          <a class="button button-secondary" href="/inscripcion/">Inscripción</a>
-          <a class="button button-secondary" href="https://tv.archipielagovivo.org/">Ver TV</a>
+          <a class="button button-primary" href="/map/">Explorar el mapa</a>
+          <a class="button button-secondary" href="/inscripcion/">Inscribirme</a>
+        </div>
+        <p class="hero-own">¿Ya tienes ficha? <a href="/mi-ficha/">Entra para cambiarla</a></p>
+      </div>
+    </section>
+
+    <section id="participar" class="section">
+      <div class="container">
+        <h2>Participar</h2>
+        <div class="join">
+          <div class="join-new">
+            <h3>Sumar mi proyecto al mapa</h3>
+            <p>Inscribe a una persona, un colectivo, un espacio o un proyecto y aparece en el mapa.</p>
+            <a class="button button-primary" href="/inscripcion/">Inscribirme</a>
+          </div>
+          <div>
+            <h3>Cambiar mi ficha</h3>
+            <p>Si ya estás en el mapa, entra con tu correo para completarla o corregirla. Sin contraseña.</p>
+            <a class="button button-secondary" href="/mi-ficha/">Entrar en mi ficha</a>
+          </div>
+          <div>
+            <h3>Seguir la red sin ficha</h3>
+            <p>Entra en la comunidad de Telegram, recibe el boletín por correo o las dos cosas.</p>
+            <a class="button button-secondary" href="/boletin/">Unirme a la comunidad</a>
+          </div>
         </div>
       </div>
     </section>
@@ -71,11 +99,6 @@
         <h2>Qué encontrarás</h2>
 
         <div class="cards">
-          <a class="card card-link" href="/map/">
-            <h3>Mapa colaborativo</h3>
-            <p>Localiza iniciativas y proyectos.</p>
-          </a>
-
           <a class="card card-link" href="/agenda.html">
             <h3>Agenda</h3>
             <p>Consulta actividades abiertas.</p>
@@ -89,16 +112,6 @@
           <a class="card card-link" href="https://tv.archipielagovivo.org/">
             <h3>Archipiélago Vivo TV</h3>
             <p>Televisión colaborativa hecha desde Canarias.</p>
-          </a>
-
-          <a class="card card-link" href="/inscripcion/">
-            <h3>Inscripción</h3>
-            <p>Inscribe una persona, colectivo, entidad, espacio o proyecto para incorporarlo al mapa.</p>
-          </a>
-
-          <a class="card card-link" href="/boletin/">
-            <h3>Comunidad</h3>
-            <p>Conecta con otras personas y proyectos en nuestra comunidad de Telegram y recibe el boletín por correo.</p>
           </a>
         </div>
       </div>
@@ -118,20 +131,10 @@
         </div>
       </div>
     </section>
-
-    <section class="section cta">
-      <div class="container narrow">
-        <h2>Forma parte de Archipiélago Vivo</h2>
-
-        <div class="button-group center">
-          <a class="button button-primary" href="/inscripcion/">Inscribirme</a>
-          <a class="button button-secondary" href="/boletin/">Comunidad</a>
-          <a class="button button-secondary" href="https://tv.archipielagovivo.org/">Archipiélago Vivo TV</a>
-        </div>
-      </div>
-    </section>
   </main>
 
   <!-- sitio:pie -->
+  <script src="/config/site.js"></script>
+  <script src="/portada.js"></script>
 </body>
 </html>
