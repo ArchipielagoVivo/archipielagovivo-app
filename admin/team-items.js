@@ -5,6 +5,7 @@
  * hace la Edge Function team-items, que comprueba el permiso.
  */
 import { initImport } from './import.js';
+import { places } from './item-table.js';
 import { mapTeamWorkbook } from './team-map.js';
 
 const MAX_SIDE = 1200, MIN_SIDE = 300, MAX_SEND = 50;
@@ -160,7 +161,57 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge })
   }
   const canWrite = (r) => r.team_state === 'unclaimed' && r.status === 'active' && r.contributor_email && !r.link?.sent_at;
 
+  // ---------- Peticiones por decidir ----------
+  let claims = [];
+  async function loadClaims() {
+    const { data, error } = await sb.from('team_item_claims')
+      .select('id, item_id, kind, email, code, place, hid, confirmed_at').eq('status', 'review').order('confirmed_at');
+    claims = error ? [] : data;
+    $('#ad-n-claims').textContent = claims.length || '';
+    const box = $('#ti-claims');
+    if (error) flash($('#ti-claims-msg'), 'No se han podido cargar las peticiones: ' + error.message, 'err');
+    box.hidden = !claims.length;
+    if (!claims.length) return;
+    const ids = [...new Set(claims.map((c) => c.item_id))];
+    const { data: items } = await sb.from('items').select('id, name, area, status, data, source_reference, contributor_email').in('id', ids);
+    const byId = new Map((items || []).map((i) => [i.id, i]));
+    $('#ti-claims-list').innerHTML = claims.map((c) => {
+      const i = byId.get(c.item_id) || { id: c.item_id, name: c.item_id };
+      const links = places(i).map(([name, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`).join(' · ');
+      const web = /^https?:\/\/\S+$/i.test(c.place || '');
+      const remove = c.kind === 'delete';
+      return `<article class="claim"><h3>${remove ? 'Piden quitar' : 'Reclaman'} <button type="button" class="linklike" data-open="${esc(i.id)}">${esc(i.name)}</button></h3>
+        <p>${esc(c.email)} · ${esc(date(c.confirmed_at))}${i.contributor_email ? ` · en la ficha consta otro correo: ${esc(i.contributor_email)}` : ''}</p>
+        ${remove ? `<p>${i.status !== 'active' ? 'Ahora está oculta.' : '<strong>Sigue en el mapa.</strong>'} Si la borran, no volverá a entrar con otro Excel.</p>`
+          : `<p>Código: <strong>${esc(c.code)}</strong>. ${c.place ? `Dicen que está en ${web ? `<a href="${esc(c.place)}" target="_blank" rel="noopener noreferrer">${esc(c.place)}</a>` : `«${esc(c.place)}»`}. Comprueben que ese sitio es de la entidad y no solo que sale el código.` : 'Todavía no han dicho dónde lo han puesto.'}</p>`}
+        ${links ? `<p>Lo publicado en la ficha: ${links}</p>` : ''}
+        <button type="button" class="${remove ? 'danger' : 'primary'}" data-claim="${c.id}" data-yes="1">${remove ? 'Borrar la ficha' : 'Es suya: darles acceso'}</button>
+        <button type="button" data-claim="${c.id}">${remove ? (c.hid ? 'Devolverla al mapa' : 'Dejarla en el mapa') : 'No es suya'}</button></article>`;
+    }).join('');
+  }
+  $('#ti-claims-list').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.open) { open(b.dataset.open); return; }
+    const c = claims.find((x) => String(x.id) === b.dataset.claim);
+    const approve = !!b.dataset.yes;
+    let note = '';
+    if (approve) {
+      if (!confirm(c.kind === 'delete' ? '¿Borrar la ficha y su imagen? No se puede deshacer.' : `¿Dar acceso a la ficha a ${c.email}? Será su correo de contacto.`)) return;
+    } else {
+      note = prompt(`Se responderá a ${c.email}. Si quieren, añadan el motivo:`, '');
+      if (note === null) return;
+    }
+    b.closest('.claim').querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    try {
+      const r = await call({ action: 'resolve', claim: c.id, approve, note });
+      flash($('#ti-claims-msg'), r.mailed ? `Hecho. Hemos respondido a ${c.email}.` : `Hecho, pero no ha salido el correo a ${c.email}: escríbanle ustedes.`, r.mailed ? 'ok' : 'err');
+    } catch (err) { flash($('#ti-claims-msg'), err.message, 'err'); }
+    await load();
+  });
+
   async function load() {
+    await loadClaims();
     const [items, links, settings] = await Promise.all([
       sb.from('items').select('id, name, area, locality, img, status, verification_status, team_state, contributor_email, created_at')
         .not('team_state', 'is', null).order('created_at', { ascending: false }),
@@ -299,5 +350,5 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge })
     }
   });
 
-  return { load };
+  return { load, loadClaims };
 }

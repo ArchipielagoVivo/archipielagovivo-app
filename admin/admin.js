@@ -124,6 +124,7 @@ async function route() {
   $$('#ad-nav [data-admin]').forEach((b) => { b.hidden = me.role !== 'admin'; });
   await Promise.all([loadLocations(), loadTypes()]);
   loadOutreachCount();
+  if (me.role === 'admin') teamItems.loadClaims();
   await openView('pending');
   openFromHash();
 }
@@ -234,7 +235,7 @@ function hiddenReasons(e) {
   const needs = consents && e.team_state !== 'unclaimed' && typeOf(e.type).requires_publication_consent;
   return [
     e.verification_status === 'rejected' && 'Rechazada por el equipo.',
-    e.status !== 'active' && e.source !== 'import' && 'La quitó del mapa el equipo.',
+    e.status !== 'active' && e.source !== 'import' && 'Se quitó del mapa.',
     needs && !granted && (own.length ? 'No dio o retiró el permiso de publicación.' : 'No consta el permiso de publicación.'),
     granted && e.source === 'import' && e.status !== 'active' && 'Tiene permiso: no estaba activa en la hoja de Google o se ocultó después.',
     e.source === 'import' && 'Vino de la hoja de Google.',

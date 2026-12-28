@@ -1,5 +1,5 @@
 // Correos a las entidades añadidas de oficio. El principal rellena la plantilla
-// del panel; el otro lleva solo el enlace, cuando lo piden desde el mapa.
+// del panel; los demás son avisos cortos sobre lo que piden desde el mapa.
 import { escapeHtml, letterHtml } from '../announce/newsletter.ts';
 
 type Field = { key: string; label: string; type?: string; public?: boolean };
@@ -59,17 +59,61 @@ ${letterHtml(body, values)}
   };
 }
 
-export function buildLinkMail(m: { site: string; name: string; link: string }): { subject: string; html: string; text: string } {
-  const name = oneLine(m.name);
-  const why = `Alguien ha pedido, desde el mapa de ${m.site}, el enlace para gestionar la ficha de ${name}.`;
-  const what = 'Con este enlace pueden aceptarla, completarla o eliminarla:';
-  const not = 'Si no han sido ustedes, no hace falta que hagan nada. No compartan el enlace: quien lo tenga puede cambiar la ficha.';
+type Mail = { subject: string; html: string; text: string };
+
+function shortMail(site: string, subject: string, paragraphs: string[], button?: { label: string; link: string }, end: string[] = []): Mail {
+  const p = (t: string) => `<p>${escapeHtml(t)}</p>`;
   return {
-    subject: `Su enlace para la ficha de ${name}`,
-    text: ['Hola:', why, what, m.link, not, m.site].join('\n\n'),
+    subject,
+    text: ['Hola:', ...paragraphs, ...(button ? [button.link] : []), ...end, site].join('\n\n'),
     html: `<div style="font-family:system-ui,sans-serif;max-width:560px;line-height:1.55;color:#1d2b2f">
-<p>Hola:</p><p>${escapeHtml(why)}</p><p>${escapeHtml(what)}</p>
-<p><a href="${escapeHtml(m.link)}" style="display:inline-block;background:#0f5c6e;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Ver nuestra ficha</a></p>
-<p>${escapeHtml(not)}</p><p>${escapeHtml(m.site)}</p></div>`
+${['Hola:', ...paragraphs].map(p).join('')}
+${button ? `<p><a href="${escapeHtml(button.link)}" style="display:inline-block;background:#0f5c6e;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${escapeHtml(button.label)}</a></p>` : ''}
+${[...end, site].map(p).join('')}</div>`
   };
+}
+const NOT_YOU = 'Si no han sido ustedes, no hace falta que hagan nada.';
+const KEEP = 'No compartan el enlace: quien lo tenga puede cambiar la ficha.';
+
+export function buildLinkMail(m: { site: string; name: string; link: string }): Mail {
+  const name = oneLine(m.name);
+  return shortMail(m.site, `Su enlace para la ficha de ${name}`, [
+    `Alguien ha pedido, desde el mapa de ${m.site}, el enlace para gestionar la ficha de ${name}.`,
+    'Con este enlace pueden aceptarla, completarla o eliminarla:'
+  ], { label: 'Ver nuestra ficha', link: m.link }, [`${NOT_YOU} ${KEEP}`]);
+}
+
+// Quien reclama una ficha o pide quitarla confirma primero su correo.
+export function buildClaimMail(m: { site: string; name: string; link: string; kind: string }): Mail {
+  const name = oneLine(m.name);
+  const remove = m.kind === 'delete';
+  return shortMail(m.site, remove ? `Confirmen que quieren quitar la ficha de ${name}` : `Confirmen su correo para la ficha de ${name}`, [
+    `Con este correo han pedido ${remove ? 'quitar' : 'hacerse cargo de'} la ficha de ${name} en el mapa de ${m.site}.`,
+    'Para seguir, abran este enlace y confírmenlo. Vale durante 7 días:'
+  ], { label: 'Confirmar', link: m.link }, [NOT_YOU]);
+}
+
+// Lo que ha decidido el equipo.
+export function buildAnswerMail(m: { site: string; name: string; kind: string; approved: boolean; link?: string; note?: string }): Mail {
+  const name = oneLine(m.name);
+  const note = m.note?.trim() ? [`Nota del equipo: ${m.note.trim()}`] : [];
+  if (m.kind === 'delete') {
+    return m.approved
+      ? shortMail(m.site, `La ficha de ${name} está eliminada`, [`Hemos borrado la ficha de ${name} y su imagen, y no volveremos a añadirla.`, ...note])
+      : shortMail(m.site, `Sobre la ficha de ${name}`, [`Hemos revisado su petición de quitar la ficha de ${name} y no la hemos eliminado.`, ...note, 'Si creen que es un error, respondan a este correo.']);
+  }
+  return m.approved
+    ? shortMail(m.site, `La ficha de ${name} ya es suya`, [`Hemos comprobado que ${name} es su entidad. Ya pueden quitar el código.`, ...note,
+      'Con este enlace pueden aceptar la ficha, completarla o eliminarla:'], { label: 'Ver nuestra ficha', link: m.link ?? '' }, [KEEP])
+    : shortMail(m.site, `Sobre la ficha de ${name}`, [`No hemos podido comprobar que la ficha de ${name} sea suya.`, ...note, 'Si creen que es un error, respondan a este correo.']);
+}
+
+export function buildTeamMail(m: { site: string; name: string; kind: string; hid: boolean; email: string; place?: string | null; link: string }): Mail {
+  const name = oneLine(m.name);
+  return shortMail(m.site, `[${m.site}] ${m.kind === 'delete' ? 'Piden quitar' : 'Reclaman'} la ficha de ${name}`, [
+    m.kind === 'delete'
+      ? `${m.email} ha pedido quitar la ficha de ${name}. ${m.hid ? 'Ya está oculta: decidan si se borra o vuelve al mapa.' : 'Sigue en el mapa hasta que lo decidan.'}`
+      : `${m.email} dice que ${name} es su entidad y que ha puesto el código aquí: ${oneLine(m.place)}`,
+    'Está en el panel, en «Fichas de oficio».'
+  ], m.link ? { label: 'Abrir el panel', link: m.link } : undefined);
 }

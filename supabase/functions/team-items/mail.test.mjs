@@ -1,7 +1,7 @@
 // node --experimental-strip-types --test supabase/functions/team-items/mail.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildMail } from './mail.ts';
+import { buildAnswerMail, buildClaimMail, buildMail, buildTeamMail } from './mail.ts';
 
 const base = {
   site: 'S', siteUrl: 'https://e.org', mapUrl: 'https://e.org/map/', privacyUrl: 'https://e.org/p', link: 'https://e.org/mi-ficha/#ficha=T',
@@ -24,4 +24,15 @@ test('cuenta lo publicado, sin lo privado ni HTML ajeno', () => {
 
 test('el enlace va aunque se borre de la plantilla', () => {
   assert.match(buildMail({ ...base, body: 'Hola' }).text, /#ficha=T/);
+});
+
+test('los avisos de una petición dicen lo que ha pasado y escapan el HTML', () => {
+  const m = { site: 'S', name: 'Huerta <b>', email: 'a@b.org', link: 'https://e.org/#reclamo=T' };
+  const claim = buildClaimMail({ ...m, kind: 'delete' });
+  assert.match(claim.subject, /quitar la ficha/);
+  assert.match(claim.text, /#reclamo=T/);
+  assert.doesNotMatch(claim.html, /Huerta <b>/);
+  assert.match(buildTeamMail({ ...m, kind: 'delete', hid: false }).text, /Sigue en el mapa/);
+  assert.match(buildAnswerMail({ ...m, kind: 'delete', approved: false, note: '<i>x' }).html, /Nota del equipo: &lt;i&gt;x/);
+  assert.match(buildAnswerMail({ ...m, kind: 'accept', approved: true, link: 'https://e.org/#ficha=T' }).text, /#ficha=T/);
 });
