@@ -32,7 +32,7 @@ const typeOf = (slug) => types.find((t) => t.slug === slug) || { slug, label: sl
 const FIELD_TYPES = {
   text: 'Texto corto', textarea: 'Texto largo', url: 'Enlace', email: 'Correo', phone: 'Teléfono',
   number: 'Número', date: 'Fecha', select: 'Lista (una opción)', multiselect: 'Lista (varias opciones)',
-  boolean: 'Sí / No', social: 'Red social'
+  boolean: 'Sí / No', social: 'Red social', tags: 'Etiquetas'
 };
 
 // ---------- Estado ----------
@@ -270,6 +270,7 @@ function inputFor(f, v) {
     case 'email': return `<input type="email" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
     case 'url': return `<input type="url" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
     case 'phone': return `<input type="tel" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
+    case 'tags': return `<input type="text" name="${name}" value="${esc(v ?? '')}"${req} placeholder="separadas por comas">`;
     default: return `<input type="text" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
   }
 }
@@ -775,6 +776,23 @@ $('#types-list').addEventListener('click', (ev) => {
 $('#type-new').addEventListener('click', () => openType(null));
 $('#type-cancel').addEventListener('click', () => { $('#type-form').hidden = true; });
 
+// Sinónimos de las opciones de una lista, una opción por línea: «Mar: océano, costa».
+function synonymsText(fl) {
+  const syn = fl.synonyms || {};
+  return [...new Set([...(fl.options || []), ...Object.keys(syn)])]
+    .map((o) => `${o}: ${[].concat(syn[o] || []).join(', ')}`.trim()).join('\n');
+}
+function parseSynonyms(text) {
+  const out = {};
+  for (const line of text.split('\n')) {
+    const at = line.indexOf(':');
+    if (at < 0) continue;
+    const list = line.slice(at + 1).split(',').map((x) => x.trim()).filter(Boolean);
+    if (list.length) out[line.slice(0, at).trim()] = list;
+  }
+  return out;
+}
+
 const slugify = (s) => norm(s).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
 
 function openType(t) {
@@ -815,7 +833,11 @@ function renderFields() {
     <td><input type="checkbox" data-k="can_be_private" ${fl.can_be_private ? 'checked' : ''}></td>
     <td><input type="checkbox" data-k="submit" ${fl.submit !== false ? 'checked' : ''}></td>
     <td class="mv"><button type="button" data-mv="-1" title="Subir">↑</button><button type="button" data-mv="1" title="Bajar">↓</button><button type="button" data-del class="danger" title="Quitar">✕</button></td>
-  </tr>`).join('') || '<tr><td colspan="10" class="hint">Sin campos todavía: el nombre, la ubicación y la imagen ya vienen incluidos.</td></tr>';
+  </tr>${fl.type === 'multiselect' ? `<tr data-i="${i}" class="syn-row"><td colspan="10"><details>
+    <summary>Sinónimos de «${esc(fl.label)}»</summary>
+    <label>Una opción por línea, con sus sinónimos separados por comas. Quien busque un sinónimo en el formulario encontrará nuestra opción.
+    <textarea data-k="synonyms" rows="10" spellcheck="true">${esc(synonymsText(fl))}</textarea></label>
+  </details></td></tr>` : ''}`).join('') || '<tr><td colspan="10" class="hint">Sin campos todavía: el nombre, la ubicación y la imagen ya vienen incluidos.</td></tr>';
 }
 
 $('#fields-body').addEventListener('input', (ev) => {
@@ -824,7 +846,11 @@ $('#fields-body').addEventListener('input', (ev) => {
   const fl = editingType.fields[+tr.dataset.i];
   const k = ev.target.dataset.k;
   if (ev.target.type === 'checkbox') fl[k] = ev.target.checked;
-  else if (k === 'options') fl.options = ev.target.value.split(',').map((x) => x.trim()).filter(Boolean);
+  else if (k === 'options') {
+    fl.options = ev.target.value.split(',').map((x) => x.trim()).filter(Boolean);
+    const box = $(`#fields-body .syn-row[data-i="${tr.dataset.i}"] textarea`);
+    if (box) box.value = synonymsText(fl);
+  } else if (k === 'synonyms') fl.synonyms = parseSynonyms(ev.target.value);
   else fl[k] = ev.target.value;
   if (k === 'label' && !fl._keyTouched && !fl._saved) {
     fl.key = slugify(ev.target.value);
@@ -862,6 +888,10 @@ $('#type-form').addEventListener('submit', async (ev) => {
   const keys = editingType.fields.map((x) => x.key);
   if (keys.some((k) => !/^[a-z0-9_]+$/.test(k))) { flash(msg, 'Cada campo necesita una clave con minúsculas, números o _.', 'err'); return; }
   if (new Set(keys).size !== keys.length) { flash(msg, 'Hay dos campos con la misma clave.', 'err'); return; }
+  for (const fl of editingType.fields) {
+    const lost = fl.type === 'multiselect' && Object.keys(fl.synonyms || {}).find((o) => !(fl.options || []).includes(o));
+    if (lost) { flash(msg, `En los sinónimos de «${fl.label}» está «${lost}», que no es una de sus opciones. Corrige o borra esa línea.`, 'err'); return; }
+  }
   const row = {
     slug: f.elements.slug.value.trim(),
     label: f.elements.label.value.trim(),
@@ -877,6 +907,7 @@ $('#type-form').addEventListener('submit', async (ev) => {
     fields: editingType.fields.map(({ _keyTouched, _saved, ...fl }) => {
       const out = { key: fl.key, label: fl.label, type: fl.type || 'text' };
       if (['select', 'multiselect'].includes(out.type)) out.options = fl.options || [];
+      if (out.type === 'multiselect' && Object.keys(fl.synonyms || {}).length) out.synonyms = fl.synonyms;
       if (fl.section) out.section = fl.section;
       if (fl.required) out.required = true;
       if (fl.public === false) out.public = false;
