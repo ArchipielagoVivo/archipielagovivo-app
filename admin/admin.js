@@ -779,7 +779,7 @@ $('#type-form').addEventListener('submit', async (ev) => {
       if (fl.public === false) out.public = false;
       if (fl.can_be_private) out.can_be_private = true;
       if (fl.submit === false) out.submit = false;
-      ['help', 'placeholder', 'show_label'].forEach((k) => { if (fl[k]) out[k] = fl[k]; });
+      ['help', 'placeholder', 'show_label', 'section_intro'].forEach((k) => { if (fl[k]) out[k] = fl[k]; });
       return out;
     })
   };

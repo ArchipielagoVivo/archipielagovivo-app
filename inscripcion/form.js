@@ -654,9 +654,11 @@
     const sections = [];
     const bySection = new Map();
     const socials = [];
+    const intros = new Map(); // texto de introducción de cada paso (section_intro)
 
     for (const f of fields) {
       if (!f || !f.key) continue;
+      if (f.section_intro && !intros.has(f.section || 'Detalles')) intros.set(f.section || 'Detalles', f.section_intro);
       if (f.staff_only === true || f.submit === false) continue; // lo rellena el equipo
       const field = {
         name: f.key,
@@ -715,7 +717,7 @@
             help: 'Sube una foto o pega un enlace. Mínimo 600 px de lado para que se vea bien.' }
         ]
       },
-      ...sections.map((name, i) => ({ id: 'sec' + i, title: name, fields: bySection.get(name) })),
+      ...sections.map((name, i) => ({ id: 'sec' + i, title: name, description: intros.get(name), fields: bySection.get(name) })),
       ...(socials.length ? [{ id: 'redes', title: 'Redes y enlaces', fields: [
         { type: 'group', label: 'Redes sociales', collapsed: socials.length > 4, fields: socials }
       ] }] : []),
