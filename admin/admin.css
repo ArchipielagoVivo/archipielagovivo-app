@@ -117,3 +117,14 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
 .pe-preview { min-height: 22rem; border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; background: #fff; overflow: auto; }
 .prose img { max-width: 100%; height: auto; border-radius: 8px; }
 .prose blockquote { margin: 1rem 0; padding: .25rem 1rem; border-left: 4px solid var(--a); color: #444; }
+
+/* ---------- Videopresentación para la TV ---------- */
+#edit-form .ed-body { grid-template-rows: auto 1fr; }
+#edit-form .ed-side { grid-row: 1 / span 2; }
+#edit-form .ed-fields { grid-column: 2; }
+#ed-tv { grid-column: 2; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.tv-box { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr; gap: 1rem; align-items: start; }
+.tv-frame { aspect-ratio: 16 / 9; background: #eef1ef; border-radius: 8px; overflow: hidden; }
+.tv-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+.tv-box label + label { margin-top: .6rem; }
+@media (max-width: 720px) { #edit-form .ed-side { grid-row: auto; } #edit-form .ed-fields, #ed-tv { grid-column: 1; } .tv-box { grid-template-columns: 1fr; } }

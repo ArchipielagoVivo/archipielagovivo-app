@@ -142,3 +142,27 @@ Ajustes de Archipiélago Vivo: `supabase/seed/settings.sql`.
 En GitHub, secretos `SUPABASE_URL` y `NOTIFY_SECRET` para el workflow
 `.github/workflows/announce.yml` (cada 15 min). Con `DRY_RUN=true` en los
 secretos de la función no publica nada y devuelve lo que haría.
+
+## Videopresentaciones en Archipiélago Vivo TV
+
+Al abrir en el panel una ficha con vídeo de YouTube se ve el vídeo y se
+rellena sola su duración (la da el reproductor, sin clave de API). Al
+guardar, la vista pública `tv_videos` lo ofrece a la TV si se cumple todo:
+
+- la ficha está verificada y visible en el mapa;
+- el vídeo no está marcado como privado y dura 5 minutos como máximo;
+- hay permiso: el texto que aceptó la persona nombra Archipiélago Vivo TV,
+  o el equipo marca en el panel que se lo ha dado (`consents.purpose = 'tv'`).
+
+El repositorio `data` lee esa vista cada hora y añade los vídeos a la
+programación. Canales, programas y parrilla siguen en la hoja de Google.
+
+Si el vídeo no está en YouTube, no entra solo: el panel indica si hay
+permiso para subir una copia al canal. Una vez subida, se pega su enlace
+en el campo del vídeo de la ficha.
+
+Para retirar un vídeo de la TV basta con marcarlo como privado, u ocultar
+la ficha. Deja de programarse en la siguiente actualización.
+
+Si se cambia el texto `consentsWithVideo` de `config/site.js`, tiene que
+seguir nombrando «Archipiélago Vivo TV»: la vista lo comprueba.

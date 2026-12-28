@@ -6,6 +6,7 @@
  */
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { initBlog } from './blog.js';
+import { initTv } from './tv.js';
 
 const cfg = window.MAPA_CONFIG;
 const BUCKET = cfg.imagesBucket || 'item-images';
@@ -53,6 +54,7 @@ const show = (id) => {
 const flash = (el, text, kind = '') => { el.textContent = text; el.className = 'msg ' + kind; };
 
 const blog = initBlog({ sb, cfg, esc, norm, flash, getSession: () => session });
+const tv = initTv({ sb, esc, getSession: () => session });
 
 // ---------- Sesión ----------
 async function boot() {
@@ -326,6 +328,7 @@ function openEditor(item) {
   $('#ed-hide').textContent = current.status === 'active' ? 'Ocultar' : 'Volver a mostrar';
   $('#ed-hide').hidden = !item;
   $('#editor').showModal();
+  tv.open(current);
 }
 
 async function showNear() {
@@ -374,7 +377,7 @@ function readForm() {
 
 async function save(extra = {}) {
   const msg = $('#ed-msg');
-  const patch = { ...readForm(), ...extra };
+  const patch = { ...readForm(), ...tv.patch(), ...extra };
   if (!patch.name) { flash(msg, 'El nombre es obligatorio.', 'err'); return false; }
   const missing = typeOf(patch.type).fields.filter((f) => f.required && patch.data[f.key] === undefined).map((f) => f.label);
   if (missing.length) { flash(msg, 'Falta: ' + missing.join(', '), 'err'); return false; }
@@ -397,6 +400,9 @@ async function save(extra = {}) {
       });
     }
   }
+
+  const tvError = await tv.saveConsent(id);
+  if (tvError) { current.id = id; flash(msg, 'Datos guardados, pero no el permiso de la TV: ' + tvError.message, 'err'); return false; }
 
   const file = $('#ed-file').files[0];
   if (file) {
@@ -433,7 +439,7 @@ async function closeAndRefresh() {
 }
 
 $('#ed-close').onclick = () => $('#editor').close();
-$('#editor').addEventListener('close', () => { if (/^#\/(item|entity)\//.test(location.hash)) history.replaceState(null, '', location.pathname); });
+$('#editor').addEventListener('close', () => { tv.close(); if (/^#\/(item|entity)\//.test(location.hash)) history.replaceState(null, '', location.pathname); });
 $('#ed-save').onclick = async () => { if (await save()) closeAndRefresh(); };
 $('#ed-verify').onclick = async () => {
   if (!(await save({ verification_status: 'verified', status: 'active' }))) return;
