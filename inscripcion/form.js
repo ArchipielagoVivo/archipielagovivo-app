@@ -159,7 +159,7 @@
         return el('div', { class: 'av-field av-consent', 'data-field': field.name },
           el('label', { class: 'av-option' },
             el('input', { type: 'checkbox', id, name: field.name, value: 'true', required: field.required }),
-            el('span', {}, field.label, req)
+            el('span', {}, el('span', { class: 'av-consent-text', text: field.label }), req)
           ),
           help,
           field.link && !/\{\w+\}/.test(fillConfig(field.link.href))
@@ -345,7 +345,8 @@
       steps.map((s, i) => el('li', { 'data-step': i, text: s.title }))
     );
 
-    const form = el('form', { class: 'av-form', novalidate: true, onsubmit: onSubmit },
+    const form = el('form', { class: 'av-form', novalidate: true, onsubmit: onSubmit,
+      oninput: (ev) => { if (['contributor_name', 'name'].includes(ev.target.name)) refreshAccuracyText(); } },
       // Honeypot: invisible para personas, los bots suelen rellenarlo.
       el('div', { class: 'av-hp', 'aria-hidden': 'true' },
         el('label', { for: 'f-website_confirm', text: 'No rellenes este campo' }),
@@ -476,11 +477,32 @@
     });
   }
 
+  // «Yo, {contacto}, confirmo que la información facilitada de {ficha}…»
+  // Se rellena con los nombres escritos; sin alguno de ellos, el texto general.
+  function refreshAccuracyText() {
+    const form = root.querySelector('form.av-form');
+    const span = form && form.querySelector('[data-field="consent_accuracy"] .av-consent-text');
+    if (!span) return;
+    if (!span.dataset.base) span.dataset.base = span.textContent;
+    if (CFG.consents && CFG.consents.accuracy) return; // texto propio en la configuración
+    const who = String(form.elements.contributor_name?.value || '').trim();
+    const what = String(form.elements.name?.value || '').trim();
+    const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+    let text = span.dataset.base;
+    if (who && what) {
+      text = norm(who) === norm(what)
+        ? `Yo, ${who}, confirmo que mi información es correcta y que puedo compartirla (textos, imágenes y enlaces).`
+        : `Yo, ${who}, confirmo que la información facilitada de ${what} es correcta y que puedo compartirla (textos, imágenes y enlaces).`;
+    }
+    span.textContent = text; // texto plano, nunca HTML
+  }
+
   function go(delta) {
     if (delta > 0 && !validateStep(currentStep)) return;
     currentStep = Math.max(0, Math.min(formConfig.steps.length - 1, currentStep + delta));
     updateNav();
     refreshPrivateOptions();
+    refreshAccuracyText();
     const title = root.querySelector(`#step-title-${currentStep}`);
     root.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (title) title.focus({ preventScroll: true });

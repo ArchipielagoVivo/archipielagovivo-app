@@ -144,7 +144,9 @@ body {
   cursor: pointer;
 }
 .av-option:hover { background: var(--color-soft, #f4f7f2); }
-.av-option input { margin-top: 0.3rem; accent-color: var(--color-primary-dark, #23442c); }
+.av-option input { margin-top: 0.3rem; accent-color: var(--color-primary-dark, #23442c); flex: none; }
+/* Las casillas de consentimiento son label directo de .av-field: mantener la separación. */
+.av-field > label.av-option { display: flex; gap: 0.6rem; font-weight: 600; }
 
 .av-group {
   margin: 0 0 1.25rem;
