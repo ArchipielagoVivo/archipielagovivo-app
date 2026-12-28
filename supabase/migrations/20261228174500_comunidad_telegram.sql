@@ -1,5 +1,6 @@
--- La comunidad pasa de WhatsApp a Telegram: un canal público para avisos y
--- bienvenidas (lo publica el bot) y un grupo para conversar. Los enlaces se
+-- La comunidad pasa de WhatsApp a una Comunidad de Telegram: un canal
+-- público para avisos y bienvenidas (lo publica el bot) y varios grupos; se
+-- invita al grupo de bienvenida, desde el que se llega a los demás. Los enlaces se
 -- ponen en el panel → Ajustes. Como el resto de campos de difusión, no son
 -- legibles por anon (la migración 0004 solo le da columnas generales).
 alter table public.settings

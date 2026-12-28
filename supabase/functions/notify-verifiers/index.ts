@@ -183,7 +183,7 @@ async function notifyVerifiers(e: Entity): Promise<void> {
 }
 
 // Enlaces a la comunidad si la persona lo pidió en el formulario: Telegram
-// (canal de avisos y grupo de conversación) o, para permisos antiguos, WhatsApp.
+// (canal de avisos y grupo de bienvenida de la comunidad) o, para permisos antiguos, WhatsApp.
 type Invite = { label: string; links: Array<{ text: string; url: string }> };
 async function communityInvite(entityId: string): Promise<Invite | null> {
   try {
@@ -199,7 +199,7 @@ async function communityInvite(entityId: string): Promise<Invite | null> {
       (consents ?? []).find((c: any) => c.purpose === purpose)?.status === 'granted';
     if (granted('telegram')) {
       const links = [
-        settings?.telegram_group_url && { text: 'el grupo, para conversar', url: String(settings.telegram_group_url) },
+        settings?.telegram_group_url && { text: 'el grupo de bienvenida, desde el que se llega a los demás chats', url: String(settings.telegram_group_url) },
         settings?.telegram_channel_url && { text: 'el canal, para los avisos', url: String(settings.telegram_channel_url) }
       ].filter(Boolean) as Invite['links'];
       return links.length ? { label: 'Telegram', links } : null;
