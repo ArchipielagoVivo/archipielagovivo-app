@@ -117,7 +117,9 @@ body {
 .av-field input[type=file],
 .av-field select,
 .av-field textarea {
+  box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
   font: inherit;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--color-border, #d8ddd5);
@@ -142,7 +144,9 @@ body {
   cursor: pointer;
 }
 .av-option:hover { background: var(--color-soft, #f4f7f2); }
-.av-option input { margin-top: 0.3rem; accent-color: var(--color-primary-dark, #23442c); }
+.av-option input { margin-top: 0.3rem; accent-color: var(--color-primary-dark, #23442c); flex: none; }
+/* Las casillas de consentimiento son label directo de .av-field: mantener la separación. */
+.av-field > label.av-option { display: flex; gap: 0.6rem; font-weight: 600; }
 
 .av-group {
   margin: 0 0 1.25rem;
@@ -152,6 +156,9 @@ body {
 }
 .av-group summary { cursor: pointer; font-weight: 650; }
 .av-group-body { padding-top: 0.75rem; }
+.av-group-help { margin: 0.5rem 0 0; color: var(--color-muted, #5f665f); font-size: 0.95rem; }
+.av-form, .av-step, .av-group, .av-field { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.av-option { overflow-wrap: anywhere; }
 
 .av-image-preview { margin-top: 0.75rem; display: flex; gap: 1rem; align-items: center; }
 .av-image-preview img { max-height: 160px; border-radius: 0.5rem; }
@@ -232,3 +239,22 @@ body {
 
 .av-chooser h3 { margin: 0 0 0.35rem; }
 .av-chooser p { margin: 0; color: var(--color-muted, #5f665f); }
+
+/* Bloques de permisos */
+.av-field > label.av-switch { display: flex; font-weight: 500; }
+.av-block { border: 1px solid var(--color-border, #d8ddd5); border-radius: 0.8rem; padding: 0.9rem 1rem 0.4rem; margin: 0 0 1.25rem; }
+.av-block-title { font-weight: 700; font-size: 1.05rem; padding: 0 0.35rem; }
+.av-block .av-field { margin-bottom: 0.6rem; }
+.av-consent-text a { color: inherit; text-decoration: underline; }
+
+/* Interruptores (checkbox con role="switch") */
+.av-switch { position: relative; display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.45rem 0.5rem; border-radius: 0.5rem; cursor: pointer; font-weight: 500; }
+.av-switch:hover { background: var(--color-soft, #f4f7f2); }
+.av-switch input { position: absolute; opacity: 0; width: 2.6rem; height: 1.5rem; margin: 0; cursor: pointer; }
+.av-switch-track { flex: none; position: relative; width: 2.6rem; height: 1.5rem; border-radius: 999px; background: #c9cfc6; transition: background .15s; }
+.av-switch-track::after { content: ''; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.av-switch input:checked + .av-switch-track { background: var(--color-primary-dark, #23442c); }
+.av-switch input:checked + .av-switch-track::after { transform: translateX(1.1rem); }
+.av-switch input:focus-visible + .av-switch-track { outline: 3px solid var(--color-primary-dark, #23442c); outline-offset: 2px; }
+.av-switch .av-consent-text { padding-top: 0.1rem; }
+@media (prefers-reduced-motion: reduce) { .av-switch-track, .av-switch-track::after { transition: none; } }

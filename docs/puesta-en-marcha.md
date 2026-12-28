@@ -35,7 +35,9 @@ Repositorio → **Settings → Secrets and variables → Actions → New reposit
 Opcionales, cuando se quiera activar cada canal:
 `BSKY_HANDLE` + `BSKY_APP_PASSWORD` (Bluesky → Ajustes → Contraseñas de
 aplicación), `MASTODON_URL` + `MASTODON_TOKEN` (Preferencias → Desarrollo →
-Nueva aplicación, permiso `write:statuses`), `TELEGRAM_BOT_TOKEN` +
+Nueva aplicación, permiso `write:statuses`), `PIXELFED_URL` + `PIXELFED_TOKEN`
+(Pixelfed → Ajustes → Aplicaciones → token personal con permiso `write`; solo
+publica fichas con imagen), `TELEGRAM_BOT_TOKEN` +
 `TELEGRAM_CHAT_ID` (bot de @BotFather añadido como administrador del canal;
 el id es `@nombre_del_canal`), `VERIFIER_EMAILS` (si no, se avisa al
 equipo con rol admin o verifier).
