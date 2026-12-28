@@ -112,7 +112,7 @@ function findLocation(r, locations) {
   return null;
 }
 
-function mapConsents(r, history, notes, created) {
+function mapConsents(r, history, notes, created, videoAnswer) {
   const out = history.map((c) => {
     const status = ['granted', 'denied', 'withdrawn'].includes(key(c.status)) ? key(c.status) : 'unknown';
     const withdrawn = sheetDate(c.withdrawn_at);
@@ -124,6 +124,13 @@ function mapConsents(r, history, notes, created) {
       granted_at: sheetDate(c.granted_at), withdrawn_at: withdrawn
     };
   }).filter((c) => /^[a-z0-9_]{1,40}$/.test(c.purpose));
+
+  // _consents guardaba a veces solo la pregunta; la respuesta dice para qué es.
+  for (const c of out) {
+    if (c.purpose === 'youtube' && c.status === 'granted' && yes(videoAnswer) && !c.consent_text?.includes(videoAnswer)) {
+      c.consent_text = [c.consent_text, 'Respuesta afirmativa: ' + videoAnswer].filter(Boolean).join('\n');
+    }
+  }
 
   // Manda la columna de data, que es lo que decide hoy si algo se publica.
   for (const purpose of CONSENTS) {
@@ -172,6 +179,7 @@ export function mapWorkbook(sheets, types, dbLocations) {
   };
   const consentsById = group(toRecords(sheets._consents));
   const manualById = group(toRecords(sheets._manual));
+  const answersById = group(toRecords(sheets.form_responses));
   const erasures = new Set(toRecords(sheets._gdpr)
     .filter((r) => /eras|delet|supres|borra|olvido/.test(key(r.request_type)) && !/reject|rechaz|deneg/.test(key(r.status)))
     .map(idOf));
@@ -244,7 +252,8 @@ export function mapWorkbook(sheets, types, dbLocations) {
       if (!verifiedAt) n.push('No consta cuándo se verificó: se usa la fecha de la última revisión.');
     }
 
-    const consents = mapConsents(r, consentsById.get(id) || [], n, created);
+    const consents = mapConsents(r, consentsById.get(id) || [], n, created,
+      text(answersById.get(id)?.at(-1)?.consent_youtube));
     const mayPublish = yes(r.consent_publication);
     const isPublic = mayPublish && key(r.status) === 'activo';
     if (!isPublic) {

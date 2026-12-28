@@ -7,6 +7,25 @@
 import { readXlsx } from './xlsx.js';
 import { mapWorkbook } from './import-map.js';
 
+// La hoja guarda el enlace que escribió la persona, que muchas veces no es una
+// imagen. Vale antes la que preparó el equipo; si no hay, la suya si se abre.
+const TEAM_IMAGES = 'https://img.archipielagovivo.org/';
+const loads = (url) => new Promise((resolve) => {
+  const img = new Image();
+  const timer = setTimeout(() => resolve(false), 8000);
+  img.onload = () => { clearTimeout(timer); resolve(true); };
+  img.onerror = () => { clearTimeout(timer); resolve(false); };
+  img.src = url;
+});
+async function chooseImage(item, notes) {
+  const team = `${TEAM_IMAGES}${item.id}/logo.webp`;
+  if (await loads(team)) { item.img = team; return; }
+  if (!item.img || await loads(item.img)) return;
+  notes.push('El enlace de la imagen no se puede mostrar: entra sin imagen y el enlace queda en las notas internas.');
+  item.verification_notes = [item.verification_notes, 'Falta la imagen. Enlace que dieron: ' + item.img].filter(Boolean).join('\n');
+  item.img = null;
+}
+
 export function initImport({ sb, esc, flash, getTypes, afterImport }) {
   const $ = (sel) => document.querySelector(sel);
   const file = $('#imp-file'), msg = $('#imp-msg'), out = $('#imp-result');
@@ -69,6 +88,7 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
       const { data: locations, error } = await sb.from('locations').select('*');
       if (error) throw new Error(error.message);
       plan = mapWorkbook(await readXlsx(await file.files[0].arrayBuffer()), getTypes(), locations);
+      await Promise.all(plan.items.map((i) => chooseImage(i, plan.notes.get(i.id))));
       const trial = await call(plan.items, true);
       plan.newLocations = trial.locations;
       plan.results = new Map(trial.items.map((r) => [r.id, r]));

@@ -191,6 +191,7 @@ guardar, la vista pública `tv_videos` lo ofrece a la TV si se cumple todo:
 - el vídeo no está marcado como privado y dura 5 minutos como máximo;
 - hay permiso: el texto que aceptó la persona nombra Archipiélago Vivo TV,
   o el equipo marca en el panel que se lo ha dado (`consents.purpose = 'tv'`).
+  También vale el permiso de YouTube del formulario anterior, que la nombra.
 
 El repositorio `data` lee esa vista cada hora y añade los vídeos a la
 programación. Canales, programas y parrilla siguen en la hoja de Google.
