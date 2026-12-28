@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 30
     environment:
       name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      url: ${{ steps.pages.outputs.page_url || steps.pages2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -74,9 +74,26 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         if: steps.estado.outputs.cambios == 'true'
         with:
+          # Un nombre por intento, para que «Re-run» no encuentre dos iguales.
+          name: github-pages-${{ github.run_attempt }}
           path: _site
           retention-days: 1
 
+      # GitHub a veces tarda unos segundos en mostrar lo que se acaba de subir.
+      # Si el primer intento falla, se espera y se prueba otra vez.
       - uses: actions/deploy-pages@v4
         id: pages
         if: steps.estado.outputs.cambios == 'true'
+        continue-on-error: true
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+
+      - name: Esperar antes de repetir
+        if: steps.pages.outcome == 'failure'
+        run: sleep 30
+
+      - uses: actions/deploy-pages@v4
+        id: pages2
+        if: steps.pages.outcome == 'failure'
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
