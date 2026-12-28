@@ -101,3 +101,21 @@
 img.av-pending {
   filter: saturate(0.55);
 }
+
+/* Añadida por el equipo: el mismo sitio y tamaño que el reloj, con las tres
+   bandas y la inicial de Archipiélago Vivo. */
+.av-team {
+  --av-team-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M0 0h8v24H0z'/%3E%3Cpath fill='%239bd6e8' d='M8 0h8v24H8z'/%3E%3Cpath fill='%23ffee65' d='M16 0h8v24h-8z'/%3E%3Cpath fill='%234f569c' fill-rule='evenodd' d='M10 4.5h4L19.5 19h-3.9l-1-2.9H9.4l-1 2.9H4.5zm2 4-1.6 4.7h3.2z'/%3E%3C/svg%3E");
+}
+
+.av-team.av-pending::after,
+.av-team.av-pending-img::after,
+.av-team.av-pending-chip::before {
+  background: #fff var(--av-team-icon) center / 100% no-repeat;
+}
+
+.av-team.av-pending::after { --av-badge: 16px; }
+.av-team.av-pending-chip { background: #eceef8; }
+.av-team.av-pending-chip::before { width: 1.2em; height: 1.2em; box-shadow: 0 0 0 1px #c3c7e4; }
+
+img.av-pending.av-team { filter: none; }

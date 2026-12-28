@@ -92,6 +92,8 @@ window.MAPA_CONFIG = {
   autoMentionNetworks: ['bsky', 'mastodon', 'pixelfed', 'telegram'],
 
   pendingLabel: 'Pendiente de verificación',
+  // Fichas de oficio: las puso el equipo sin que la entidad se inscribiera.
+  teamLabel: 'Añadida de oficio',
 
   // Si la ficha trae videopresentación, el permiso de publicación lo dice.
   consentsWithVideo: {

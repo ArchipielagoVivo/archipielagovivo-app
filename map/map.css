@@ -130,3 +130,5 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
   .mv-filters label { padding: .45rem 0; }
   .mv-done { display: block; padding: .6rem 1.1rem; border: 0; border-radius: 999px; background: var(--mv-primary); color: #fff; font: inherit; }
 }
+
+.mv-card .mv-team { margin: .6rem 0; padding: .5rem .7rem; background: #eceef8; border-left: 3px solid #666db0; border-radius: 6px; }
