@@ -66,6 +66,14 @@ button:focus-visible {
   border: 0;
 }
 
+/* Tapa el mapa detrás del texto: pulsar ahí no lo abre. */
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0 60% 0 0;
+  z-index: 1;
+}
+
 /* Con el dedo, el mapa no recibe toques: la página se desplaza y un toque abre el mapa. */
 .hero-map-tap {
   display: none;
@@ -133,6 +141,10 @@ button:focus-visible {
     align-items: start;
     min-height: 0;
     padding: 2rem 0 280px;
+  }
+
+  .hero::after {
+    inset: 0 0 280px;
   }
 
   .hero::before {

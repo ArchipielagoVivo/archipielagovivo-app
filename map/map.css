@@ -78,6 +78,7 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 
 /* Dentro de la portada (?vista=portada) */
 .mv-embedded :is(.mv-header, .mv-add) { display: none; }
+.mv-embedded .leaflet-container { cursor: pointer; }
 
 /* Listado: segunda banda, entre el mapa y la ficha */
 .mv-list { grid-column: 2 / 3; width: 320px; background: #f8fbfb; }
