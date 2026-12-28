@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Mi ficha — Archipiélago Vivo</title>
+  <link rel="icon" href="../icons/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="../icons/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png">
+  <link rel="manifest" href="../icons/site.webmanifest">
+  <script src="../config/site.js"></script>
+  <link rel="stylesheet" href="../map/pending-badge.css">
+  <link rel="stylesheet" href="../inscripcion/form.css">
+  <link rel="stylesheet" href="changes.css">
+  <link rel="stylesheet" href="mi-ficha.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="https://archipielagovivo.org" id="mf-home">
+      <img id="mf-logo" alt="" hidden>
+      <span>Archipiélago Vivo</span>
+    </a>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container narrow">
+        <h1>Mi ficha</h1>
+        <p>Cambia lo que quieras de tu ficha del mapa. Si ya estaba verificada, el equipo revisa los cambios antes de publicarlos y, mientras tanto, se sigue viendo la versión anterior.</p>
+      </div>
+    </section>
+
+    <section class="section section-muted">
+      <div class="container narrow">
+        <div id="mf-view" aria-live="polite"><p>Cargando…</p></div>
+        <div id="inscripcion-form" class="av-form-root" data-mode="edit" hidden></div>
+        <noscript><p>Esta página necesita JavaScript.</p></noscript>
+      </div>
+    </section>
+  </main>
+
+  <script src="../inscripcion/form.js"></script>
+  <script type="module" src="mi-ficha.js"></script>
+</body>
+</html>

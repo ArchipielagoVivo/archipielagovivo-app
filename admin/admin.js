@@ -7,6 +7,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { initBlog } from './blog.js';
 import { initTv } from './tv.js';
+import { renderChanges } from '../mi-ficha/changes.js';
 
 const cfg = window.MAPA_CONFIG;
 const BUCKET = cfg.imagesBucket || 'item-images';
@@ -38,6 +39,7 @@ const FIELD_TYPES = {
 let session = null;
 let me = null; // fila de staff
 let entities = []; // elementos (tabla items)
+let proposals = new Map(); // id de la ficha → cambios propuestos pendientes
 let locations = [];
 let current = null; // entidad abierta en el editor
 
@@ -173,21 +175,26 @@ async function loadTypes() {
 
 async function loadEntities() {
   $('#list').innerHTML = '<p class="empty">Cargando…</p>';
-  const { data, error } = await sb.from('items').select('*').order('created_at', { ascending: false });
+  const [{ data, error }, changes] = await Promise.all([
+    sb.from('items').select('*').order('created_at', { ascending: false }),
+    sb.from('item_changes').select('*').eq('status', 'pending')
+  ]);
   if (error) { $('#list').innerHTML = `<p class="empty">Error: ${esc(error.message)}</p>`; return; }
   entities = data;
+  proposals = new Map((changes.data || []).map((c) => [c.item_id, c]));
   updateCounts();
   renderList();
 }
 
 function updateCounts() {
-  const n = entities.filter((e) => e.status === 'active' && e.verification_status === 'pending').length;
+  const n = entities.filter((e) => matchesFilter(e, 'pending')).length;
   $('#ad-n-pending').textContent = n || '';
 }
 
 function matchesFilter(e, f) {
   if (f === 'all') return true;
   if (f === 'hidden') return e.status !== 'active';
+  if (f === 'pending' && proposals.has(e.id)) return true;
   if (f === 'rejected') return e.verification_status === 'rejected';
   return e.status === 'active' && e.verification_status === f;
 }
@@ -227,7 +234,7 @@ function renderList() {
       <span><h3>${esc(e.name)}</h3>
       <span class="sub">${esc([t.label, place].filter(Boolean).join(' · '))}</span><br>
       <span class="sub">Alta: ${esc(when)} · ${esc(e.id)}</span><br>
-      ${statusBadge(e)}</span>
+      ${statusBadge(e)}${proposals.has(e.id) ? ' <span class="badge b-changes">Cambios por revisar</span>' : ''}</span>
     </button>`;
   }).join('');
 }
@@ -246,13 +253,15 @@ function inputFor(f, v) {
   const name = 'data.' + f.key;
   const req = f.required ? ' required' : '';
   const ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : '';
+  // Un valor guardado que ya no está en la lista se ofrece igual: guardar no lo borra.
+  const options = [...new Set([...(f.options || []), ...[].concat(v ?? []).filter((x) => x !== '')].map(String))];
   switch (f.type) {
     case 'textarea': return `<textarea name="${name}"${req}${ph}>${esc(v ?? '')}</textarea>`;
-    case 'select': return `<select name="${name}"${req}><option value="">—</option>${(f.options || []).map((o) =>
+    case 'select': return `<select name="${name}"${req}><option value="">—</option>${options.map((o) =>
       `<option ${String(v) === String(o) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     case 'multiselect': {
       const set = new Set([].concat(v || []));
-      return `<span class="opts">${(f.options || []).map((o) =>
+      return `<span class="opts">${options.map((o) =>
         `<label class="check"><input type="checkbox" name="${name}" value="${esc(o)}" ${set.has(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</span>`;
     }
     case 'boolean': return `<select name="${name}"><option value="">—</option><option value="true" ${v === true ? 'selected' : ''}>Sí</option><option value="false" ${v === false ? 'selected' : ''}>No</option></select>`;
@@ -291,6 +300,9 @@ function renderEditorFields() {
     fieldsHtml +
     `<fieldset><legend>No publicar estos datos</legend>${privOptions.map(([k, l]) =>
       `<label><input type="checkbox" name="private" value="${esc(k)}" ${priv.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>
+     <h3 class="wide sec">Quién lleva la ficha</h3>
+     <label>Nombre de contacto <small>(solo equipo)</small><input name="contributor_name" value="${esc(current.contributor_name ?? '')}"></label>
+     <label>Correo para entrar en Mi ficha <small>(solo equipo)</small><input type="email" name="contributor_email" value="${esc(current.contributor_email ?? '')}"></label>
      <label class="wide">Notas internas de verificación<textarea name="verification_notes">${esc(current.verification_notes ?? '')}</textarea></label>`;
 
   $('#ed-fields [name="type"]').onchange = (ev) => {
@@ -325,10 +337,75 @@ function openEditor(item) {
   flash($('#ed-msg'), '');
   $('#ed-verify').hidden = current.verification_status === 'verified' && current.status === 'active';
   $('#ed-reject').hidden = !item || current.verification_status === 'rejected';
-  $('#ed-hide').textContent = current.status === 'active' ? 'Ocultar' : 'Volver a mostrar';
+  $('#ed-hide').textContent = current.status === 'active' ? 'Ocultar ficha' : 'Volver a mostrar';
   $('#ed-hide').hidden = !item;
+  renderProposal();
+  renderHistory();
   $('#editor').showModal();
   tv.open(current);
+}
+
+// ---------- Cambios propuestos (mi-ficha/) ----------
+function renderProposal() {
+  const box = $('#ed-changes');
+  const p = current.id ? proposals.get(current.id) : null;
+  box.hidden = !p;
+  if (!p) { box.innerHTML = ''; return; }
+  const when = new Date(p.updated_at).toLocaleString(cfg.locale || 'es', { dateStyle: 'long', timeStyle: 'short' });
+  const rejected = current.verification_status === 'rejected';
+  box.innerHTML = `<h3>Cambios por revisar</h3>
+    <p class="hint">Propuestos el ${esc(when)}. ${rejected ? 'La ficha está rechazada: si los aprueban, quedará verificada.' : 'En el mapa se sigue viendo la versión anterior.'}</p>
+    ${renderChanges(p.changes, { fields: typeOf(current.type).fields, imageUrl, item: current })}
+    <label>Nota para quien lleva la ficha (opcional) <textarea id="chg-note" maxlength="1000"></textarea></label>
+    <div class="row-end"><span id="chg-msg" class="msg" role="status"></span>
+      <button type="button" class="danger" data-review="no">No aprobar</button>
+      <button type="button" class="primary" data-review="yes">Aprobar cambios</button></div>`;
+}
+
+$('#ed-changes').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-review]');
+  if (!b) return;
+  const approve = b.dataset.review === 'yes';
+  const p = proposals.get(current.id);
+  const buttons = $$('#ed-changes [data-review]');
+  buttons.forEach((x) => { x.disabled = true; });
+  flash($('#chg-msg'), 'Guardando…');
+  const { error } = await sb.rpc('review_item_change', {
+    p_change: p.id, p_approve: approve, p_updated_at: p.updated_at, p_note: $('#chg-note').value
+  });
+  if (error) {
+    flash($('#chg-msg'), error.message, 'err');
+    buttons.forEach((x) => { x.disabled = false; });
+    return;
+  }
+  if (p.changes.img) {
+    if (approve) await adoptPendingImage(current.id, current.img);
+    else await removeStored(p.changes.img.to, 'pending/');
+  }
+  const id = current.id;
+  await closeAndRefresh();
+  // Con un vídeo nuevo hay que comprobar su duración para la TV.
+  if (approve && p.changes['data.video']) openEditor(entities.find((e) => e.id === id));
+});
+
+const CHANGE_STATUS = {
+  approved: 'Aprobados', rejected: 'No aprobados', applied: 'Aplicados al momento', cancelled: 'Descartados por la persona'
+};
+
+async function renderHistory() {
+  const box = $('#ed-history');
+  box.hidden = true;
+  box.open = false;
+  if (!current.id) return;
+  const id = current.id;
+  const { data } = await sb.from('item_changes').select('*').eq('item_id', id).neq('status', 'pending')
+    .order('created_at', { ascending: false }).limit(20);
+  if (!data?.length || current.id !== id) return;
+  box.innerHTML = `<summary>Cambios anteriores (${data.length})</summary>` + data.map((h) =>
+    `<h4 class="when">${esc(CHANGE_STATUS[h.status])} · ${esc(new Date(h.reviewed_at || h.updated_at).toLocaleString(cfg.locale || 'es', { dateStyle: 'long', timeStyle: 'short' }))}</h4>
+     ${h.review_note ? `<p class="hint">Nota: ${esc(h.review_note)}</p>` : ''}
+     ${renderChanges(h.changes, { fields: typeOf(current.type).fields, imageUrl })}`).join('');
+  box.hidden = false;
 }
 
 async function showNear() {
@@ -371,6 +448,8 @@ function readForm() {
     lon: num(fd.get('lon')),
     data,
     private_fields: fd.getAll('private'),
+    contributor_name: String(fd.get('contributor_name') || '').trim() || null,
+    contributor_email: String(fd.get('contributor_email') || '').trim() || null,
     verification_notes: String(fd.get('verification_notes') || '').trim() || null
   };
 }
@@ -386,12 +465,17 @@ async function save(extra = {}) {
 
   let id = current.id;
   if (id) {
-    const { error } = await sb.from('items').update(patch).eq('id', id);
+    // Solo si nadie la ha cambiado desde que se abrió (p. ej. desde Mi ficha).
+    const { data, error } = await sb.from('items').update(patch).eq('id', id)
+      .eq('updated_at', current.updated_at).select('updated_at');
     if (error) { flash(msg, error.message, 'err'); return false; }
+    if (!data.length) { flash(msg, 'Alguien ha cambiado esta ficha mientras la tenían abierta. Ciérrenla y vuelvan a abrirla.', 'err'); return false; }
+    current.updated_at = data[0].updated_at;
   } else {
-    const { data, error } = await sb.from('items').insert({ ...patch, source: 'manual' }).select('id').single();
+    const { data, error } = await sb.from('items').insert({ ...patch, source: 'manual' }).select('id, updated_at').single();
     if (error) { flash(msg, error.message, 'err'); return false; }
     id = data.id;
+    current.updated_at = data.updated_at;
     // Alta manual: queda constancia de quién la autoriza.
     if (typeOf(patch.type).requires_publication_consent) {
       await sb.from('consents').insert({
@@ -418,19 +502,32 @@ async function save(extra = {}) {
 }
 
 // Al verificar, la imagen subida desde el formulario (pending/…) se mueve
-// a <id>/logo.<ext> para que tenga una URL estable.
-async function adoptPendingImage(id) {
-  const { data } = await sb.from('items').select('img').eq('id', id).single();
-  // Acepta la ruta (pending/…) o la URL pública completa de este bucket.
+// a <id>/logo.<ext>. Si sustituye a otra lleva un nombre nuevo, para que los
+// navegadores no sigan mostrando la anterior, y la anterior se borra.
+function storedPath(img) {
+  // Acepta la ruta o la URL pública completa de este bucket.
   const marker = `/storage/v1/object/public/${BUCKET}/`;
-  let img = data?.img || '';
-  if (img.startsWith(cfg.supabaseUrl) && img.includes(marker)) img = decodeURIComponent(img.split(marker)[1]);
+  if (!img) return '';
+  if (img.startsWith(cfg.supabaseUrl) && img.includes(marker)) return decodeURIComponent(img.split(marker)[1]);
+  return /^https?:/i.test(img) ? '' : img;
+}
+
+async function removeStored(img, prefix) {
+  const path = storedPath(img);
+  if (path.startsWith(prefix)) await sb.storage.from(BUCKET).remove([path]);
+}
+
+async function adoptPendingImage(id, previous = null) {
+  const { data } = await sb.from('items').select('img').eq('id', id).single();
+  const img = storedPath(data?.img);
   if (!img.startsWith('pending/')) return;
   const ext = img.split('.').pop();
-  const target = `${id}/logo.${ext}`;
-  await sb.storage.from(BUCKET).remove([target]);
+  const target = previous ? `${id}/logo-${Date.now().toString(36)}.${ext}` : `${id}/logo.${ext}`;
+  if (!previous) await sb.storage.from(BUCKET).remove([target]);
   const { error } = await sb.storage.from(BUCKET).move(img, target);
-  if (!error) await sb.from('items').update({ img: target }).eq('id', id);
+  if (error) return;
+  await sb.from('items').update({ img: target }).eq('id', id);
+  if (previous) await removeStored(previous, `${id}/`);
 }
 
 async function closeAndRefresh() {

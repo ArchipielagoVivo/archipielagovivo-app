@@ -65,14 +65,16 @@ Si falta algún secreto obligatorio, no hace nada.
 **Settings → Pages → Build and deployment → Deploy from a branch →
 `main` / `(root)`**. Quedan en
 `https://archipielagovivo.github.io/archipielagovivo-app/` (`map/`,
-`inscripcion/`, `admin/`, `blog/`). Se puede poner un subdominio propio en
+`inscripcion/`, `mi-ficha/`, `admin/`, `blog/`). Se puede poner un subdominio propio en
 la misma pantalla.
 
 ## 5. Acceso al panel
 
 1. Supabase → **Authentication → URL Configuration**: en *Site URL* y en
    *Redirect URLs* poner la dirección del panel
-   (`…/archipielagovivo-app/admin/`).
+   (`…/archipielagovivo-app/admin/`). En *Redirect URLs* añadir también
+   `…/archipielagovivo-app/mi-ficha/`, para que cada quien pueda entrar a
+   cambiar su ficha.
 2. Abrir el panel, escribir el correo y abrir el enlace que llega.
 3. La primera persona que entra pulsa **Ser la primera persona administradora**. Desde
    la pestaña **Equipo** se añade al resto (rol `verifier` o `admin`).
@@ -98,6 +100,8 @@ configuración.
 
 - Abrir `inscripcion/`, enviar una ficha de prueba: debe salir en el mapa
   con el icono de pendiente y llegar el aviso al equipo.
+- Entrar en `mi-ficha/` con el correo de esa ficha y cambiar algo: con la
+  ficha ya verificada, el cambio sale en el panel como *Cambios por revisar*.
 - Verificarla en el panel: desaparece el icono y aparecen los anuncios en
   **Difusión**.
 
