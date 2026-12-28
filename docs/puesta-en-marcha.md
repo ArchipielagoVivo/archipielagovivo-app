@@ -85,9 +85,20 @@ SMTP de Brevo.
 
 ## 6. Datos existentes
 
-`scripts/migrate-from-sheets.mjs` pasa las fichas de la Google Sheet a
-Supabase (ver la cabecera del script). Necesita la clave `service_role`,
-así que se ejecuta en el ordenador de quien administra, nunca en GitHub.
+En el panel → **Ajustes → Traer las fichas de la hoja de Google** se elige la
+hoja descargada como `.xlsx`. El navegador la lee (`admin/xlsx.js`), la
+convierte (`admin/import-map.js`) y hace un ensayo con `import_items` que no
+guarda nada. Se guarda al pulsar *Importar*. No hace falta ninguna clave.
+
+- Conserva ID, fechas, datos privados y permisos. La fecha de verificación
+  sale de `_manual`; si no consta, de la última revisión.
+- Lo que no salía en el mapa anterior entra oculto.
+- Se puede repetir: no toca las fichas que ya existen ni recupera las que se
+  importaron y después se borraron.
+- No envía avisos ni crea anuncios de difusión.
+- Las imágenes siguen enlazadas a `img.archipielagovivo.org`.
+
+Ese archivo tiene datos personales: no se sube a ningún repositorio.
 
 ## 7. Difusión
 
