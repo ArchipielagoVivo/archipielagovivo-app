@@ -15,6 +15,8 @@ window.MAPA_CONFIG = {
   privacyText: 'He leído [cómo cuidan mis datos].',
   formTypes: ['persona', 'entidad'],
   locale: 'es',
+  // Los dos campos del lugar, en el formulario, Mi ficha y el panel.
+  placeLabels: { area: 'Isla', locality: 'Municipio', wholeArea: 'Toda la isla' },
 
   supabaseUrl: 'https://bfgcnbqjlgwnepbtxpdk.supabase.co',
   supabaseAnonKey: 'sb_publishable_Iws1vCxP4I0qXSQhkMdElQ_wXD4DauW',

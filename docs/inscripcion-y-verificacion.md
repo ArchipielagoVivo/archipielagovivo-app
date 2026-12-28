@@ -26,6 +26,7 @@ panel admin → verificar (verification_status = 'verified') → sin icono
 | Ruta | Qué es |
 | --- | --- |
 | `inscripcion/index.html` | Página del formulario. Carga `../config/site.js`. Textos con `signupTitle`, `signupIntro`, `pendingLabel`; estilos propios con `stylesheets` y `theme`. |
+| `inscripcion/place.js` | Los dos campos del lugar, isla y municipio (opcional), sacados de `locations`. Lo comparten el formulario, Mi ficha y el panel. |
 | `inscripcion/form.js` | Genera el formulario **a partir de `public.item_types`**: un selector con los tipos abiertos al público y, para cada tipo, pasos por `section` de sus `fields`. Añade siempre nombre, ubicación (de `locations`), imagen, datos de contacto, campos privados y consentimientos (`MAPA_CONFIG.consents`). Envía a `submit_item`. Sin dependencias. |
 | `inscripcion/form.css` | Estilos base del formulario. |
 | `map/pending-badge.css` / `.js` | Icono de pendiente: `.av-pending-img`, `.av-pending`, `.av-pending-chip`. |

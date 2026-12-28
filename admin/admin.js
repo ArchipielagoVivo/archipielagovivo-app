@@ -281,7 +281,6 @@ function renderEditorFields() {
   const t = typeOf(current.type);
   const data = current.data || {};
   const priv = new Set(current.private_fields || []);
-  const locOpts = locations.map((l) => `<option value="${l.id}" ${l.id === current.location_id ? 'selected' : ''}>${esc(l.label)}${l.area && l.area !== l.label ? ' (' + esc(l.area) + ')' : ''}</option>`).join('');
   const privOptions = [['location', 'Ubicación exacta'], ['img', 'Imagen'],
     ...t.fields.filter((f) => f.can_be_private).map((f) => [f.key, f.label])];
 
@@ -297,7 +296,9 @@ function renderEditorFields() {
   $('#ed-fields').innerHTML =
     `<label class="wide">Nombre *<input name="name" value="${esc(current.name ?? '')}" required></label>
      <label>Tipo<select name="type">${types.map((x) => `<option value="${esc(x.slug)}" ${x.slug === current.type ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
-     <label>Ubicación<select name="location_id"><option value="">—</option>${locOpts}</select></label>
+     <label>${esc(window.AVPlace.words().area)}<select id="ed-area"></select></label>
+     <label>${esc(window.AVPlace.words().locality)}<select id="ed-town"></select></label>
+     <input type="hidden" name="location_id" value="${esc(current.location_id ?? '')}">
      <label>Latitud exacta (opcional)<input name="lat" inputmode="decimal" value="${esc(current.lat ?? '')}"></label>
      <label>Longitud exacta (opcional)<input name="lon" inputmode="decimal" value="${esc(current.lon ?? '')}"></label>` +
     fieldsHtml +
@@ -313,6 +314,11 @@ function renderEditorFields() {
     current.type = ev.target.value;
     renderEditorFields();
   };
+
+  window.AVPlace.connect({
+    area: $('#ed-area'), town: $('#ed-town'), townBox: $('#ed-town').closest('label'),
+    input: $('#ed-fields [name="location_id"]'), locations, valueOf: (l) => l.id, placeholder: '—'
+  });
 }
 
 function openEditor(item) {
@@ -555,15 +561,24 @@ $('#ed-reject').onclick = async () => {
 };
 
 // ---------- Ubicaciones ----------
+const placeName = (l) => (l.level === 'locality' && l.locality) || l.label;
+
 async function loadLocations() {
-  const { data } = await sb.from('locations').select('*').order('level').order('label');
-  locations = data || [];
+  const { data } = await sb.from('locations').select('*');
+  // Primero la región; después cada zona seguida de sus localidades.
+  const rank = { region: 0, area: 1, locality: 2 };
+  const { compare } = new Intl.Collator(cfg.locale || 'es');
+  locations = (data || []).sort((a, b) =>
+    (b.level === 'region') - (a.level === 'region')
+    || compare(a.area || '', b.area || '')
+    || rank[a.level] - rank[b.level]
+    || compare(placeName(a), placeName(b)));
 }
 
 function renderLocations() {
   const lv = { locality: 'Localidad', area: 'Zona', region: 'Región' };
   $('#loc-body').innerHTML = locations.map((l) => `<tr>
-    <td>${esc(l.label)}${l.is_default ? ' <span class="badge b-verified">por defecto</span>' : ''}</td>
+    <td>${esc(placeName(l))}${l.is_default ? ' <span class="badge b-verified">por defecto</span>' : ''}</td>
     <td>${esc(l.area)}</td><td>${esc(l.layer)}</td><td>${esc(lv[l.level])}</td>
     <td>${l.lat.toFixed(4)}</td><td>${l.lon.toFixed(4)}</td>
     <td>${me?.role === 'admin' && !l.is_default ? `<button data-del="${l.id}" class="danger">Borrar</button>` : ''}</td></tr>`).join('');

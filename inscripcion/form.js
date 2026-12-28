@@ -136,7 +136,7 @@
       case 'select':
         control = el('select', { id, name: field.name, required: field.required, 'aria-describedby': describedBy },
           el('option', { value: '', text: 'Elige una opción…' }),
-          renderSelectOptions(field.options)
+          field.options.map((o) => el('option', { value: optionValue(o), text: optionLabel(o) }))
         );
         break;
 
@@ -201,6 +201,9 @@
             : null
         );
 
+      case 'place':
+        return renderPlace(field, id, req);
+
       case 'image':
         return renderImageField(field, id, req, help);
 
@@ -226,18 +229,20 @@
     );
   }
 
-  function renderSelectOptions(options) {
-    const out = [];
-    let group = null;
-    let groupName = null;
-    for (const o of options) {
-      const option = el('option', { value: optionValue(o), text: optionLabel(o) });
-      const g = typeof o === 'object' ? o.group || '' : '';
-      if (!g) { out.push(option); group = null; groupName = null; continue; }
-      if (g !== groupName) { group = el('optgroup', { label: g }); out.push(group); groupName = g; }
-      group.append(option);
-    }
-    return out;
+  // Isla y municipio (place.js). El valor va en el campo oculto.
+  function renderPlace(field, id, req) {
+    const words = window.AVPlace.words();
+    const area = el('select', { id, required: field.required });
+    const town = el('select', { id: id + '-town' });
+    const input = el('input', { type: 'hidden', name: field.name });
+    const townBox = el('div', { class: 'av-field' },
+      el('label', { for: id + '-town', text: words.locality }), town);
+    window.AVPlace.connect({
+      area, town, townBox, input, locations: field.options, valueOf: (l) => l.label, placeholder: 'Elige una opción…'
+    });
+    return el('div', { class: 'av-place', 'data-field': field.name },
+      el('div', { class: 'av-field' }, el('label', { for: id }, words.area, req), area),
+      townBox, input);
   }
 
   /* ---------------------------------------------------------------
@@ -1011,19 +1016,7 @@
 
   async function loadLocations() {
     try {
-      const rows = (await rest('locations?select=label,area,locality,level&order=label.asc')).filter((r) => r.label);
-      const rank = { region: 0, area: 1, locality: 2 };
-      const collator = new Intl.Collator(CFG.locale || 'es');
-      rows.sort((a, b) =>
-        (a.level === 'region' ? -1 : 0) - (b.level === 'region' ? -1 : 0) ||
-        collator.compare(a.area || '', b.area || '') ||
-        (rank[a.level] ?? 3) - (rank[b.level] ?? 3) ||
-        collator.compare(a.label, b.label));
-      return rows.map((r) => ({
-        value: r.label,
-        label: r.level === 'locality' ? (r.locality || r.label) : r.level === 'area' ? `${r.label} (toda la zona)` : r.label,
-        group: r.level === 'region' ? '' : (r.area || '')
-      }));
+      return (await rest('locations?select=label,area,locality,level')).filter((r) => r.label);
     } catch (err) {
       console.warn('Sin ubicaciones', err);
       return [];
@@ -1150,8 +1143,7 @@
         title: 'Lo básico',
         fields: [
           { name: 'name', target: 'top', type: 'text', required: true, maxlength: 160, label: type.name_label || 'Nombre' },
-          { name: 'location', target: 'top', type: 'select', required: true, options: locations,
-            label: '¿Dónde está?', help: 'Elige la zona o la localidad.' },
+          { name: 'location', target: 'top', type: 'place', required: true, options: locations },
           { name: 'img', type: 'image', label: 'Imagen', maxBytes: 2000000, maxSide: 1200, minSide: 300, recommendedSide: 600,
             help: 'Sube una foto o pega un enlace. Mínimo 600 px de lado para que se vea bien.' }
         ]
@@ -1232,7 +1224,7 @@
         }
       }
     }
-    form.querySelectorAll('.av-picker').forEach((p) => p.dispatchEvent(new Event('av-sync')));
+    form.querySelectorAll('.av-picker, .av-place > input').forEach((p) => p.dispatchEvent(new Event('av-sync')));
     showCurrentImage();
   }
 
