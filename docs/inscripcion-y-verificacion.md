@@ -165,9 +165,16 @@ confirmación le incluye `settings.whatsapp_invite_url`.
 supabase functions deploy announce --no-verify-jwt
 supabase secrets set \
   BSKY_HANDLE=archplgvivo.bsky.social BSKY_APP_PASSWORD=<contraseña de aplicación> \
-  MASTODON_URL=https://mastodon.art MASTODON_TOKEN=<token con write:statuses> \
+  MASTODON_URL=https://<servidor> MASTODON_TOKEN=<token con write:statuses> \
   TELEGRAM_BOT_TOKEN=<de @BotFather> TELEGRAM_CHAT_ID=@<canal>
 ```
+
+Antes de crear la cuenta, lean las normas del servidor: muchos piden permiso
+para cuentas automáticas. Si un servidor pide no automatizar menciones, pongan
+su red en la variable `SOCIAL_NO_MENTIONS` (p. ej. `pixelfed,mastodon`): la
+bienvenida se publica igual, sin los comentarios que mencionan al resto. En
+Pixelfed la foto lleva texto alternativo con el nombre, el tipo y el lugar
+público de la ficha.
 
 ```sql
 update public.settings set
@@ -180,7 +187,7 @@ update public.settings set
 Ajustes de Archipiélago Vivo: `supabase/seed/settings.sql`.
 
 En GitHub, secretos `SUPABASE_URL` y `NOTIFY_SECRET` para el workflow
-`.github/workflows/announce.yml` (cada 15 min). Con `DRY_RUN=true` en los
+`.github/workflows/announce.yml` (cada 15 min). Publica una bienvenida por pasada, con al menos 15 minutos entre una y otra, y los comentarios con menciones van como «unlisted» (no pública en la cronología) en Mastodon y Pixelfed. Con `DRY_RUN=true` en los
 secretos de la función no publica nada y devuelve lo que haría.
 
 ## Videopresentaciones en Archipiélago Vivo TV

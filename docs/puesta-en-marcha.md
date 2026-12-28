@@ -37,7 +37,7 @@ Opcionales, cuando se quiera activar cada canal:
 aplicación), `MASTODON_URL` + `MASTODON_TOKEN` (Preferencias → Desarrollo →
 Nueva aplicación, permiso `write:statuses`), `PIXELFED_URL` + `PIXELFED_TOKEN`
 (Pixelfed → Ajustes → Aplicaciones → token personal con permiso `write`; solo
-publica fichas con imagen), `TELEGRAM_BOT_TOKEN` +
+publica fichas con imagen), `SOCIAL_NO_MENTIONS` (variable, no secreto: redes donde no se mencionan las otras fichas, p. ej. `pixelfed`), `TELEGRAM_BOT_TOKEN` +
 `TELEGRAM_CHAT_ID` (bot de @BotFather añadido como administrador del canal;
 el id es `@nombre_del_canal`), `VERIFIER_EMAILS` (si no, se avisa al
 equipo con rol admin o verifier).
