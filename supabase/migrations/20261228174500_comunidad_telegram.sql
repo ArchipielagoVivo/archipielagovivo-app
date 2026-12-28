@@ -9,3 +9,7 @@ alter table public.settings
 
 -- El permiso de WhatsApp no vale para Telegram: quien lo dio no pasa a
 -- Telegram sin pedirlo. Esos permisos se conservan tal cual.
+
+update public.settings
+   set telegram_channel_url = 'https://t.me/archipielagovivo'
+ where id and telegram_channel_url is null;
