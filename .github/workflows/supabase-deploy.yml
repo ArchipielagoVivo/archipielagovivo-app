@@ -122,5 +122,5 @@ jobs:
       - name: Edge Functions
         if: steps.check.outputs.ready == 'true'
         run: |
-          npx --yes supabase@3 functions deploy notify-verifiers announce newsletter blog-feed maintenance \
+          npx --yes supabase@3 functions deploy notify-verifiers announce newsletter blog-feed maintenance team-items \
             --remote="$PROJECT_REF" --use-api --no-verify-jwt --yes

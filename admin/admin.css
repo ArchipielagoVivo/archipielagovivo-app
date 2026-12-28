@@ -155,3 +155,8 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
 /* Punto en el mapa (barrios) */
 .ed-point-map { height: 300px; margin: .4rem 0; border: 1px solid var(--line); border-radius: 8px; background: #e8eef0; isolation: isolate; }
 #ed-point button { margin: 0 .3rem .4rem 0; }
+
+.b-team { background: #eceef8; color: #3f4687; }
+#ti-dialog[open] { display: flex; flex-direction: column; }
+.ti-body { padding: 1rem; overflow: auto; }
+#ti-frame { width: 100%; height: 58vh; border: 1px solid var(--line); border-radius: 10px; background: #fff; }

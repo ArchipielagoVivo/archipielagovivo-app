@@ -7,7 +7,8 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { initBlog } from './blog.js';
 import { initTv } from './tv.js';
-import { initImport } from './import.js';
+import { initImport, googleSheet } from './import.js';
+import { initTeamItems } from './team-items.js';
 import { renderChanges } from '../mi-ficha/changes.js';
 
 const cfg = window.MAPA_CONFIG;
@@ -51,14 +52,18 @@ const imageUrl = (img) => {
 };
 
 const show = (id) => {
-  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types'].forEach((v) => { $(v).hidden = v !== id; });
+  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types', '#view-team-items'].forEach((v) => { $(v).hidden = v !== id; });
 };
 
 const flash = (el, text, kind = '') => { el.textContent = text; el.className = 'msg ' + kind; };
 
 const blog = initBlog({ sb, cfg, esc, norm, flash, getSession: () => session });
 const tv = initTv({ sb, esc, getSession: () => session });
-initImport({ sb, esc, flash, getTypes: () => types, afterImport: () => loadLocations() });
+initImport({ box: $('#imp-card'), source: googleSheet, sb, esc, flash, getTypes: () => types, afterImport: () => loadLocations() });
+const teamItems = initTeamItems({ sb, esc, flash, bucket: BUCKET, getTypes: () => types, open: async (id) => {
+  await loadEntities();
+  openEditor(entities.find((e) => e.id === id));
+} });
 
 // ---------- Sesión ----------
 async function boot() {
@@ -153,6 +158,9 @@ async function openView(view) {
   } else if (view === 'outreach') {
     show('#view-outreach');
     await loadOutreach();
+  } else if (view === 'team-items') {
+    show('#view-team-items');
+    await teamItems.load();
   } else if (view === 'types') {
     show('#view-types');
     await loadTypes();
@@ -193,10 +201,14 @@ function updateCounts() {
   $('#ad-n-pending').textContent = n || '';
 }
 
+const noAnswer = (e) => e.team_state === 'unclaimed' || e.team_state === 'declined';
+
 function matchesFilter(e, f) {
   if (f === 'all') return true;
   if (f === 'hidden') return e.status !== 'active';
   if (f === 'pending' && proposals.has(e.id)) return true;
+  // Sin respuesta de la entidad no hay nada que verificar (Fichas de oficio).
+  if (f === 'pending' && noAnswer(e)) return false;
   if (f === 'rejected') return e.verification_status === 'rejected';
   return e.status === 'active' && e.verification_status === f;
 }
@@ -204,6 +216,8 @@ function matchesFilter(e, f) {
 function statusBadge(e) {
   if (e.verification_status === 'rejected') return '<span class="badge b-rejected">Rechazada</span>';
   if (e.status !== 'active') return `<span class="badge b-hidden">${e.status === 'hidden' ? 'Oculta' : 'Archivada'}</span>`;
+  if (e.team_state === 'unclaimed') return '<span class="badge b-team">De oficio</span>';
+  if (e.team_state === 'declined') return '<span class="badge b-hidden">Respondió sin permiso: no sale</span>';
   if (e.verification_status === 'verified') return '<span class="badge b-verified">Verificada</span>';
   return '<span class="badge b-pending">Por verificar</span>';
 }
@@ -408,7 +422,8 @@ function openEditor(item) {
     ['Estado', item.verification_status + ' / ' + item.status],
     ['Ubicación escrita', item.location_text],
     ['Quién lo dio de alta', [item.contributor_name, item.contributor_email].filter(Boolean).join(' · ')],
-    ['Origen', item.source],
+    ['Origen', item.source === 'team' ? 'De oficio (la añadió el equipo)' : item.source],
+    ['Fuente', item.source === 'team' ? item.source_reference : ''],
     ['Alta', new Date(item.created_at).toLocaleString(cfg.locale || 'es')],
     ['Verificado', item.verified_at ? new Date(item.verified_at).toLocaleString(cfg.locale || 'es') : '']
   ].filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') +
@@ -416,7 +431,7 @@ function openEditor(item) {
   $('#ed-near')?.addEventListener('click', showNear);
   $('#ed-file').value = '';
   flash($('#ed-msg'), '');
-  $('#ed-verify').hidden = current.verification_status === 'verified' && current.status === 'active';
+  $('#ed-verify').hidden = noAnswer(current) || current.verification_status === 'verified' && current.status === 'active';
   $('#ed-reject').hidden = !item || current.verification_status === 'rejected';
   $('#ed-hide').textContent = current.status === 'active' ? 'Ocultar ficha' : 'Volver a mostrar';
   $('#ed-hide').hidden = !item;

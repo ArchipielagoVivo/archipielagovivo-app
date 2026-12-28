@@ -20,6 +20,7 @@
     <nav id="ad-nav" hidden>
       <button data-view="pending" class="active">Por verificar <span id="ad-n-pending" class="pill"></span></button>
       <button data-view="all">Todas</button>
+      <button data-view="team-items" data-admin>Fichas de oficio</button>
       <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
       <button data-view="types" data-admin>Tipos</button>
       <button data-view="blog">Blog</button>
@@ -157,10 +158,36 @@
       <div id="out-list" class="stack" aria-live="polite"></div>
     </section>
 
+    <section id="view-team-items" class="stack" hidden>
+      <div class="card" id="ti-import">
+        <h2>Añadir fichas de oficio desde un Excel</h2>
+        <p class="hint">Para entidades tan importantes y representativas que el mapa no podría funcionar sin ellas, aunque no se hayan inscrito. Solo con información que ellas mismas tienen publicada. Salen en el mapa con el icono de Archipiélago Vivo y sin ningún permiso: ni boletín, ni bienvenida en redes, ni TV. No se escribe a nadie al subir el archivo.</p>
+        <p><a href="plantilla-entidades.xlsx" download>Descargar el Excel de ejemplo</a></p>
+        <label>Excel relleno <input type="file" data-imp="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+        <p data-imp="msg" class="msg" role="status"></p>
+        <div data-imp="result"></div>
+      </div>
+      <div class="card">
+        <h2>Fichas de oficio</h2>
+        <div id="ti-list"></div>
+        <button type="button" id="ti-preview" class="primary">Ver el correo antes de enviarlo</button>
+        <span id="ti-msg" class="msg" role="status"></span>
+      </div>
+      <form class="card" id="ti-mail">
+        <h2>Correo a las entidades</h2>
+        <p class="hint">Se envía una sola vez a cada entidad, cuando ustedes lo deciden. Lleva el enlace propio de su ficha para aceptarla, completarla o eliminarla.</p>
+        <label>Asunto <input name="team_mail_subject" maxlength="150" required></label>
+        <label>Texto <textarea name="team_mail_body" rows="22" required></textarea></label>
+        <p class="hint">Huecos: {name} (nombre), {data} (lo publicado, dato a dato), {source} (de dónde salió), {link} (su enlace), {map_url} (su ficha en el mapa) y {privacy_url}. Formato: una línea en blanco separa párrafos, «## » hace un título, «- » una lista, **negrita** y [texto](enlace).</p>
+        <button class="primary">Guardar el texto</button> <span id="ti-mail-msg" class="msg" role="status"></span>
+      </form>
+    </section>
+
     <section id="view-settings" hidden>
       <form id="settings-form" class="card">
         <h2>Ajustes</h2>
         <label class="check"><input type="checkbox" name="show_unverified"> Mostrar en el mapa las altas pendientes de verificar (con icono)</label>
+        <label class="check"><input type="checkbox" name="show_team_added"> Mostrar en el mapa las fichas de oficio que nadie ha aceptado todavía (con el icono de Archipiélago Vivo)</label>
         <div class="two">
           <label>Dirección pública del mapa <input name="public_map_url" type="url" placeholder="https://example.org/map/"></label>
           <label>Canal de Telegram (avisos) <input name="telegram_channel_url" type="url" placeholder="https://t.me/…"></label>
@@ -192,9 +219,9 @@
       <div class="card" id="imp-card">
         <h2>Traer las fichas de la hoja de Google</h2>
         <p class="hint">En la hoja: Archivo → Descargar → Microsoft Excel (.xlsx). Al elegir aquí ese archivo verán un resumen de lo que entraría; no se guarda nada hasta que pulsen «Importar». El archivo se lee en su navegador. No se envía ningún aviso ni correo, y las fichas que ya estén en el panel no se tocan.</p>
-        <label>Archivo .xlsx <input type="file" id="imp-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-        <p id="imp-msg" class="msg" role="status"></p>
-        <div id="imp-result"></div>
+        <label>Archivo .xlsx <input type="file" data-imp="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+        <p data-imp="msg" class="msg" role="status"></p>
+        <div data-imp="result"></div>
       </div>
     </section>
 
@@ -237,6 +264,23 @@
         <button type="button" id="ed-verify" class="primary">✓ Verificar y publicar</button>
       </footer>
     </form>
+  </dialog>
+
+  <dialog id="ti-dialog" aria-labelledby="ti-dialog-title">
+    <header class="ed-head">
+      <h2 id="ti-dialog-title">Correo a las entidades</h2>
+      <button type="button" class="ghost" data-ti="close" aria-label="Cerrar">✕</button>
+    </header>
+    <div class="ti-body">
+      <label>Entidad <select id="ti-who"></select></label>
+      <p id="ti-head"></p>
+      <iframe id="ti-frame" title="Vista previa del correo" sandbox></iframe>
+    </div>
+    <footer class="ed-foot">
+      <span id="ti-send-msg" class="msg" role="status"></span>
+      <button type="button" data-ti="close">Cerrar</button>
+      <button type="button" id="ti-send" class="primary"></button>
+    </footer>
   </dialog>
 
   <dialog id="post-editor">

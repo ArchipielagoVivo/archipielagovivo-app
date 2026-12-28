@@ -1,7 +1,9 @@
 /*
- * ARCHIPIÉLAGO VIVO · PANEL · TRAER LAS FICHAS DE LA HOJA DE GOOGLE
+ * ARCHIPIÉLAGO VIVO · PANEL · TRAER FICHAS DE UN .XLSX
+ * Sirve para la hoja de Google (Ajustes) y para el Excel de entidades
+ * (Fichas de oficio, admin/team-items.js), cada uno con su `source`.
  * El archivo se lee en este navegador. Primero se hace un ensayo que no
- * guarda nada (import_items con p_dry_run) y se enseña el resultado; solo
+ * guarda nada (p_dry_run) y se enseña el resultado; solo
  * se guarda al pulsar «Importar».
  */
 import { readXlsx } from './xlsx.js';
@@ -26,13 +28,21 @@ async function chooseImage(item, notes) {
   item.img = null;
 }
 
-export function initImport({ sb, esc, flash, getTypes, afterImport }) {
-  const $ = (sel) => document.querySelector(sel);
-  const file = $('#imp-file'), msg = $('#imp-msg'), out = $('#imp-result');
+export const googleSheet = {
+  map: mapWorkbook,
+  prepare: (plan) => Promise.all(plan.items.map((i) => chooseImage(i, plan.notes.get(i.id)))),
+  call: (sb, items, plan, dry) => sb.rpc('import_items', { p_items: items, p_locations: plan.locations, p_dry_run: dry })
+};
+
+// box: contenedor con [data-imp="file"], [data-imp="msg"] y [data-imp="result"].
+// afterImport(items, say) recibe las fichas que entraron; say cambia el mensaje.
+export function initImport({ box, source, sb, esc, flash, getTypes, afterImport }) {
+  const $ = (name) => box.querySelector(`[data-imp="${name}"]`);
+  const file = $('file'), msg = $('msg'), out = $('result');
   let plan = null, busy = false;
 
   const call = async (items, dry) => {
-    const { data, error } = await sb.rpc('import_items', { p_items: items, p_locations: plan.locations, p_dry_run: dry });
+    const { data, error } = await source.call(sb, items, plan, dry);
     if (error) throw new Error(error.message);
     return data;
   };
@@ -40,7 +50,8 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
   const RESULT = {
     exists: () => 'Ya está en el panel: no se toca.',
     deleted: () => 'Ya se importó y después se borró: no vuelve a entrar.',
-    duplicate: (r) => `Ya hay una ficha con este nombre (${r.detail}). Si marcan esta, quedarán las dos.`,
+    duplicate: source.duplicate || ((r) => `Ya hay una ficha con este nombre (${r.detail}). Si marcan esta, quedarán las dos.`),
+    blocked: () => 'Pidieron que se borrara: no vuelve a entrar.',
     error: (r) => 'No puede entrar: ' + r.detail
   };
 
@@ -53,7 +64,7 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
       return { i, can, on, why };
     }).sort((a, b) => b.on - a.on || b.can - a.can || a.i.name.localeCompare(b.i.name, 'es'));
     out.innerHTML = `
-      <p id="imp-count" role="status"></p>
+      <p data-imp="count" role="status"></p>
       ${plan.locations.length ? `<p class="hint">También se añaden ${plan.newLocations} ubicaciones nuevas (municipios). Aparecerán en el formulario.</p>` : ''}
       ${plan.general.length ? `<ul>${plan.general.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
       <div class="imp-scroll"><table class="table"><thead><tr><th>Traer</th><th>Ficha</th><th>Tipo</th><th>Lugar</th><th>En el mapa</th><th>A tener en cuenta</th></tr></thead><tbody>
@@ -61,10 +72,10 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
         <td><input type="checkbox" value="${esc(i.id)}" aria-label="Traer ${esc(i.name)}" ${on ? 'checked' : ''} ${can ? '' : 'disabled'}></td>
         <td>${esc(i.name)}<br><small>${esc(i.id)}</small></td>
         <td>${i.type === 'persona' ? 'Persona' : 'Entidad'}</td><td>${esc(i.location)}</td>
-        <td>${i.status !== 'active' ? 'Oculta' : i.verification_status === 'verified' ? 'Sí' : 'Pendiente'}</td>
+        <td>${i.status !== 'active' ? 'Oculta' : i.team ? 'Sí, con el icono de Archipiélago Vivo' : i.verification_status === 'verified' ? 'Sí' : 'Pendiente'}</td>
         <td>${why.map(esc).join('<br>')}</td></tr>`).join('')}
       </tbody></table></div>
-      <button type="button" id="imp-go" class="primary"></button>`;
+      <button type="button" data-imp="go" class="primary"></button>`;
     count();
   }
 
@@ -72,10 +83,10 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
   function count() {
     const ids = chosen();
     const hidden = plan.items.filter((i) => ids.includes(i.id) && i.status !== 'active').length;
-    $('#imp-count').innerHTML = `Ensayo hecho, todavía no se ha guardado nada. En la hoja hay ${plan.items.length} fichas: <strong>entran ${ids.length}</strong>`
+    $('count').innerHTML = `Ensayo hecho, todavía no se ha guardado nada. En el archivo hay ${plan.items.length} fichas: <strong>entran ${ids.length}</strong>`
       + `${hidden ? ` (${hidden} oculta${hidden > 1 ? 's' : ''})` : ''} y se quedan fuera ${plan.items.length - ids.length}.`;
-    $('#imp-go').textContent = ids.length === 1 ? 'Importar 1 ficha' : `Importar ${ids.length} fichas`;
-    $('#imp-go').disabled = !ids.length;
+    $('go').textContent = ids.length === 1 ? 'Importar 1 ficha' : `Importar ${ids.length} fichas`;
+    $('go').disabled = !ids.length;
   }
   out.addEventListener('change', count);
 
@@ -83,12 +94,12 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
     if (!file.files[0] || busy) return;
     busy = true;
     out.innerHTML = '';
-    flash(msg, 'Leyendo la hoja y haciendo el ensayo…');
+    flash(msg, 'Leyendo el archivo y haciendo el ensayo…');
     try {
       const { data: locations, error } = await sb.from('locations').select('*');
       if (error) throw new Error(error.message);
-      plan = mapWorkbook(await readXlsx(await file.files[0].arrayBuffer()), getTypes(), locations);
-      await Promise.all(plan.items.map((i) => chooseImage(i, plan.notes.get(i.id))));
+      plan = source.map(await readXlsx(await file.files[0].arrayBuffer()), getTypes(), locations);
+      await source.prepare?.(plan);
       const trial = await call(plan.items, true);
       plan.newLocations = trial.locations;
       plan.results = new Map(trial.items.map((r) => [r.id, r]));
@@ -103,7 +114,7 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
   });
 
   out.addEventListener('click', async (ev) => {
-    if (ev.target.id !== 'imp-go' || busy) return;
+    if (ev.target.dataset.imp !== 'go' || busy) return;
     busy = true;
     ev.target.disabled = true;
     flash(msg, 'Importando…');
@@ -112,12 +123,14 @@ export function initImport({ sb, esc, flash, getTypes, afterImport }) {
       const done = await call(plan.items.filter((i) => ids.has(i.id)).map((i) => ({
         ...i, allow_duplicate: plan.results.get(i.id).result === 'duplicate'
       })), false);
-      const ok = done.items.filter((r) => r.result === 'imported').length;
+      const ok = new Set(done.items.filter((r) => r.result === 'imported').map((r) => r.id));
       const bad = done.items.filter((r) => r.result !== 'imported');
       out.innerHTML = bad.length ? `<ul>${bad.map((r) => `<li>${esc(r.id)}: ${esc(RESULT[r.result]?.(r) || r.result)}</li>`).join('')}</ul>` : '';
-      flash(msg, `Listo: han entrado ${ok} fichas. No se ha avisado a nadie.`, bad.length ? '' : 'ok');
+      const text = `Listo: ${ok.size === 1 ? 'ha entrado 1 ficha' : `han entrado ${ok.size} fichas`}. No se ha avisado a nadie.`;
+      flash(msg, text, bad.length ? '' : 'ok');
+      const entered = plan.items.filter((i) => ok.has(i.id));
       plan = null;
-      await afterImport();
+      await afterImport(entered, (more) => flash(msg, `${text} ${more}`, bad.length ? '' : 'ok'));
     } catch (err) {
       flash(msg, 'No se ha guardado nada: ' + err.message, 'err');
       ev.target.disabled = false;

@@ -138,6 +138,41 @@ historial. Aprobar no cambia la fecha de verificación.
 - El equipo recibe un correo por cada propuesta nueva. Quien lleva la ficha
   recibe el resultado si `SEND_CONFIRMATION` es `true`.
 
+## Fichas de oficio
+
+Son entidades que añade el equipo sin que se hayan inscrito, porque el mapa no
+se entendería sin ellas. Solo entidades y proyectos, no personas particulares,
+y solo con información que ellas mismas tengan publicada.
+
+1. En el panel, **Fichas de oficio** → descargar el Excel de ejemplo y
+   rellenarlo, una entidad por fila. El enlace de donde salió la información es
+   obligatorio.
+2. Subirlo. Primero sale un ensayo con los avisos y los posibles duplicados;
+   nada se guarda hasta pulsar «Importar».
+3. Las fichas salen en el mapa con su logo y el icono pequeño de Archipiélago
+   Vivo, sin necesidades ni ofrecimientos. No se avisa a nadie.
+4. Cuando el equipo quiera, marca a quién escribir, ve el correo y lo envía. Es
+   un solo correo por entidad. El texto se cambia en la misma pestaña.
+
+| Qué hace la entidad desde su enlace | Qué pasa |
+| --- | --- |
+| Aceptarla | Se guarda su permiso, se quita el icono y la ficha pasa a *Por verificar*. |
+| Completarla | Lo mismo, con sus cambios. Sin permiso de publicación, deja de salir en el mapa. |
+| Eliminarla | Se borran la ficha y su imagen. Queda solo una huella (sha256) de su nombre, correo, web y redes para que otra importación no la vuelva a traer. |
+| Nada | La ficha sigue como está. |
+
+- Quien llega desde el mapa, sin enlace, puede pedirlo. Se envía solo al correo
+  de contacto de la ficha, una vez al día y tres en total.
+- El correo de contacto no se publica.
+- Mientras nadie responde no hay permisos: la ficha no entra en la difusión, el
+  boletín ni la TV.
+- Para dejar de mostrarlas todas: panel → Ajustes, o `settings.show_team_added = false`.
+- El Excel se genera con `python3 scripts/plantilla-entidades.py`. Si cambian
+  las opciones de los tipos o los municipios, hay que generarlo otra vez.
+- El código está en `admin/team-items.js`, `admin/team-map.js`, `mi-ficha/`,
+  `supabase/functions/team-items/` y la migración
+  `20261228210000_entidades_del_equipo.sql`.
+
 ## Difusión al verificar
 
 Cuando una ficha pasa a `verified` (y tiene consentimiento de publicación),
