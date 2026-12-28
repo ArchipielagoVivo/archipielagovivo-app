@@ -5,7 +5,9 @@ name: Publicar la web
 # Las imágenes no se guardan en el repositorio: cuando una ficha se retira o
 # marca algo como privado, la siguiente publicación ya no lo lleva.
 #
-# Se ejecuta al cambiar main y cada 15 minutos, si algo ha cambiado.
+# Se ejecuta al cambiar main, por horario y al terminar cada difusión; fuera
+# del primer caso, solo publica si algo ha cambiado. El horario pide cada 15
+# minutos, pero GitHub se salta muchas pasadas y pueden pasar horas.
 # Necesita Settings → Pages → Source: GitHub Actions. Mientras Pages siga
 # publicando desde una rama, no hace nada.
 
@@ -14,6 +16,10 @@ on:
     branches: [main]
   schedule:
     - cron: "7,22,37,52 * * * *"
+  workflow_run:
+    workflows: ["Difusión de fichas verificadas"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
