@@ -187,6 +187,9 @@
       case 'place':
         return renderPlace(field, id, req);
 
+      case 'point':
+        return renderPoint(field, id);
+
       case 'image':
         return renderImageField(field, id, req, help);
 
@@ -226,6 +229,28 @@
     return el('div', { class: 'av-place', 'data-field': field.name },
       el('div', { class: 'av-field' }, el('label', { for: id }, words.area, req), area),
       townBox, input);
+  }
+
+  // Punto en el mapa (point.js), solo con ciertos territorios.
+  function renderPoint(field, id) {
+    const box = el('div', { class: 'av-point-map', role: 'group', 'aria-label': 'Mapa para marcar el punto' });
+    const input = el('input', { type: 'hidden', name: field.name });
+    const status = el('p', { class: 'av-help', role: 'status', text: 'Sin punto marcado.' });
+    const mark = el('button', { type: 'button', class: 'av-link-button', text: 'Marcar el centro del mapa' });
+    const clear = el('button', { type: 'button', class: 'av-link-button', text: 'Quitar el punto', hidden: true });
+    window.AVPoint.connect({
+      box, input, status, mark, clear, radius: field.radius,
+      place: () => {
+        const chosen = root.querySelector('form.av-form [name="location"]');
+        return field.locations.find((l) => chosen && l.label === chosen.value) || null;
+      }
+    });
+    return el('div', {
+      class: 'av-field av-point', id, 'data-field': field.name, 'data-show-if': JSON.stringify(field.showIf)
+    },
+      el('p', { class: 'av-point-title', text: field.label }),
+      el('p', { class: 'av-help', text: field.help }),
+      box, status, el('div', { class: 'av-point-actions' }, mark, clear), input);
   }
 
   // Etiquetas de las fichas públicas. La vista public_items ya deja fuera
@@ -597,6 +622,12 @@
         value = field.type === 'number' ? Number(v) : v;
       }
 
+      if (field.type === 'point') {
+        const [lat, lon] = value.split(',').map(Number);
+        Object.assign(payload, { lat, lon });
+        continue;
+      }
+
       switch (field.target) {
         case 'top': payload[field.name] = value; break;
         case 'consent': payload.consents[field.name.replace(/^consent_/, '')] = value; break;
@@ -738,7 +769,7 @@
 
   async function loadLocations() {
     try {
-      return (await rest('locations?select=label,area,locality,level')).filter((r) => r.label);
+      return (await rest('locations?select=label,area,locality,level,lat,lon')).filter((r) => r.label);
     } catch (err) {
       console.warn('Sin ubicaciones', err);
       return [];
@@ -816,6 +847,21 @@
       const section = f.section || 'Detalles';
       if (!bySection.has(section)) { bySection.set(section, []); sections.push(section); }
       bySection.get(section).push(field);
+
+      // Al elegir un ámbito pequeño (barrio) se puede marcar dónde está.
+      // En Mi ficha todavía no: el punto lo cambia el equipo desde el panel.
+      const zones = (CFG.map || {}).zones;
+      const exact = !type.public_precision || type.public_precision === 'exact';
+      if (zones && f.key === zones.field && exact && !forEdit) {
+        const small = Object.keys(zones.levels).find((k) => zones.levels[k].radius);
+        if (small) bySection.get(section).push({
+          name: 'point', type: 'point', target: 'top', locations,
+          showIf: { [f.key]: small }, radius: zones.levels[small].radius,
+          label: '¿Dónde está? (opcional)',
+          help: 'Toca el mapa para marcar el punto. Se verá en público, con un círculo aproximado alrededor. ' +
+            'Si es tu casa, marca mejor una plaza o una calle cercana.'
+        });
+      }
     }
 
     const privatizable = [
