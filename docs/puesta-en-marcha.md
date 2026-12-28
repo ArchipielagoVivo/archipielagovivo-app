@@ -92,7 +92,8 @@ guarda nada. Se guarda al pulsar *Importar*. No hace falta ninguna clave.
 
 - Conserva ID, fechas, datos privados y permisos. La fecha de verificación
   sale de `_manual`; si no consta, de la última revisión.
-- Lo que no salía en el mapa anterior entra oculto.
+- Lo que está sin verificar entra como pendiente: sale en el mapa con su marca y
+  en *Por verificar*. Lo inactivo o sin permiso de publicación entra oculto.
 - Se puede repetir: no toca las fichas que ya existen ni recupera las que se
   importaron y después se borraron.
 - No envía avisos ni crea anuncios de difusión.
