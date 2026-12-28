@@ -104,6 +104,14 @@ Lo hace el workflow *Desplegar Supabase* (ver [puesta-en-marcha.md](puesta-en-ma
    ```
    Sin estos dos secretos no se envía nada y las altas siguen funcionando.
 
+## Listado del panel
+
+«Todas» sale en tabla: imagen, correo, teléfono y cada permiso. Se ordena desde
+las cabeceras y se filtra por contacto, permiso e imagen a la vez. Es información
+privada: solo la lee el equipo. Un permiso vale si está dado y no retirado; las
+bajas hechas desde un correo del boletín están en Brevo, no aquí. En las fichas
+sin imagen salen los enlaces a su web y redes, y se puede subir o pegar allí mismo.
+
 ## Moderación
 
 - Ocultar una ficha: `status = 'hidden'` (desaparece del mapa).

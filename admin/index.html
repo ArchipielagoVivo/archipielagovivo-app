@@ -61,8 +61,16 @@
           <option value="all">Todas, sin ocultas ni rechazadas</option>
         </select>
         <select id="list-type" aria-label="Tipo" hidden></select>
+        <select id="list-data" aria-label="Contacto y permisos"></select>
+        <select id="list-image" aria-label="Imagen">
+          <option value="">Con y sin imagen</option>
+          <option value="0">Sin imagen</option>
+          <option value="1">Con imagen</option>
+        </select>
+        <button type="button" id="list-view"></button>
         <button id="new-entity" class="primary">+ Añadir a mano</button>
       </div>
+      <p id="list-count" class="hint" role="status"></p>
       <p id="list-msg" class="msg" role="status"></p>
       <div id="list-bulk" class="bulk" hidden>
         <label class="check"><input type="checkbox" id="bulk-all"> Marcar todas</label>
