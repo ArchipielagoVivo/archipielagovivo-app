@@ -457,10 +457,30 @@
     return true;
   }
 
+  // En «¿Qué no quieres que se publique?» solo se ofrecen los datos que se
+  // han rellenado (la ubicación siempre, porque es obligatoria).
+  function refreshPrivateOptions() {
+    const form = root.querySelector('form.av-form');
+    const box = form && form.querySelector('[data-field="private_fields"]');
+    if (!box) return;
+    const filled = (key) => {
+      if (key === 'location') return true;
+      if (key === 'img') return !!imageState.blob || !!String(form.elements.img_url?.value || '').trim();
+      const els = [...form.querySelectorAll(`[name="${CSS.escape(key)}"]`)];
+      return els.some((e) => (e.type === 'checkbox' || e.type === 'radio') ? e.checked : String(e.value || '').trim() !== '');
+    };
+    box.querySelectorAll('.av-option input').forEach((input) => {
+      const show = filled(input.value);
+      input.closest('.av-option').hidden = !show;
+      if (!show) input.checked = false;
+    });
+  }
+
   function go(delta) {
     if (delta > 0 && !validateStep(currentStep)) return;
     currentStep = Math.max(0, Math.min(formConfig.steps.length - 1, currentStep + delta));
     updateNav();
+    refreshPrivateOptions();
     const title = root.querySelector(`#step-title-${currentStep}`);
     root.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (title) title.focus({ preventScroll: true });
@@ -768,7 +788,8 @@
           { name: 'contributor_email', target: 'top', type: 'email', required: true, label: 'Tu correo electrónico',
             help: 'Para avisarte y poder verificar la ficha. No se publica.' },
           { name: 'private_fields', target: 'private', type: 'checkboxes', options: privatizable,
-            label: '¿Qué NO quieres que se publique?' },
+            label: CFG.privateFieldsTitle || '¿Hay alguna información que nos has dado que no te gustaría que fuese pública?',
+            help: CFG.privateFieldsHelp || `Marca lo que prefieras mantener en privado. Ten en cuenta que puede limitar las formas de contacto de las personas que visitan y usan ${CFG.name || 'el mapa'}.` },
           ...consentFields
         ]
       }
