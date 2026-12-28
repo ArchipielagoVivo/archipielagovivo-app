@@ -9,9 +9,10 @@
  *   ?mes=AAAA-MM     entradas de ese mes
  *   ?dia=AAAA-MM-DD  entradas de ese día
  *
- * Al lado (o debajo, en el móvil) va un calendario para llegar a las
- * entradas por fecha, el archivo por meses y los temas. Al final de cada
- * entrada, otras recomendadas (primero las que comparten etiquetas).
+ * En el listado, al lado (o debajo, en el móvil) va un calendario para llegar a las
+ * entradas por fecha, el archivo por meses y los temas. En una entrada,
+ * todo eso va debajo, tras las recomendadas (primero las que comparten
+ * etiquetas), para que el texto tenga todo el ancho.
  *
  *   <div id="blog"></div>
  *   <script src="/blog/config.js"></script>
@@ -326,7 +327,9 @@ export function mountBlog(root, cfg) {
 
     const when = new Date(p.published_at);
     const side = posts.length ? sidebar(posts, { month: monthKey(when), day: dayKey(when) }) : '';
-    root.innerHTML = `<div class="blog-layout${side ? '' : ' is-single'}"><div class="blog-main">${article}${more}</div>${side}</div>`;
+    // Lectura pausada: la entrada va sola, a todo el ancho; el calendario,
+    // el archivo y los temas pasan debajo, después de las recomendadas.
+    root.innerHTML = `<div class="blog-reading">${article}${more}${side ? side.replace('class="blog-side"', 'class="blog-side is-below"') : ''}</div>`;
   }
 
   // Solo se vuelve a pintar si cambia la búsqueda (?p=, ?tag=…), no
