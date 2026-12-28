@@ -24,6 +24,11 @@
 .mf-data dt { font-weight: 650; }
 .mf-data dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 
+/* Entrar */
+.mf-login h2 { margin-bottom: .75rem; line-height: 1.25; }
+.mf-login > p:not(.mf-msg) { margin: 0 0 1rem; }
+.mf-login > p.mf-hint:not(.mf-msg) { margin: .75rem 0 0; color: var(--color-muted); }
+
 /* Reclamar una ficha de oficio */
 .mf-trap { position: absolute; left: -9999px; }
 .mf-code { font: 700 1.6rem/1.2 ui-monospace, monospace; letter-spacing: .08em; padding: .8rem 1rem; background: #eceef8; border-radius: 8px; text-align: center; user-select: all; }
