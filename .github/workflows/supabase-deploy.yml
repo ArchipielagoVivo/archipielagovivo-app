@@ -21,7 +21,7 @@ name: Desplegar Supabase
 #     PIXELFED_URL, PIXELFED_TOKEN
 #     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 # Variables del repositorio (opcionales, pestaña Variables):
-#     SITE_BASE_URL           dirección donde se publican admin/, map/… (por defecto GitHub Pages)
+#     SITE_BASE_URL           dirección donde se publican admin/, map/… (por defecto https://archipielagovivo.org)
 #     SOCIAL_NO_MENTIONS      redes sin comentarios de menciones, p. ej. pixelfed,mastodon
 #     SEND_CONFIRMATION       true para enviar el correo de confirmación a quien se inscribe
 
@@ -95,7 +95,7 @@ jobs:
           SITE_BASE_URL: ${{ vars.SITE_BASE_URL }}
         run: |
           set -euo pipefail
-          base="${SITE_BASE_URL:-https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}}"
+          base="${SITE_BASE_URL:-https://archipielagovivo.org}"
           base="${base%/}"
           umask 077
           f="$RUNNER_TEMP/functions.env"

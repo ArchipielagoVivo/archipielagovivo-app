@@ -13,6 +13,7 @@ Este repositorio contiene el código, configuraciones, esquemas de datos, docume
 > |---|---|
 > | `supabase/` | Esquema, seguridad (RLS), alta pública, avisos, difusión y datos iniciales (`seed/`) |
 > | `config/site.js` | Configuración del sitio: Supabase, colores, mapa e islas, textos |
+> | `web/` | Portada, agenda, blog, textos legales, estilos y medición de archipielagovivo.org. Se publica en la raíz del sitio |
 > | `map/` | Mapa Leaflet con ficha lateral, filtros por tipo, necesidades, ofrecimientos, etiquetas e isla, y marca de *pendiente de verificación*. Al abrir una ficha de barrio, municipio, comarca o isla se dibuja su zona (`ambito.js`, `municipios.geojson`) |
 > | `inscripcion/` | Formulario de alta |
 > | `boletin/` | Alta al boletín por correo, con confirmación |

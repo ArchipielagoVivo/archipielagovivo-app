@@ -44,7 +44,7 @@ equipo con rol admin o verifier).
 
 Variables (pestaña **Variables**): `SEND_CONFIRMATION=true` para mandar el
 correo de confirmación a quien se inscribe, y `SITE_BASE_URL` si el panel
-no se publica en GitHub Pages.
+no se publica en `https://archipielagovivo.org`.
 
 ## 3. Desplegar
 
@@ -63,10 +63,17 @@ Si falta algún secreto obligatorio, no hace nada.
 ## 4. Publicar las páginas
 
 **Settings → Pages → Build and deployment → Source: GitHub Actions**, y
-después **Actions → Publicar la web → Run workflow**. Quedan en
-`https://archipielagovivo.github.io/archipielagovivo-app/` (`map/`,
-`inscripcion/`, `mi-ficha/`, `admin/`, `blog/`). Se puede poner un subdominio propio en
-la misma pantalla.
+después **Actions → Publicar la web → Run workflow**. En la misma pantalla,
+*Custom domain*: `archipielagovivo.org`, con *Enforce HTTPS*. Un dominio solo
+puede estar en un repositorio: si lo tiene otro, hay que quitarlo allí antes.
+
+Queda todo en `https://archipielagovivo.org/`: la portada, `blog.html` y las
+páginas legales están en la carpeta `web/`; `map/`, `inscripcion/`,
+`mi-ficha/`, `boletin/`, `admin/` y `ficha/<ID>/` van a su lado. Las direcciones
+antiguas de `archipielagovivo.github.io/archipielagovivo-app/` las redirige
+GitHub mientras el dominio esté puesto.
+
+Un cambio en cualquiera de estas páginas se publica solo en unos minutos.
 
 El workflow *Publicar la web* añade una página con su imagen por cada ficha
 verificada (ver [`compartir-fichas.md`](compartir-fichas.md)).
@@ -75,8 +82,8 @@ verificada (ver [`compartir-fichas.md`](compartir-fichas.md)).
 
 1. Supabase → **Authentication → URL Configuration**: en *Site URL* y en
    *Redirect URLs* poner la dirección del panel
-   (`…/archipielagovivo-app/admin/`). En *Redirect URLs* añadir también
-   `…/archipielagovivo-app/mi-ficha/`, para que cada quien pueda entrar a
+   (`https://archipielagovivo.org/admin/`). En *Redirect URLs* añadir también
+   `https://archipielagovivo.org/mi-ficha/`, para que cada quien pueda entrar a
    cambiar su ficha.
 2. Abrir el panel, escribir el correo y abrir el enlace que llega.
 3. La primera persona que entra pulsa **Ser la primera persona administradora**. Desde

@@ -1,7 +1,11 @@
 name: Publicar la web
 
-# Publica en GitHub Pages las páginas del repositorio y, además, una página
-# con su imagen por cada ficha verificada (ficha/<ID>/, ver scripts/fichas).
+# Publica archipielagovivo.org en GitHub Pages. Junta tres cosas:
+#   - la portada, la agenda, el blog y las páginas legales, de web/;
+#   - el mapa y las demás páginas (map/, inscripcion/, mi-ficha/, admin/…);
+#   - una página con su imagen por cada ficha verificada (ficha/<ID>/, ver
+#     scripts/fichas).
+# web/ va en la raíz del sitio; si un archivo ya estaba allí, manda el de web/.
 # Las imágenes no se guardan en el repositorio: cuando una ficha se retira o
 # marca algo como privado, la siguiente publicación ya no lo lleva.
 #
@@ -68,6 +72,8 @@ jobs:
           set -euo pipefail
           mkdir _site
           git archive HEAD | tar -x -C _site
+          cp -a _site/web/. _site/
+          rm -r _site/web
           npm ci --prefix scripts/fichas --ignore-scripts
           node scripts/fichas/generar.mjs --salida _site
 
