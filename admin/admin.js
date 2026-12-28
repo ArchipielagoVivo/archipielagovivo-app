@@ -79,8 +79,8 @@ async function route() {
     $('#ad-nav').hidden = true;
     $('#noaccess-email').textContent = session.user.email;
     // Solo se ofrece si el panel aún no tiene a nadie (la función lo comprueba).
-    const { count } = await sb.from('staff').select('user_id', { count: 'exact', head: true });
-    $('#claim-box').hidden = count !== 0;
+    const { data: empty } = await sb.rpc('staff_is_empty');
+    $('#claim-box').hidden = empty !== true;
     show('#view-noaccess');
     return;
   }
