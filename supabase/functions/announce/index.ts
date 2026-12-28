@@ -21,6 +21,8 @@
  *   NOTIFY_SECRET                       mismo que notify-verifiers
  *   BSKY_HANDLE, BSKY_APP_PASSWORD      opcional · cuenta de Bluesky (contraseña de aplicación)
  *   MASTODON_URL, MASTODON_TOKEN        opcional · p. ej. https://mastodon.art + token con write:statuses
+ *   PIXELFED_URL, PIXELFED_TOKEN        opcional · p. ej. https://pixelfed.art + token personal con permiso write
+ *                                       (solo fichas con imagen: Pixelfed exige foto)
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID opcional · bot (de @BotFather) administrador del canal o
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
  *   BREVO_API_KEY, MAIL_FROM            para el borrador del correo
@@ -190,6 +192,45 @@ async function postMastodon(body: string, ownHandle: string | null, others: stri
 }
 
 /* ------------------------------------------------------------------ */
+/* Pixelfed (API compatible con Mastodon; cada publicación lleva foto)  */
+/* ------------------------------------------------------------------ */
+
+async function postPixelfed(body: string, ownHandle: string | null, others: string[], img?: string | null) {
+  if (!img || !/^https?:/.test(img)) return { skipped: 'sin imagen' };
+  const base = env('PIXELFED_URL').replace(/\/+$/, '');
+  const auth = { authorization: `Bearer ${env('PIXELFED_TOKEN')}` };
+
+  const pic = await fetch(img);
+  if (!pic.ok) throw new Error(`Pixelfed: no se pudo descargar la imagen (${pic.status})`);
+  const blob = await pic.blob();
+  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+  const form = new FormData();
+  form.append('file', blob, `ficha.${ext}`);
+  const up = await fetch(`${base}/api/v1/media`, { method: 'POST', headers: auth, body: form });
+  if (!up.ok) throw new Error(`Pixelfed media ${up.status}: ${await up.text()}`);
+  const media = (await up.json()) as { id: string };
+
+  const create = async (status: string, extra: Record<string, unknown>) => {
+    const res = await fetch(`${base}/api/v1/statuses`, {
+      method: 'POST',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ status, visibility: 'public', ...extra })
+    });
+    if (!res.ok) throw new Error(`Pixelfed ${res.status}: ${await res.text()}`);
+    return (await res.json()) as { id: string; url: string };
+  };
+
+  let main = body;
+  if (ownHandle) main = `${main}\n\n@${ownHandle}`;
+  const root = await create(main.slice(0, 500), { media_ids: [media.id] });
+  // Las menciones van como comentarios de la foto.
+  for (const chunk of chunkMentions(others, '@', 10, 450)) {
+    await create(`Con ${chunk}`, { in_reply_to_id: root.id });
+  }
+  return { id: root.id, url: root.url };
+}
+
+/* ------------------------------------------------------------------ */
 /* Telegram (canal o grupo)                                            */
 /* ------------------------------------------------------------------ */
 
@@ -255,6 +296,8 @@ async function publishSocial() {
     const networks: Array<[string, () => boolean, (b: string, own: string | null, o: string[]) => Promise<unknown>]> = [
       ['bsky', () => !!(env('BSKY_HANDLE') && env('BSKY_APP_PASSWORD')), postBluesky],
       ['mastodon', () => !!(env('MASTODON_URL') && env('MASTODON_TOKEN')), postMastodon],
+      ['pixelfed', () => !!(env('PIXELFED_URL') && env('PIXELFED_TOKEN')),
+        (b, own, o) => postPixelfed(b, own, o, e.img)],
       ['telegram', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')),
         (b, own, o) => postTelegram(b, own, o, e.img)]
     ];

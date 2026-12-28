@@ -106,7 +106,7 @@ la migración `20261210000004_announcements.sql` crea tres anuncios en
 | Canal | Estado inicial | Qué pasa |
 | --- | --- | --- |
 | `newsletter` | `approved` | Entra en el siguiente resumen. Cada `settings.newsletter_interval_days` (14) la función `announce` crea un **borrador de campaña en Brevo** con todas las fichas nuevas. No se envía solo: se revisa y se envía desde Brevo. |
-| `social` | `draft` | Texto de bienvenida (`settings.social_welcome_template`, admite `{name}`, `{type}`, `{place}`, `{map_url}` y cualquier `{clave}` de `data`) programado para la próxima `social_post_hour` (10:00 hora canaria). Al aprobarlo en el panel (`status = 'approved'`), `announce` lo publica en **Bluesky, Mastodon y Telegram** y responde con las menciones al resto de fichas verificadas, en bloques de 10. |
+| `social` | `draft` | Texto de bienvenida (`settings.social_welcome_template`, admite `{name}`, `{type}`, `{place}`, `{map_url}` y cualquier `{clave}` de `data`) programado para la próxima `social_post_hour` (10:00 hora canaria). Al aprobarlo en el panel (`status = 'approved'`), `announce` lo publica en **Bluesky, Mastodon, Pixelfed (solo fichas con imagen) y Telegram** y responde con las menciones al resto de fichas verificadas, en bloques de 10. |
 | `whatsapp` | `draft` | Mismo texto, para copiar a mano en la comunidad (WhatsApp no permite publicar automáticamente sin pagar). |
 
 Si la ficha se oculta o se rechaza, sus anuncios pendientes pasan a `skipped`.

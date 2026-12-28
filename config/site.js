@@ -53,7 +53,7 @@ window.MAPA_CONFIG = {
   },
 
   // Redes con publicación automática (por API): el formulario las pide primero.
-  autoMentionNetworks: ['bsky', 'mastodon', 'telegram'],
+  autoMentionNetworks: ['bsky', 'mastodon', 'pixelfed', 'telegram'],
 
   pendingLabel: 'Pendiente de verificación',
 

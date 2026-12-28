@@ -18,6 +18,7 @@ name: Desplegar Supabase
 #     MAINTENANCE_EMAIL       quién recibe los avisos de renovación de claves
 #     BSKY_HANDLE, BSKY_APP_PASSWORD
 #     MASTODON_URL, MASTODON_TOKEN
+#     PIXELFED_URL, PIXELFED_TOKEN
 #     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 # Variables del repositorio (opcionales, pestaña Variables):
 #     SITE_BASE_URL           dirección donde se publican admin/, map/… (por defecto GitHub Pages)
@@ -84,6 +85,8 @@ jobs:
           BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
           MASTODON_URL: ${{ secrets.MASTODON_URL }}
           MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          PIXELFED_URL: ${{ secrets.PIXELFED_URL }}
+          PIXELFED_TOKEN: ${{ secrets.PIXELFED_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SEND_CONFIRMATION: ${{ vars.SEND_CONFIRMATION }}
@@ -102,7 +105,7 @@ jobs:
             echo "MAINTENANCE_URL=$base/mantenimiento/"
             echo "NOTIFY_SECRET=$NOTIFY_SECRET"
             for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS MAINTENANCE_EMAIL SEND_CONFIRMATION \
-                     BSKY_HANDLE BSKY_APP_PASSWORD MASTODON_URL MASTODON_TOKEN \
+                     BSKY_HANDLE BSKY_APP_PASSWORD MASTODON_URL MASTODON_TOKEN PIXELFED_URL PIXELFED_TOKEN \
                      TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
               if [ -n "${!v:-}" ]; then printf '%s=%s\n' "$v" "${!v}"; fi
             done

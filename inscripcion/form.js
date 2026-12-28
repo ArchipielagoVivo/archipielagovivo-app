@@ -88,6 +88,10 @@
         const details = el('details', { class: 'av-group', open: field.collapsed ? null : true },
           el('summary', { text: field.label }),
           field.help ? el('p', { class: 'av-group-help', text: field.help }) : null,
+          field.links ? el('p', { class: 'av-group-help av-group-links' },
+            field.links.label + ' ',
+            field.links.items.flatMap((l, i) => [i ? ' · ' : '',
+              el('a', { href: l.href, target: '_blank', rel: 'noopener', text: l.label })])) : null,
           el('div', { class: 'av-group-body' }, field.fields.map(renderField))
         );
         return details;
@@ -652,9 +656,24 @@
 
   // Redes donde la difusión publica y menciona automáticamente (por API).
   // El resto solo se muestran como enlaces en la ficha.
-  const NETWORK_NAMES = { bsky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram' };
+  const NETWORK_NAMES = { bsky: 'Bluesky', mastodon: 'Mastodon', pixelfed: 'Pixelfed', telegram: 'Telegram' };
+  const PROPRIETARY_NOTE = 'Estas redes son propiedad de empresas y no son libres ni abiertas. ' +
+    'Al publicar en ellas conservas la autoría, pero les concedes una licencia amplia (mundial, gratuita y, ' +
+    'en casi todas, transferible y sublicenciable) para usar tu contenido según sus condiciones; en GitHub se ' +
+    'limita a prestar el servicio. Aquí solo enlazamos tu perfil: no publicamos en ellas.';
+  const TERMS = {
+    instagram: 'https://help.instagram.com/581066165581870',
+    facebook: 'https://www.facebook.com/terms.php',
+    threads: 'https://help.instagram.com/769983657850450',
+    whatsapp: 'https://www.whatsapp.com/legal/terms-of-service-eea',
+    x: 'https://x.com/tos',
+    linkedin: 'https://www.linkedin.com/legal/user-agreement',
+    tiktok: 'https://www.tiktok.com/legal/page/eea/terms-of-service/es',
+    youtube: 'https://www.youtube.com/t/terms',
+    github: 'https://docs.github.com/es/site-policy/github-terms/github-terms-of-service'
+  };
   function socialGroups(socials) {
-    const auto = Array.isArray(CFG.autoMentionNetworks) ? CFG.autoMentionNetworks : ['bsky', 'mastodon', 'telegram'];
+    const auto = Array.isArray(CFG.autoMentionNetworks) ? CFG.autoMentionNetworks : ['bsky', 'mastodon', 'pixelfed', 'telegram'];
     const first = auto.map((k) => socials.find((s) => s.name === k)).filter(Boolean);
     const rest = socials.filter((s) => !first.includes(s));
     const names = first.map((s) => s.label || NETWORK_NAMES[s.name] || s.name);
@@ -662,8 +681,11 @@
     const groups = [];
     if (first.length) groups.push({ type: 'group', label: 'Redes donde te mencionamos', fields: first,
       help: `Cuando verifiquemos tu ficha, publicaremos una bienvenida en ${list} y te mencionaremos. Pon tu usuario o el enlace a tu perfil.` });
-    if (rest.length) groups.push({ type: 'group', label: first.length ? 'Otras redes' : 'Redes sociales', collapsed: rest.length > 4, fields: rest,
-      help: first.length ? 'Aparecerán como enlaces en tu ficha del mapa. En estas redes no publicamos de forma automática.' : undefined });
+    if (rest.length) {
+      const terms = rest.map((s) => TERMS[s.name] && { href: TERMS[s.name], label: s.label }).filter(Boolean);
+      groups.push({ type: 'group', label: first.length ? 'Otras redes (de empresas)' : 'Redes sociales', collapsed: rest.length > 4, fields: rest,
+        help: CFG.proprietaryNote || PROPRIETARY_NOTE, links: terms.length ? { label: 'Condiciones de uso:', items: terms } : null });
+    }
     return groups;
   }
 
