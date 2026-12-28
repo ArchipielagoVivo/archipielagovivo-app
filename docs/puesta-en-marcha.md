@@ -98,3 +98,15 @@ configuración.
   con el icono de pendiente y llegar el aviso al equipo.
 - Verificarla en el panel: desaparece el icono y aparecen los anuncios en
   **Difusión**.
+
+## Mantenimiento
+
+- *Supabase keepalive* (lunes y jueves) evita que el proyecto gratuito se
+  pause.
+- *Mantenimiento mensual* (día 1 de cada mes) manda por Brevo un
+  recordatorio con los días que faltan para renovar el token de Supabase y
+  la clave de Brevo, lo que de paso mantiene activa la clave de Brevo, y
+  reactiva los workflows programados para que GitHub no los apague tras 60
+  días sin cambios. Necesita el secreto `MAINTENANCE_EMAIL` (quién recibe
+  el aviso). Al renovar una clave, cambiar el secreto y la fecha en las
+  variables `SUPABASE_TOKEN_EXPIRES` / `BREVO_KEY_EXPIRES`.
