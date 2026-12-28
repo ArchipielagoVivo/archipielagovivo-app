@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <title>Agenda colaborativa | Archipiélago Vivo</title>
+  <meta
+    name="description"
+    content="Agenda colaborativa de Archipiélago Vivo para reunir actividades abiertas, encuentros, charlas, asambleas, talleres y propuestas en las Islas Canarias."
+  />
+
+  <link rel="canonical" href="https://archipielagovivo.org/agenda.html" />
+
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#ffffff" />
+  <script src="/analytics.js" defer></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Inicio de Archipiélago Vivo">
+      Archipiélago Vivo
+    </a>
+
+    <button
+      class="menu-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="main-nav"
+    >
+      <span class="sr-only">Abrir menú</span>
+      ☰
+    </button>
+
+    <nav id="main-nav" class="main-nav" aria-label="Navegación principal">
+      <a href="/#que-es">Qué es</a>
+      <a href="/map/">Mapa</a>
+      <a href="/agenda.html" aria-current="page">Agenda</a>
+      <a href="/blog.html">Blog</a>
+      <a href="/inscripcion/">Inscripción</a>
+      <a href="https://tv.archipielagovivo.org/">TV</a>
+      <a href="https://chat.whatsapp.com/HhhMOfygVpe51BZMyk6mzS" target="_blank" rel="noopener noreferrer">Comunidad</a>
+      <a href="#contacto">Contacto</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container narrow">
+        <h1>Agenda colaborativa</h1>
+
+        <p>
+          La agenda de Archipiélago Vivo reunirá actividades abiertas,
+          encuentros, charlas, asambleas, talleres y propuestas vinculadas al
+          cuidado y defensa de las Islas Canarias.
+        </p>
+
+        <p>
+          Estamos construyendo esta agenda de forma colectiva.
+        </p>
+
+        <div class="button-group">
+          <a class="button button-primary" href="/inscripcion/">
+            Inscripción
+          </a>
+          <a class="button button-secondary" href="/map/">
+            Ver el mapa
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-muted">
+      <div class="container">
+        <div class="notice">
+          <h2>Próximamente</h2>
+          <p>
+            Estamos construyendo la agenda colaborativa de Archipiélago Vivo.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="contacto" class="site-footer">
+    <div class="container footer-content">
+      <p><strong>Archipiélago Vivo</strong></p>
+
+      <p><a href="mailto:archipielagovivo@riseup.net">archipielagovivo@riseup.net</a></p>
+
+      <div class="footer-social" aria-label="Redes sociales de Archipiélago Vivo">
+        <a href="https://www.instagram.com/archplgvivo/" target="_blank" rel="me noopener noreferrer">Instagram <span>@archplgvivo</span></a>
+        <a href="https://www.youtube.com/@ArchplgVivo" target="_blank" rel="noopener noreferrer">YouTube <span>@ArchplgVivo</span></a>
+        <a href="https://bsky.app/profile/archplgvivo.bsky.social" target="_blank" rel="me noopener noreferrer">Bluesky <span>@archplgvivo.bsky.social</span></a>
+        <a href="https://www.threads.com/@archplgvivo" target="_blank" rel="noopener noreferrer">Threads <span>@archplgvivo</span></a>
+        <a href="https://x.com/ArchplgVivo" target="_blank" rel="noopener noreferrer">X <span>@ArchplgVivo</span></a>
+        <a href="https://mastodon.art/@archplgvivo" target="_blank" rel="me noopener noreferrer">Mastodon.art <span>@archplgvivo</span></a>
+        <a href="https://pixelfed.art/archplgvivo" target="_blank" rel="me noopener noreferrer">Pixelfed.art <span>@archplgvivo</span></a>
+        <a href="https://github.com/ArchipielagoVivo" target="_blank" rel="noopener noreferrer">GitHub <span>ArchipielagoVivo</span></a>
+      </div>
+
+      <p class="footer-community"><a href="https://chat.whatsapp.com/HhhMOfygVpe51BZMyk6mzS" target="_blank" rel="noopener noreferrer">Comunidad de WhatsApp</a></p>
+
+      <nav class="footer-legal" aria-label="Información legal">
+        <a href="/aviso-legal.html">Aviso legal</a>
+        <a href="/privacidad.html">Privacidad</a>
+        <a href="/cookies.html">Cookies y medición</a>
+      </nav>
+
+      <p>Licencia: pendiente de definir</p>
+      <p>© 2026</p>
+    </div>
+  </footer>
+
+  <script>
+    const menuButton = document.querySelector(".menu-toggle");
+    const nav = document.querySelector("#main-nav");
+
+    menuButton.addEventListener("click", () => {
+      const isOpen = menuButton.getAttribute("aria-expanded") === "true";
+      menuButton.setAttribute("aria-expanded", String(!isOpen));
+      nav.classList.toggle("is-open");
+    });
+  </script>
+</body>
+</html>

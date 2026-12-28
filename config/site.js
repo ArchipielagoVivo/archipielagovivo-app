@@ -9,9 +9,9 @@ window.MAPA_CONFIG = {
   siteUrl: 'https://archipielagovivo.org',
   // Mapa nuevo (enlace de «Ver tu ficha» al terminar la inscripción).
   // La dirección de los correos y las redes está en el panel → Ajustes.
-  mapUrl: 'https://archipielagovivo.github.io/archipielagovivo-app/map/',
+  mapUrl: 'https://archipielagovivo.org/map/',
   // Páginas para compartir cada ficha, con su imagen (las genera scripts/fichas).
-  shareUrl: 'https://archipielagovivo.github.io/archipielagovivo-app/ficha/',
+  shareUrl: 'https://archipielagovivo.org/ficha/',
   contactEmail: 'hola@archipielagovivo.org',
   privacyUrl: 'https://archipielagovivo.org/privacidad.html',
   privacyText: 'He leído [cómo cuidan mis datos].',
