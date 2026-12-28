@@ -160,3 +160,8 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
 #ti-dialog[open] { display: flex; flex-direction: column; }
 .ti-body { padding: 1rem; overflow: auto; }
 #ti-frame { width: 100%; height: 58vh; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.imp-scroll select { min-width: 8.5rem; }
+.ti-changes { margin: .3rem 0; padding: 0; list-style: none; }
+.ti-changes label { font-weight: 400; overflow-wrap: anywhere; }
+.ti-changes del { color: #666; }
+.ti-changes ins { text-decoration: none; background: #e3f4e6; }
