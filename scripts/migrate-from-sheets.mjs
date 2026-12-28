@@ -210,7 +210,8 @@ const entities = dataRows.filter((r) => nn(r.entity_id) && nn(r.name)).map((r) =
     contributor_name: nn(r.contributor_creator),
     contributor_email: nn(r.contributor_email),
     created_at: date(r.date_created) || new Date().toISOString(),
-    updated_at: date(r.date_revised) || date(r.date_created) || new Date().toISOString()
+    updated_at: date(r.date_revised) || date(r.date_created) || new Date().toISOString(),
+    content_updated_at: date(r.date_revised) || date(r.date_created) || new Date().toISOString()
   };
   if (truthy(r.name_private)) warnings.push(`${id} ${e.name}: tenía el nombre marcado como privado; el nombre siempre se publica (revisar)`);
   if (!loc) warnings.push(`${id} ${e.name}: sin ubicación reconocible (${e.location_text || 'vacía'})`);

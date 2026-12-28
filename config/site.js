@@ -45,6 +45,11 @@ window.MAPA_CONFIG = {
       { slug: 'la-graciosa', label: 'La Graciosa' },
       { slug: 'canarias', label: 'Toda Canarias' }
     ],
+    // Filtros del mapa por campos de la ficha, además de «Qué» y «Dónde».
+    filters: [
+      { key: 'needs', label: 'Necesidades' },
+      { key: 'offers', label: 'Ofrecimientos' }
+    ],
     spreadMeters: { locality: 350, area: 3000, region: 15000 }
   },
 
