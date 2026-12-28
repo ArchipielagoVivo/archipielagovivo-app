@@ -36,7 +36,7 @@ async function toWebp(raw) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export function initTeamItems({ sb, esc, flash, bucket, getTypes, open }) {
+export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge }) {
   const $ = (sel) => document.querySelector(sel);
   const dialog = $('#ti-dialog'), mailForm = $('#ti-mail');
   let rows = [], saved = {}, chosen = [], previewed = 0;
@@ -128,6 +128,7 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open }) {
       same: changes.length ? 'Ya existe. Se cambia lo marcado; lo vacío en el Excel no borra nada.' : 'Ya existe y no hay nada que cambiar.',
       similar: `Comparte nombre, correo, web o red con «${r.detail}». ${changes.length ? 'Si es la misma, elijan «Actualizar»; si es otra, «Añadir otra».' : 'Si es otra entidad, elijan «Añadir otra».'}`,
       theirs: `«${r.detail}» ya es de la entidad: no se toca desde aquí.`,
+      merged: `Se unió a «${r.detail}»: no hace falta traerla.`,
       repeated: `Se repite en este archivo («${r.detail}»).`
     }[r.match];
     const list = team && changes.length ? `<ul class="ti-changes">${changes.map((c) => `<li><label>
@@ -177,16 +178,38 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open }) {
     render();
   }
 
+  const SHOW = {
+    mail: (r) => r.contributor_email, nomail: (r) => !r.contributor_email, unsent: canWrite, nologo: (r) => !r.img
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name, 'es');
+  const SORT = {
+    name: byName,
+    mail: (a, b) => !a.contributor_email - !b.contributor_email || byName(a, b),
+    nomail: (a, b) => !b.contributor_email - !a.contributor_email || byName(a, b),
+    nologo: (a, b) => !b.img - !a.img || byName(a, b)
+  };
+  for (const s of ['#ti-show', '#ti-sort']) $(s).addEventListener('change', () => render());
+
   function render() {
+    const seen = rows.filter(SHOW[$('#ti-show').value] || (() => true));
+    if (SORT[$('#ti-sort').value]) seen.sort(SORT[$('#ti-sort').value]);
+    // Lo que estaba marcado y sigue a la vista, sigue marcado.
+    const on = new Set([...document.querySelectorAll('#ti-list input:checked')].map((c) => c.value));
+    $('#ti-count').textContent = rows.length ? `${seen.length} de ${rows.length} fichas · ${rows.filter((r) => r.contributor_email).length} con correo` : '';
+    if (rows.length && !seen.length) {
+      $('#ti-list').innerHTML = '<p class="hint">Ninguna ficha cumple ese filtro.</p>';
+      count();
+      return;
+    }
     $('#ti-list').innerHTML = rows.length ? `<div class="imp-scroll"><table class="table">
       <thead><tr><th>Escribir</th><th>Entidad</th><th>Respuesta</th><th>Correo</th><th></th></tr></thead><tbody>
-      ${rows.map((r) => `<tr>
-        <td><input type="checkbox" value="${esc(r.id)}" aria-label="Escribir a ${esc(r.name)}" ${canWrite(r) ? '' : 'disabled'}></td>
+      ${seen.map((r) => `<tr>
+        <td><input type="checkbox" value="${esc(r.id)}" aria-label="Escribir a ${esc(r.name)}" ${canWrite(r) ? (on.has(r.id) ? 'checked' : '') : 'disabled'}></td>
         <td><button type="button" class="linklike" data-open="${esc(r.id)}">${esc(r.name)}</button><br><small>${esc([r.locality, r.area].filter(Boolean).join(', '))}${r.img ? '' : ' · sin logo'}</small></td>
         <td>${esc(state(r))}</td>
         <td>${r.link?.sent_at ? `Escrito el ${esc(date(r.link.sent_at))}<br><small>${esc(r.link.sent_to)}</small>`
           : r.contributor_email ? `Sin escribir<br><small>${esc(r.contributor_email)}</small>` : 'Falta el correo'}</td>
-        <td><button type="button" class="danger" data-delete="${esc(r.id)}">Borrar</button></td></tr>`).join('')}
+        <td><button type="button" data-merge="${esc(r.id)}">Fusionar</button> <button type="button" class="danger" data-delete="${esc(r.id)}">Borrar</button></td></tr>`).join('')}
       </tbody></table></div>` : '<p class="hint">Todavía no hay ninguna.</p>';
     count();
   }
@@ -200,6 +223,7 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open }) {
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.open) { open(b.dataset.open); return; }
+    if (b.dataset.merge) { merge(b.dataset.merge); return; }
     const r = rows.find((x) => x.id === b.dataset.delete);
     if (!r || !confirm(`¿Borrar la ficha de «${r.name}» y su imagen? No se puede deshacer, y no volverá a entrar con otro Excel.`)) return;
     b.disabled = true;

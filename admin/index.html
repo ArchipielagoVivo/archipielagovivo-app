@@ -58,10 +58,15 @@
           <option value="verified">Verificadas</option>
           <option value="hidden">Ocultas o archivadas</option>
           <option value="rejected">Rechazadas</option>
-          <option value="all">Todas</option>
+          <option value="all">Todas, sin ocultas ni rechazadas</option>
         </select>
         <select id="list-type" aria-label="Tipo" hidden></select>
         <button id="new-entity" class="primary">+ Añadir a mano</button>
+      </div>
+      <p id="list-msg" class="msg" role="status"></p>
+      <div id="list-bulk" class="bulk" hidden>
+        <label class="check"><input type="checkbox" id="bulk-all"> Marcar todas</label>
+        <button type="button" id="bulk-delete" class="danger" disabled>Eliminar las marcadas…</button>
       </div>
       <div id="list" class="grid" aria-live="polite"></div>
     </section>
@@ -169,6 +174,23 @@
       </div>
       <div class="card">
         <h2>Fichas de oficio</h2>
+        <div class="toolbar">
+          <select id="ti-show" aria-label="Qué fichas ver">
+            <option value="">Todas</option>
+            <option value="mail">Con correo</option>
+            <option value="nomail">Sin correo</option>
+            <option value="unsent">Con correo y sin escribir</option>
+            <option value="nologo">Sin logo</option>
+          </select>
+          <select id="ti-sort" aria-label="Ordenar">
+            <option value="">Las más nuevas primero</option>
+            <option value="name">Por nombre</option>
+            <option value="mail">Con correo primero</option>
+            <option value="nomail">Sin correo primero</option>
+            <option value="nologo">Sin logo primero</option>
+          </select>
+          <span id="ti-count" class="hint" role="status"></span>
+        </div>
         <div id="ti-list"></div>
         <button type="button" id="ti-preview" class="primary">Ver el correo antes de enviarlo</button>
         <span id="ti-msg" class="msg" role="status"></span>
@@ -258,6 +280,8 @@
       </div>
       <footer class="ed-foot">
         <span id="ed-msg" class="msg" role="status"></span>
+        <button type="button" id="ed-delete" class="danger" hidden>Eliminar para siempre…</button>
+        <button type="button" id="ed-merge" hidden>Fusionar…</button>
         <button type="button" id="ed-reject" class="danger">Rechazar ficha</button>
         <button type="button" id="ed-hide">Ocultar ficha</button>
         <button type="button" id="ed-save">Guardar</button>
@@ -280,6 +304,39 @@
       <span id="ti-send-msg" class="msg" role="status"></span>
       <button type="button" data-ti="close">Cerrar</button>
       <button type="button" id="ti-send" class="primary"></button>
+    </footer>
+  </dialog>
+
+  <dialog id="mg-dialog" aria-labelledby="mg-title">
+    <header class="ed-head">
+      <h2 id="mg-title">Fusionar dos fichas</h2>
+      <button type="button" class="ghost" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="ti-body">
+      <label>¿Con cuál? <select id="mg-other"></select></label>
+      <div id="mg-body"></div>
+    </div>
+    <footer class="ed-foot">
+      <span id="mg-msg" class="msg" role="status"></span>
+      <button type="button" data-close>Cancelar</button>
+      <button type="button" id="mg-go" class="primary" disabled>Fusionar</button>
+    </footer>
+  </dialog>
+
+  <dialog id="del-dialog" aria-labelledby="del-title">
+    <header class="ed-head">
+      <h2 id="del-title"></h2>
+      <button type="button" class="ghost" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="ti-body">
+      <p><strong>No se puede deshacer.</strong> Se borran los datos, la imagen, los permisos y las bienvenidas pendientes. Lo que ya se publicó en redes sigue allí, y si alguna salía en el borrador del boletín hay que rehacerlo.</p>
+      <ul id="del-list" class="del-list"></ul>
+      <label class="check"><input type="checkbox" id="del-block"> Que no vuelvan a entrar con el Excel de fichas de oficio.</label>
+    </div>
+    <footer class="ed-foot">
+      <span id="del-msg" class="msg" role="status"></span>
+      <button type="button" data-close>Cancelar</button>
+      <button type="button" id="del-go" class="danger"></button>
     </footer>
   </dialog>
 

@@ -108,6 +108,10 @@ Lo hace el workflow *Desplegar Supabase* (ver [puesta-en-marcha.md](puesta-en-ma
 
 - Ocultar una ficha: `status = 'hidden'` (desaparece del mapa).
 - Rechazarla: `verification_status = 'rejected'`.
+- Eliminarla para siempre: solo si está oculta, archivada o rechazada. En el panel,
+  desde la ficha o marcando varias en los filtros «Ocultas o archivadas» y
+  «Rechazadas», donde se ve el motivo de cada una. Lo hace `delete_hidden_items`,
+  solo para administración; la base de datos no deja borrar una ficha visible.
 - No mostrar pendientes en el mapa: `settings.show_unverified = false`.
 
 ## Cada quien cambia su ficha
@@ -179,6 +183,10 @@ cada logo y dice por qué falla el que no se puede traer.
 - El correo de contacto no se publica.
 - Mientras nadie responde no hay permisos: la ficha no entra en la difusión, el
   boletín ni la TV.
+- Dos fichas de la misma entidad se unen con «Fusionar», dato a dato. Desaparece
+  siempre una de oficio sin respuesta; si la otra es de la entidad, se queda con
+  sus permisos y su acceso. Los enlaces de la que desaparece llevan a la que
+  queda, y el Excel no la vuelve a crear.
 - Para dejar de mostrarlas todas: panel → Ajustes, o `settings.show_team_added = false`.
 - El Excel se genera con `python3 scripts/plantilla-entidades.py`. Si cambian
   las opciones de los tipos o los municipios, hay que generarlo otra vez.

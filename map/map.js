@@ -723,12 +723,18 @@
     // ?id=… (y los antiguos ?entity= / ?feature=) abren la ficha.
     const params = new URLSearchParams(location.search);
     const wanted = params.get('id') || params.get('item') || params.get('entity') || params.get('feature');
-    if (wanted) {
-      const hit = all.find(function (i) { return i.e.id === wanted.toUpperCase(); });
+    const openId = function (id) {
+      const hit = all.find(function (i) { return i.e.id === id.toUpperCase(); });
       if (hit) {
         openCard(hit);
         reveal(hit);
       }
+      return !!hit;
+    };
+    // Si se unió a otra ficha, se abre esa.
+    if (wanted && !openId(wanted) && !mapCfg.dataUrl) {
+      rest('rpc/merged_into?p_id=' + encodeURIComponent(wanted))
+        .then(function (id) { if (id) openId(id); }).catch(function () {});
     }
   }).catch(function (err) {
     const div = document.createElement('div');
