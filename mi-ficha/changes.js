@@ -8,7 +8,7 @@ const isEmpty = (v) => v === null || v === undefined || v === '' || (Array.isArr
 
 const CONSENTS = {
   publication: 'Permiso para publicar la ficha', contact: 'Permiso para escribirle',
-  whatsapp: 'Entrar en la comunidad de WhatsApp', newsletter: 'Recibir las novedades por correo',
+  whatsapp: 'Entrar en la comunidad de WhatsApp', telegram: 'Entrar en la comunidad de Telegram', newsletter: 'Recibir las novedades por correo',
   youtube: 'Subir una copia de su vídeo a YouTube'
 };
 

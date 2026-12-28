@@ -182,20 +182,32 @@ async function notifyVerifiers(e: Entity): Promise<void> {
   await sendMail(to, subject, html, text);
 }
 
-// Enlace a la comunidad de WhatsApp si la persona lo pidió en el formulario.
-async function whatsappInvite(entityId: string): Promise<string | null> {
+// Enlaces a la comunidad si la persona lo pidió en el formulario: Telegram
+// (canal de avisos y grupo de bienvenida de la comunidad) o, para permisos antiguos, WhatsApp.
+type Invite = { label: string; links: Array<{ text: string; url: string }> };
+async function communityInvite(entityId: string): Promise<Invite | null> {
   try {
     const admin = createClient(env('SUPABASE_URL'), serviceKey(), {
       auth: { persistSession: false }
     });
-    const [{ data: consent }, { data: settings }] = await Promise.all([
-      admin.from('consents').select('status').eq('item_id', entityId).eq('purpose', 'whatsapp')
-        .order('granted_at', { ascending: false }).limit(1).maybeSingle(),
-      admin.from('settings').select('whatsapp_invite_url').maybeSingle()
+    const [{ data: consents }, { data: settings }] = await Promise.all([
+      admin.from('consents').select('purpose, status, granted_at').eq('item_id', entityId)
+        .in('purpose', ['telegram', 'whatsapp']).order('granted_at', { ascending: false }),
+      admin.from('settings').select('*').maybeSingle()
     ]);
-    return consent?.status === 'granted' && settings?.whatsapp_invite_url
-      ? String(settings.whatsapp_invite_url)
-      : null;
+    const granted = (purpose: string) =>
+      (consents ?? []).find((c: any) => c.purpose === purpose)?.status === 'granted';
+    if (granted('telegram')) {
+      const links = [
+        settings?.telegram_group_url && { text: 'el grupo de bienvenida, desde el que se llega a los demás chats', url: String(settings.telegram_group_url) },
+        settings?.telegram_channel_url && { text: 'el canal, para los avisos', url: String(settings.telegram_channel_url) }
+      ].filter(Boolean) as Invite['links'];
+      return links.length ? { label: 'Telegram', links } : null;
+    }
+    if (granted('whatsapp') && settings?.whatsapp_invite_url) {
+      return { label: 'WhatsApp', links: [{ text: 'la comunidad', url: String(settings.whatsapp_invite_url) }] };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -203,7 +215,7 @@ async function whatsappInvite(entityId: string): Promise<string | null> {
 
 async function confirmToContributor(e: Entity): Promise<void> {
   if (env('SEND_CONFIRMATION') !== 'true' || !e.contributor_email) return;
-  const invite = await whatsappInvite(e.id);
+  const invite = await communityInvite(e.id);
 
   const owner = env('OWNER_URL');
   const name = e.name || 'tu ficha';
@@ -217,7 +229,10 @@ async function confirmToContributor(e: Entity): Promise<void> {
     owner
       ? `Si quieres cambiar algo o retirarla, entra con este mismo correo en ${owner}`
       : 'Si quieres cambiar algo o retirarla, responde a este correo indicando el código.',
-    invite ? `\nComo pediste, este es el enlace para unirte a la comunidad de WhatsApp: ${invite}` : '',
+    invite
+      ? `\nComo pediste, ${invite.links.length > 1 ? 'estos son los enlaces' : 'este es el enlace'} para unirte a la comunidad de ${invite.label}:\n` +
+        invite.links.map((l) => `- ${l.text}: ${l.url}`).join('\n')
+      : '',
     '',
     SITE_NAME
   ].join('\n');
@@ -228,7 +243,8 @@ async function confirmToContributor(e: Entity): Promise<void> {
     ${owner
       ? `<p>Si quieres cambiar algo o retirarla, entra con este mismo correo en <a href="${escapeHtml(owner)}">Mi ficha</a>.</p>`
       : '<p>Si quieres cambiar algo o retirarla, responde a este correo indicando el código.</p>'}
-    ${invite ? `<p>Como pediste, aquí tienes el enlace para <a href="${escapeHtml(invite)}">unirte a la comunidad de WhatsApp</a>.</p>` : ''}
+    ${invite ? `<p>Como pediste, aquí tienes ${invite.links.length > 1 ? 'los enlaces' : 'el enlace'} para unirte a la comunidad de ${escapeHtml(invite.label)}:</p>
+    <ul>${invite.links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.text)}</a></li>`).join('')}</ul>` : ''}
     <p>${escapeHtml(SITE_NAME)}</p>`;
 
   await sendMail([e.contributor_email], subject, html, text);
