@@ -1,6 +1,6 @@
 -- Ajustes de difusión de Archipiélago Vivo (ejecutar tras las migraciones).
 update public.settings set
-  public_map_url          = 'https://archipielagovivo.github.io/archipielagovivo-app/map/',
+  public_map_url          = 'https://archipielagovivo.org/map/',
   social_timezone         = 'Atlantic/Canary',
   social_post_hour        = 10,
   newsletter_interval_days = 14,

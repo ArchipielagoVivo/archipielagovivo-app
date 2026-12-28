@@ -214,7 +214,8 @@ export async function generar({ salida, cfg, datos, version = '' }) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const opcion = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
   const cfg = await leerConfig();
-  const version = process.env.GITHUB_SHA ?? '';
+  // La web junta este repositorio y www: un cambio en cualquiera se publica.
+  const version = [process.env.GITHUB_SHA, process.env.WWW_SHA].filter(Boolean).join('-');
   const datos = await leerDatos(cfg, opcion('--datos'));
 
   if (process.argv.includes('--comprobar')) {
