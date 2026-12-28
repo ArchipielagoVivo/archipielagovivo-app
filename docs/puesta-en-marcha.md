@@ -134,6 +134,5 @@ configuración.
   Brevo. El workflow reactiva además los workflows programados para que
   GitHub no los apague tras 60 días sin cambios.
 - Las tareas están en la tabla `maintenance_tasks` (migración 0007):
-  renovar el token de Supabase, la clave de Brevo y la de Pixelfed
-  (migración `20261228163800`), las tres con fecha 28/12/2027. La de
-  Pixelfed se renueva con OAuth: pasos en `docs/renovar-pixelfed.md`. Quién recibe los avisos: secreto `MAINTENANCE_EMAIL`.
+  renovar el token de Supabase y la clave de Brevo, ambas con fecha
+  28/12/2027. Quién recibe los avisos: secreto `MAINTENANCE_EMAIL`.

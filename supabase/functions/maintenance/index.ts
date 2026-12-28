@@ -102,7 +102,7 @@ function taskBlock(t: Task, today: string): { html: string; text: string } {
     html: `<div style="border:1px solid ${urgent ? '#d9822b' : '#ccc'};border-radius:8px;padding:12px 16px;margin:12px 0">
   <p style="margin:0 0 4px"><strong>${esc(t.label)}</strong></p>
   <p style="margin:0 0 8px">Fecha límite: ${fmt(t.due_date)} · <strong>${esc(stateText(left))}</strong></p>
-  ${t.instructions ? `<p style="margin:0 0 8px;color:#444;white-space:pre-line">${esc(t.instructions)}</p>` : ''}
+  ${t.instructions ? `<p style="margin:0 0 8px;color:#444">${esc(t.instructions)}</p>` : ''}
   ${link ? `<p style="margin:0"><a href="${esc(link)}" style="display:inline-block;background:#0f5c6e;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">Ya está hecho</a></p>` : ''}
 </div>`,
     text: `- ${t.label}\n  Fecha límite: ${fmt(t.due_date)} (${stateText(left)})\n` +

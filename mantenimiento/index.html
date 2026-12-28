@@ -51,7 +51,7 @@
       box.innerHTML =
         '<p><strong>' + esc(info.label) + '</strong></p>' +
         '<p>Fecha límite: ' + fmt(info.due_date) + ' · ' + esc(state) + '</p>' +
-        (info.instructions ? '<p class="muted" style="white-space:pre-line">' + esc(info.instructions) + '</p>' : '') +
+        (info.instructions ? '<p class="muted">' + esc(info.instructions) + '</p>' : '') +
         '<label for="due">Nueva fecha de caducidad</label>' +
         '<input id="due" type="date" value="' + esc(info.suggested_due) + '">' +
         '<p class="muted">La que te indique el servicio al crear la clave nueva.</p>' +
