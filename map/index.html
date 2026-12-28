@@ -14,9 +14,23 @@
   <header class="mv-header">
     <a class="mv-brand" id="mv-brand" href="#"><img id="mv-logo" alt=""><span id="mv-name"></span></a>
     <input id="mv-search" type="search" placeholder="Buscar en el mapa…" aria-label="Buscar en el mapa">
+    <button type="button" id="mv-filters-toggle" class="mv-filters-toggle" aria-expanded="false" aria-controls="mv-filters">Filtros<span id="mv-filters-n" class="mv-badge" hidden></span></button>
     <span id="mv-count" class="mv-count" aria-live="polite"></span>
   </header>
-  <main id="map" aria-label="Mapa"></main>
+  <main class="mv-stage">
+    <div id="map" role="region" aria-label="Mapa"></div>
+    <section id="mv-filters" class="mv-filters" aria-label="Filtros" hidden>
+      <div id="mv-filter-groups"></div>
+      <div class="mv-filters-foot">
+        <button type="button" id="mv-filters-clear" class="mv-link" disabled>Quitar filtros</button>
+        <button type="button" id="mv-filters-done" class="mv-done"></button>
+      </div>
+    </section>
+  </main>
+  <dialog id="mv-card" class="mv-card" aria-labelledby="mv-card-title">
+    <button type="button" id="mv-card-close" class="mv-close" aria-label="Cerrar la ficha" title="Cerrar">×</button>
+    <div id="mv-card-body" class="mv-card-body"></div>
+  </dialog>
   <script src="../config/site.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
