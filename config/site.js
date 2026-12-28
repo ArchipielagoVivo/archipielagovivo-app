@@ -9,6 +9,7 @@ window.MAPA_CONFIG = {
   siteUrl: 'https://archipielagovivo.org',
   contactEmail: '',
   privacyUrl: 'https://archipielagovivo.org/privacidad.html',
+  privacyText: 'He leído [cómo cuidan mis datos].',
   formTypes: ['persona', 'entidad'],
   locale: 'es',
 
@@ -57,11 +58,17 @@ window.MAPA_CONFIG = {
 
   pendingLabel: 'Pendiente de verificación',
 
+  // Si la ficha trae videopresentación, el permiso de publicación lo dice.
+  consentsWithVideo: {
+    publication: 'Pueden publicar esta información en el mapa y mi videopresentación en Archipiélago Vivo TV, sin lo que he marcado como privado.'
+  },
+
+  // Textos de los permisos del formulario (en «ustedes», como en Canarias).
   consents: {
-    publication: '¿Autorizas la publicación de la información proporcionada en el mapa? Autorizas a Archipiélago Vivo a publicar en el mapa los datos destinados a ser públicos, respetando los campos que hayas indicado como privados.',
-    contact: '¿Podemos contactar contigo sobre tu registro?',
-    whatsapp: '¿Quieres formar parte de la comunidad de Archipiélago Vivo en WhatsApp?',
-    newsletter: '¿Quieres recibir el correo de Archipiélago Vivo cada dos semanas?',
-    youtube: 'Si el vídeo no está alojado en YouTube, ¿nos autorizas a subir una copia al canal de Archipiélago Vivo?'
+    publication: 'Pueden publicar esta información en el mapa, sin lo que he marcado como privado.',
+    contact: 'Escríbanme si tienen dudas sobre mi ficha.',
+    whatsapp: 'Quiero entrar en la comunidad de WhatsApp de Archipiélago Vivo.',
+    newsletter: 'Quiero recibir las novedades por correo cada dos semanas.',
+    youtube: 'Pueden subir una copia de mi videopresentación a su canal de YouTube.'
   }
 };

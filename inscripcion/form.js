@@ -56,6 +56,14 @@
     return node;
   }
 
+  // «Texto con [enlace]» → texto + <a>. Todo como texto plano.
+  function linkedText(text, href) {
+    const m = String(text).match(/^(.*)\[(.+?)\](.*)$/);
+    if (!m) return el('span', { class: 'av-consent-text', text });
+    return el('span', { class: 'av-consent-text' }, m[1],
+      el('a', { href, target: '_blank', rel: 'noopener', text: m[2] }), m[3]);
+  }
+
   const optionValue = (o) => (typeof o === 'string' ? o : o.value);
   const optionLabel = (o) => (typeof o === 'string' ? o : o.label);
 
@@ -68,7 +76,7 @@
 
   const allFields = () =>
     formConfig.steps.flatMap((s) =>
-      s.fields.flatMap((f) => (f.type === 'group' ? f.fields : [f]))
+      s.fields.flatMap((f) => (f.type === 'group' || f.type === 'section' ? f.fields : [f]))
     );
 
   /* ---------------------------------------------------------------
@@ -77,13 +85,29 @@
 
   function renderField(field) {
     const id = 'f-' + field.name;
-    const help = field.help ? el('p', { class: 'av-help', id: id + '-help', text: field.help }) : null;
+    const help = field.help ? el('p', { class: 'av-help', id: id + '-help' }, field.help,
+      field.helpLink ? [' ', el('a', { href: field.helpLink.href, target: '_blank', rel: 'noopener', text: field.helpLink.label })] : null) : null;
     const describedBy = field.help ? id + '-help' : null;
     const req = field.required ? el('span', { class: 'av-req', 'aria-hidden': 'true', text: ' *' }) : null;
 
     let control;
 
     switch (field.type) {
+      case 'section':
+        return el('fieldset', { class: 'av-block' },
+          el('legend', { class: 'av-block-title', text: field.label }),
+          field.help ? el('p', { class: 'av-help', text: field.help }) : null,
+          field.fields.map(renderField));
+
+      case 'switch':
+        return el('div', { class: 'av-field av-switch-field', 'data-field': field.name,
+          'data-video-only': field.showIf ? '1' : null },
+          el('label', { class: 'av-switch' },
+            el('input', { type: 'checkbox', role: 'switch', id, name: field.name, value: 'true' }),
+            el('span', { class: 'av-switch-track', 'aria-hidden': 'true' }),
+            el('span', { class: 'av-consent-text', text: field.label })
+          ));
+
       case 'group': {
         const details = el('details', { class: 'av-group', open: field.collapsed ? null : true },
           el('summary', { text: field.label }),
@@ -159,7 +183,7 @@
         return el('div', { class: 'av-field av-consent', 'data-field': field.name },
           el('label', { class: 'av-option' },
             el('input', { type: 'checkbox', id, name: field.name, value: 'true', required: field.required }),
-            el('span', {}, el('span', { class: 'av-consent-text', text: field.label }), req)
+            el('span', {}, field.inlineLink ? linkedText(field.label, field.inlineLink) : el('span', { class: 'av-consent-text', text: field.label }), req)
           ),
           help,
           field.link && !/\{\w+\}/.test(fillConfig(field.link.href))
@@ -400,6 +424,13 @@
       node.querySelectorAll('input,select,textarea').forEach((c) => { c.disabled = !visible; });
     });
 
+    form.querySelectorAll('[data-video-only]').forEach((node) => {
+      const v = String(data.get('video') || '').trim();
+      const visible = v !== '' && !/(^|\/\/|\.)(youtube\.com|youtu\.be)\//i.test(v);
+      node.hidden = !visible;
+      node.querySelectorAll('input').forEach((c) => { c.disabled = !visible; if (!visible) c.checked = false; });
+    });
+
     form.querySelectorAll('[data-show-if-filled]').forEach((node) => {
       const other = node.getAttribute('data-show-if-filled');
       const visible = String(data.get(other) || '').trim() !== '';
@@ -495,6 +526,15 @@
         : `Yo, ${who}, confirmo que la información facilitada de ${what} es correcta y que puedo compartirla (textos, imágenes y enlaces).`;
     }
     span.textContent = text; // texto plano, nunca HTML
+
+    // Con videopresentación, el permiso de publicación incluye la TV.
+    const pub = form.querySelector('[data-field="consent_publication"] .av-consent-text');
+    if (pub) {
+      if (!pub.dataset.base) pub.dataset.base = pub.textContent;
+      const hasVideo = String(form.elements.video?.value || '').trim() !== '';
+      pub.textContent = hasVideo && CFG.consentsWithVideo && CFG.consentsWithVideo.publication
+        ? CFG.consentsWithVideo.publication : pub.dataset.base;
+    }
   }
 
   function go(delta) {
@@ -530,6 +570,8 @@
       if (field.type === 'checkboxes') {
         value = data.getAll(field.name);
         if (!value.length) continue;
+      } else if (field.type === 'switch') {
+        value = data.get(field.name) === 'true'; // apagado = no
       } else if (field.type === 'yesno' || field.type === 'consent') {
         const v = data.get(field.name);
         if (v === null) continue;
@@ -547,6 +589,13 @@
         case 'none': break;
         default: payload.data[field.name] = value;
       }
+    }
+
+    // Texto exacto que se mostró en cada permiso enviado (se guarda con la versión).
+    payload.consent_texts = {};
+    for (const key of Object.keys(payload.consents)) {
+      const node = form.querySelector(`[data-field="consent_${key}"] .av-consent-text`);
+      if (node) payload.consent_texts[key] = node.textContent.trim().slice(0, 2000);
     }
 
     payload.website_confirm = String(data.get('website_confirm') || '');
@@ -749,6 +798,7 @@
         options: f.options,
         required: !!f.required,
         help: f.help,
+        helpLink: f.help_link && /^https:\/\//.test(f.help_link) ? { href: f.help_link, label: f.help_link_label || f.help_link.replace(/^https:\/\//, '') } : null,
         placeholder: f.placeholder || (f.type === 'social' ? SOCIAL_PLACEHOLDER : undefined),
         target: 'data'
       };
@@ -765,27 +815,37 @@
         .map((f) => ({ value: f.key, label: f.label || f.key }))
     ];
 
+    // Permisos: los necesarios para publicar (casillas) y los opcionales
+    // (interruptores, apagados al empezar). Cada uno se guarda por separado.
     const consentTexts = CFG.consents || {};
-    const consentFields = [];
-    consentFields.push({
+    const required = [];
+    required.push({
       name: 'consent_accuracy', target: 'consent', type: 'consent', required: true,
       label: consentTexts.accuracy || 'Confirmo que la información es correcta y que puedo compartirla (textos, imágenes y enlaces).'
     });
     if (type.requires_publication_consent !== false) {
-      consentFields.push({
+      required.push({
         name: 'consent_publication', target: 'consent', type: 'consent', required: true,
-        label: consentTexts.publication || 'Autorizo que se publique en el mapa la información que no he marcado como privada.'
+        label: consentTexts.publication || 'Pueden publicar esta información en el mapa, sin lo que he marcado como privado.'
       });
     }
+    // «He leído cómo cuidan mis datos»: el enlace va dentro de la frase.
+    const privacy = CFG.privacyText || 'He leído [cómo cuidan mis datos].';
+    required.push({
+      name: 'privacy_acknowledged', target: 'none', type: 'consent', required: true,
+      label: CFG.privacyUrl ? privacy : privacy.replace(/[\[\]]/g, ''),
+      inlineLink: CFG.privacyUrl || null
+    });
+    const optional = [];
     for (const [key, text] of Object.entries(consentTexts)) {
       if (['publication', 'accuracy'].includes(key)) continue;
-      consentFields.push({ name: 'consent_' + key, target: 'consent', type: 'yesno', label: text });
+      optional.push({ name: 'consent_' + key, target: 'consent', type: 'switch', label: text,
+        showIf: key === 'youtube' ? 'video_not_youtube' : null });
     }
-    consentFields.push({
-      name: 'privacy_acknowledged', target: 'none', type: 'consent', required: true,
-      label: 'He leído la información sobre protección de datos.',
-      link: CFG.privacyUrl ? { href: CFG.privacyUrl, label: 'Leer política de privacidad' } : null
-    });
+    const consentFields = [
+      { type: 'section', label: 'Para publicar tu ficha', fields: required },
+      ...(optional.length ? [{ type: 'section', label: 'Si te apetece', help: 'Es opcional. Puedes cambiarlo cuando quieras escribiéndonos.', fields: optional }] : [])
+    ];
 
     const steps = [
       {

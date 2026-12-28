@@ -19,7 +19,7 @@ with common as (
     {"key": "url", "label": "Web", "type": "url", "can_be_private": true, "section": "Contacto y enlaces"},
     {"key": "email", "label": "Correo", "type": "email", "can_be_private": true, "section": "Contacto y enlaces"},
     {"key": "phone", "label": "Teléfono", "type": "phone", "can_be_private": true, "section": "Contacto y enlaces"},
-    {"key": "video", "label": "Vídeo", "type": "url", "can_be_private": true, "section": "Contacto y enlaces"},
+    {"key": "video", "label": "Videopresentación", "type": "url", "can_be_private": true, "section": "Contacto y enlaces", "help": "Pega el enlace a un vídeo corto donde te presentes o presentes tu proyecto. Mejor si dura hasta 2 minutos; como máximo, 5. Lo pondremos en Archipiélago Vivo TV. Si no tienes, déjalo en blanco.", "help_link": "https://tv.archipielagovivo.org", "help_link_label": "Ver Archipiélago Vivo TV"},
     {"key": "instagram", "label": "Instagram", "type": "social", "can_be_private": true, "section": "Contacto y enlaces"},
     {"key": "facebook", "label": "Facebook", "type": "social", "can_be_private": true, "section": "Contacto y enlaces"},
     {"key": "bsky", "label": "Bluesky", "type": "social", "can_be_private": true, "section": "Contacto y enlaces"},
