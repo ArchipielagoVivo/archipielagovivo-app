@@ -151,6 +151,7 @@ intro = [
     ('Solo entidades y proyectos, no personas particulares. Y solo información que la propia entidad tenga publicada.', None),
     ('No hay columnas para lo que necesitan u ofrecen, ni para permisos: eso solo puede decirlo la entidad cuando acepte o complete su ficha.', None),
     ('Para subirlo: panel → Fichas de oficio → Excel relleno. Verán un ensayo con los avisos y los posibles duplicados, y nada se guarda hasta que pulsen «Importar».', None),
+    ('Para corregir o completar fichas ya subidas, cambien este Excel y vuelvan a subirlo: el panel enseña qué cambia en cada una. Lo que dejen vacío no borra nada.', None),
     ('No cambien los títulos de las columnas ni el nombre de la hoja «Entidades».', None),
 ]
 r = 1
