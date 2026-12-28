@@ -32,6 +32,13 @@ Repositorio → **Settings → Secrets and variables → Actions → New reposit
 | `BREVO_API_KEY` | Brevo → SMTP & API → API Keys |
 | `MAIL_FROM` | `Archipiélago Vivo <remitente@dominio>` (remitente validado en Brevo) |
 
+Si la clave de Brevo es restringida, necesita lectura y escritura en tres
+recursos: contactos (lista del boletín, altas y bajas), campañas de correo
+(borradores) y correo transaccional (avisos y confirmaciones). Se cambia en
+Brevo → Ajustes → SMTP y API → Claves API → Editar. Si faltan los contactos,
+el borrador se crea igual, pero no entra ningún correo en la lista y el panel
+lo dice al rehacerlo.
+
 Opcionales, cuando se quiera activar cada canal:
 `BSKY_HANDLE` + `BSKY_APP_PASSWORD` (Bluesky → Ajustes → Contraseñas de
 aplicación), `MASTODON_URL` + `MASTODON_TOKEN` (Preferencias → Desarrollo →

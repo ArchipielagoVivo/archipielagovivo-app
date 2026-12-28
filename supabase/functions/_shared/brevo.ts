@@ -34,15 +34,24 @@ export async function syncSignups(db: any, key: string, listIds: number[]): Prom
   return done;
 }
 
+// Por qué no entraron: 'permission' si la clave no puede con los contactos, o
+// el primer código de error de Brevo. Nunca el texto, que puede llevar correos.
+export type ItemContactsResult = {
+  added: number; unsubscribed: number; failed: number; reason: 'permission' | number | null;
+};
+const failReason = (status: number, before: ItemContactsResult['reason']) =>
+  status === 401 || status === 403 ? 'permission' : before ?? status;
+
 // Añade a la lista a quien dio el permiso al inscribir su ficha. Antes mira
 // en Brevo si se dio de baja: a esas direcciones no se las toca.
 // deno-lint-ignore no-explicit-any
 export async function syncItemContacts(db: any, key: string, listIds: number[]) {
-  const out = { added: 0, unsubscribed: 0, failed: 0 };
+  const out: ItemContactsResult = { added: 0, unsubscribed: 0, failed: 0, reason: null };
   if (!key || !listIds.length) return out;
   const { data, error } = await db.rpc('newsletter_item_pending').limit(200);
   if (error) throw error;
-  for (const { email } of data ?? []) {
+  const pending = data ?? [];
+  for (const [i, { email }] of pending.entries()) {
     const found = await brevo(key, 'GET', `/contacts/${encodeURIComponent(email)}?identifierType=email_id`);
     let result = 'added';
     if (found.ok) {
@@ -50,6 +59,9 @@ export async function syncItemContacts(db: any, key: string, listIds: number[]) 
       if (c.emailBlacklisted || (c.listUnsubscribed ?? []).some((id) => listIds.includes(id))) result = 'unsubscribed';
     } else if (found.status !== 404) {
       console.error('brevo contact', found.status, await found.text());
+      out.reason = failReason(found.status, out.reason);
+      // Sin permiso fallarían todos igual: no se sigue preguntando.
+      if (out.reason === 'permission') { out.failed += pending.length - i; break; }
       out.failed++;
       continue;
     }
@@ -57,6 +69,8 @@ export async function syncItemContacts(db: any, key: string, listIds: number[]) 
       const res = await brevo(key, 'POST', '/contacts', { email, listIds, updateEnabled: true });
       if (!res.ok) {
         console.error('brevo contacts', res.status, await res.text());
+        out.reason = failReason(res.status, out.reason);
+        if (out.reason === 'permission') { out.failed += pending.length - i; break; }
         out.failed++;
         continue;
       }
