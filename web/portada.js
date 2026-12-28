@@ -1,9 +1,19 @@
 /*
  * ARCHIPIÉLAGO VIVO · PORTADA
- * Cuántas entidades y personas hay en el mapa. Si no se puede leer, el
- * contador no aparece y el resto de la portada sigue igual.
+ * El toque en el mapa de fondo y cuántas entidades y personas hay en él. Si el
+ * recuento no se puede leer, no aparece y el resto de la portada sigue igual.
  */
 (function () {
+  // Abre el mapa donde se ha tocado. Si el de fondo no ha cargado, vale el enlace.
+  const frame = document.querySelector('.hero-map');
+  document.querySelector('.hero-map-tap').addEventListener('click', function (ev) {
+    const open = frame.contentWindow.openMapAt;
+    if (!open) return;
+    ev.preventDefault();
+    const r = frame.getBoundingClientRect();
+    open(ev.clientX - r.left, ev.clientY - r.top);
+  });
+
   const cfg = window.MAPA_CONFIG;
   const box = document.getElementById('contador');
   if (!cfg || !box) return;
