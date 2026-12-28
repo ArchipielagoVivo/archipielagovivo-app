@@ -960,7 +960,7 @@ async function loadSettings() {
     else el.value = Array.isArray(v) ? v.join(', ') : (v ?? '');
   });
   $('#set-last-sent').textContent = data.newsletter_last_sent_at
-    ? new Date(data.newsletter_last_sent_at).toLocaleString(cfg.locale || 'es') : 'nunca';
+    ? new Date(data.newsletter_last_sent_at).toLocaleString(cfg.locale || 'es') : 'ninguno';
 }
 
 async function saveSettings() {
@@ -1018,6 +1018,14 @@ $('#nl-preview').addEventListener('click', () => withNewsletterButtons(async () 
     (r.contacts_pending ? ` Al rehacer el borrador entrarán en la lista de Brevo ${r.contacts_pending} correos de fichas que pidieron las novedades, menos los que se hayan dado de baja.` : ''));
 }));
 
+function contactsFailure({ failed, reason }) {
+  const n = failed === 1 ? 'No ha entrado en la lista 1 correo' : `No han entrado en la lista ${failed} correos`;
+  if (reason === 'permission') {
+    return ` ${n}: la clave de Brevo no tiene permiso sobre los contactos. En Brevo → Ajustes → SMTP y API → Claves API, editen la clave, pongan los contactos en lectura y escritura, y rehagan el borrador.`;
+  }
+  return ` ${n}: Brevo ha dado un error${reason ? ` (código ${reason})` : ''}. Se reintenta en el siguiente borrador.`;
+}
+
 $('#nl-redo').addEventListener('click', () => {
   if (!confirm('¿Rehacer el borrador de Brevo con esta carta? Se pierde lo que hayan cambiado a mano en Brevo. No se envía a nadie.')) return;
   withNewsletterButtons(async () => {
@@ -1026,7 +1034,7 @@ $('#nl-redo').addEventListener('click', () => {
     if (r.dry_run) throw new Error('El envío está en modo de prueba o falta la clave de Brevo: no se ha cambiado nada.');
     flash($('#nl-msg'), `${r.redone ? 'Borrador rehecho' : 'Borrador creado'} con ${r.entities.length} fichas. Revísenlo y envíenlo desde Brevo → Campañas.` +
       (r.contacts?.added ? ` Han entrado en la lista ${r.contacts.added} correos de fichas que lo pidieron.` : '') +
-      (r.contacts?.failed ? ` Con ${r.contacts.failed} correos ha fallado Brevo; se reintenta en el siguiente borrador.` : '') +
+      (r.contacts?.failed ? contactsFailure(r.contacts) : '') +
       (r.lists ? '' : ' Falta poner en Ajustes la lista de correo a la que va.'), 'ok');
   });
 });

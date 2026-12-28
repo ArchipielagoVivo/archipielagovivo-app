@@ -244,6 +244,8 @@ confirmación le incluye `settings.whatsapp_invite_url`.
   se comprueba en Brevo que no se haya dado de baja. Quien retira el permiso
   en «Mi ficha» sale de la lista en la siguiente pasada de la difusión, que
   puede tardar unas horas. **Ver cómo queda** dice cuántos correos entrarían.
+  Si Brevo no los admite, el panel dice el motivo al rehacer el borrador y se
+  reintenta en el siguiente.
 
 ### Puesta en marcha
 
