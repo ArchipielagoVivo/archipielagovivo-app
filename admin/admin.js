@@ -960,7 +960,7 @@ async function loadSettings() {
     else el.value = Array.isArray(v) ? v.join(', ') : (v ?? '');
   });
   $('#set-last-sent').textContent = data.newsletter_last_sent_at
-    ? new Date(data.newsletter_last_sent_at).toLocaleString(cfg.locale || 'es') : 'nunca';
+    ? new Date(data.newsletter_last_sent_at).toLocaleString(cfg.locale || 'es') : 'ninguno';
 }
 
 async function saveSettings() {
