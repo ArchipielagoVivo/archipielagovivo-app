@@ -97,7 +97,8 @@ guarda nada. Se guarda al pulsar *Importar*. No hace falta ninguna clave.
 - Se puede repetir: no toca las fichas que ya existen ni recupera las que se
   importaron y después se borraron.
 - No envía avisos ni crea anuncios de difusión.
-- Las imágenes siguen enlazadas a `img.archipielagovivo.org`.
+- La imagen es la que preparó el equipo en `img.archipielagovivo.org`. Si no hay,
+  la del enlace que dio la persona, siempre que se pueda mostrar.
 
 Ese archivo tiene datos personales: no se sube a ningún repositorio.
 
