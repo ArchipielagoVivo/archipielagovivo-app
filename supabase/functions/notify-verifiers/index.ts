@@ -230,7 +230,7 @@ async function confirmToContributor(e: Entity): Promise<void> {
       ? `Si quieres cambiar algo o retirarla, entra con este mismo correo en ${owner}`
       : 'Si quieres cambiar algo o retirarla, responde a este correo indicando el código.',
     invite
-      ? `\nComo pediste, estos son los enlaces para unirte a la comunidad de ${invite.label}:\n` +
+      ? `\nComo pediste, ${invite.links.length > 1 ? 'estos son los enlaces' : 'este es el enlace'} para unirte a la comunidad de ${invite.label}:\n` +
         invite.links.map((l) => `- ${l.text}: ${l.url}`).join('\n')
       : '',
     '',
@@ -243,7 +243,7 @@ async function confirmToContributor(e: Entity): Promise<void> {
     ${owner
       ? `<p>Si quieres cambiar algo o retirarla, entra con este mismo correo en <a href="${escapeHtml(owner)}">Mi ficha</a>.</p>`
       : '<p>Si quieres cambiar algo o retirarla, responde a este correo indicando el código.</p>'}
-    ${invite ? `<p>Como pediste, aquí tienes los enlaces para unirte a la comunidad de ${escapeHtml(invite.label)}:</p>
+    ${invite ? `<p>Como pediste, aquí tienes ${invite.links.length > 1 ? 'los enlaces' : 'el enlace'} para unirte a la comunidad de ${escapeHtml(invite.label)}:</p>
     <ul>${invite.links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.text)}</a></li>`).join('')}</ul>` : ''}
     <p>${escapeHtml(SITE_NAME)}</p>`;
 
