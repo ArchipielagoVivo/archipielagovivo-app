@@ -103,10 +103,14 @@ configuración.
 
 - *Supabase keepalive* (lunes y jueves) evita que el proyecto gratuito se
   pause.
-- *Mantenimiento mensual* (día 1 de cada mes) manda por Brevo un
-  recordatorio con los días que faltan para renovar el token de Supabase y
-  la clave de Brevo, lo que de paso mantiene activa la clave de Brevo, y
-  reactiva los workflows programados para que GitHub no los apague tras 60
-  días sin cambios. Necesita el secreto `MAINTENANCE_EMAIL` (quién recibe
-  el aviso). Al renovar una clave, cambiar el secreto y la fecha en las
-  variables `SUPABASE_TOKEN_EXPIRES` / `BREVO_KEY_EXPIRES`.
+- *Mantenimiento* (cada día) llama a la función `maintenance`, que avisa
+  por correo (Brevo) de las claves por renovar: 30, 15 y 7 días antes y,
+  desde ahí, cada día hasta que se pulsa **Ya está hecho** en el correo.
+  Ese botón abre `mantenimiento/`, donde se confirma y se pone la nueva
+  fecha de caducidad; abrir el enlace no marca nada por sí solo. El día 1
+  de cada mes llega también un resumen, que mantiene activa la clave de
+  Brevo. El workflow reactiva además los workflows programados para que
+  GitHub no los apague tras 60 días sin cambios.
+- Las tareas están en la tabla `maintenance_tasks` (migración 0007):
+  renovar el token de Supabase y la clave de Brevo, ambas con fecha
+  28/12/2027. Quién recibe los avisos: secreto `MAINTENANCE_EMAIL`.

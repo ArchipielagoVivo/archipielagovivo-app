@@ -15,6 +15,7 @@ name: Desplegar Supabase
 #     MAIL_FROM               "Archipiélago Vivo <remitente-validado@dominio>"
 #   Opcionales
 #     VERIFIER_EMAILS         si falta, se avisa al equipo con rol admin o verifier
+#     MAINTENANCE_EMAIL       quién recibe los avisos de renovación de claves
 #     BSKY_HANDLE, BSKY_APP_PASSWORD
 #     MASTODON_URL, MASTODON_TOKEN
 #     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
@@ -78,6 +79,7 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           VERIFIER_EMAILS: ${{ secrets.VERIFIER_EMAILS }}
+          MAINTENANCE_EMAIL: ${{ secrets.MAINTENANCE_EMAIL }}
           BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
           BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
           MASTODON_URL: ${{ secrets.MASTODON_URL }}
@@ -97,8 +99,9 @@ jobs:
             echo "SITE_URL=https://archipielagovivo.org"
             echo "BLOG_URL=https://archipielagovivo.org/blog.html"
             echo "ADMIN_URL=$base/admin/"
+            echo "MAINTENANCE_URL=$base/mantenimiento/"
             echo "NOTIFY_SECRET=$NOTIFY_SECRET"
-            for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS SEND_CONFIRMATION \
+            for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS MAINTENANCE_EMAIL SEND_CONFIRMATION \
                      BSKY_HANDLE BSKY_APP_PASSWORD MASTODON_URL MASTODON_TOKEN \
                      TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
               if [ -n "${!v:-}" ]; then printf '%s=%s\n' "$v" "${!v}"; fi
@@ -110,5 +113,5 @@ jobs:
       - name: Edge Functions
         if: steps.check.outputs.ready == 'true'
         run: |
-          npx --yes supabase@3 functions deploy notify-verifiers announce blog-feed \
+          npx --yes supabase@3 functions deploy notify-verifiers announce blog-feed maintenance \
             --remote="$PROJECT_REF" --use-api --no-verify-jwt --yes
