@@ -27,6 +27,7 @@ for (const [url, archivo] of Object.entries(CON_PIE)) {
     assert.equal(html.match(/id="main-nav"/g).length, 1);
     assert.equal(html.match(/id="contacto"/g).length, 1);
     assert.match(html, /rel="me noopener noreferrer">Mastodon/);
+    assert.doesNotMatch(html, /instagram\.com|youtube\.com|threads\.com|\/\/x\.com|whatsapp\.com|pixelfed\.art/);
     assert.match(html, /sitio\/sitio\.css/);
     assert.match(html, /href="#contacto">Contacto/);
     if (piezas.menu.includes(`href="${url}"`)) assert.match(html, new RegExp(`href="${url}" aria-current="page"`));
