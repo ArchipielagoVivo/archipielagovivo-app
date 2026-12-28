@@ -47,6 +47,10 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-links a:hover { background: var(--mv-primary); color: #fff; }
 .mv-links svg { width: 1.3rem; height: 1.3rem; fill: currentColor; }
 .mv-card h2:focus { outline: none; }
+.mv-dates { display: grid; gap: .15rem; margin: .3rem 0; font-size: .8rem; color: #555; }
+.mv-dates div { display: flex; gap: .4rem; }
+.mv-dates dt::after { content: ":"; }
+.mv-dates dd { margin: 0; }
 .mv-chip { margin: .15rem 0; padding: .3rem .7rem; border: 1px solid var(--mv-primary); border-radius: 999px; background: #fff; color: var(--mv-primary); font: inherit; font-size: .88rem; cursor: pointer; }
 .mv-chip:hover { background: var(--mv-primary); color: #fff; }
 .mv-back { display: block; margin: 0 2.75rem .8rem 0; padding: .35rem 0; border: 0; background: none; color: var(--mv-primary); font: inherit; font-size: .9rem; text-align: left; cursor: pointer; }

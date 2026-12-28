@@ -177,7 +177,12 @@
     }
 
     const share = location.origin + location.pathname + '?id=' + encodeURIComponent(e.id);
-    const verifiedAt = e.verified_at ? new Date(e.verified_at).toLocaleDateString(cfg.locale || 'es') : '';
+    const day = function (d) { return d ? esc(new Date(d).toLocaleDateString(cfg.locale || 'es')) : ''; };
+    const dates = [
+      ['Creación', day(e.created_at)],
+      ['Primera verificación', pending ? '' : day(e.first_verified_at || e.verified_at)],
+      ['Última modificación', day(e.content_updated_at)]
+    ].filter(function (d) { return d[1]; });
     const chip = window.AVPending ? window.AVPending.chipHtml(e) : '';
 
     return '<h2 id="mv-card-title" tabindex="-1">' + esc(e.name) + '</h2>' +
@@ -188,8 +193,11 @@
         return (s.name ? '<h4>' + esc(s.name) + '</h4>' : '') + s.rows.join('');
       }).join('') +
       '<h4>Sobre esta ficha</h4>' +
-      '<p class="mv-about">ID ' + esc(e.id) + ' · ' +
-        (pending ? chip || esc(cfg.pendingLabel || 'Pendiente de verificación') : 'Verificada' + (verifiedAt ? ' el ' + esc(verifiedAt) : '')) + '</p>' +
+      '<p class="mv-about">ID ' + esc(e.id) +
+        (pending ? ' · ' + (chip || esc(cfg.pendingLabel || 'Pendiente de verificación')) : '') + '</p>' +
+      '<dl class="mv-dates">' + dates.map(function (d) {
+        return '<div><dt>' + d[0] + '</dt><dd>' + d[1] + '</dd></div>';
+      }).join('') + '</dl>' +
       '<div class="mv-share"><a href="' + esc(share) + '">Enlace a esta ficha</a></div>';
   };
 
