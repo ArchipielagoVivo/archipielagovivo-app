@@ -1,0 +1,64 @@
+name: Mantenimiento
+
+# Cada día:
+#  1. Llama a la Edge Function `maintenance`, que avisa por correo (Brevo)
+#     de las claves por renovar: 30, 15 y 7 días antes y, desde ahí, cada
+#     día hasta que se marque como hecho con el botón del correo. El día 1
+#     de cada mes manda también un resumen, que mantiene activa la clave de
+#     Brevo (se desactiva tras 90 días sin uso).
+#  2. Vuelve a activar los workflows programados, para que GitHub no los
+#     apague tras 60 días sin cambios en el repositorio.
+#
+# Usa los secretos SUPABASE_PROJECT_REF (o SUPABASE_URL) y NOTIFY_SECRET.
+# Quién recibe los avisos: secreto MAINTENANCE_EMAIL (lo pasa a la función
+# el workflow «Desplegar Supabase»). Las tareas y sus fechas están en la
+# tabla public.maintenance_tasks.
+
+on:
+  schedule:
+    - cron: "0 8 * * *"   # 08:00 UTC (08:00 o 09:00 en Canarias)
+  workflow_dispatch:
+    inputs:
+      monthly:
+        description: "Mandar ya el resumen mensual"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  mantenimiento:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reactivar los workflows programados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in announce.yml supabase-keepalive.yml mantenimiento.yml; do
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable" >/dev/null \
+              && echo "Activo: ${wf}" || echo "::warning::No se pudo reactivar ${wf}"
+          done
+
+      - name: Recordatorios de renovación
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+          MONTHLY: ${{ inputs.monthly }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] && [ -n "${PROJECT_REF:-}" ]; then SUPABASE_URL="https://${PROJECT_REF}.supabase.co"; fi
+          if [ -z "${SUPABASE_URL:-}" ]; then SUPABASE_URL=$(sed -nE "s/^ *supabaseUrl: *'([^']+)'.*/\1/p" config/site.js | grep -v TU-PROYECTO || true); fi
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${NOTIFY_SECRET:-}" ]; then
+            echo "::warning::Faltan SUPABASE_PROJECT_REF o NOTIFY_SECRET: no se comprueba nada."
+            exit 0
+          fi
+          q=""; if [ "${MONTHLY:-false}" = "true" ]; then q="?force=1"; fi
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            -X POST "${SUPABASE_URL%/}/functions/v1/maintenance${q}" \
+            -H "x-notify-secret: ${NOTIFY_SECRET}"
+          echo
