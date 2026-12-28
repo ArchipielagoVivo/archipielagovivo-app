@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Blog · Archipiélago Vivo</title>
   <!--
-    El blog público está en la web principal (repo www, blog.html).
-    Esta página solo redirige allí y conserva ?p=<entrada> y ?tag=<etiqueta>.
-    blog.js, render.js y blog.css siguen aquí: el panel usa render.js para
-    la vista previa y www lleva una copia de los tres.
+    El blog público es /blog.html (web/blog.html). Esta página solo
+    redirige allí y conserva ?p=<entrada> y ?tag=<etiqueta>.
+    blog.js, render.js y blog.css siguen en esta carpeta: los cargan
+    /blog.html y la vista previa del panel.
   -->
   <link rel="canonical" href="https://archipielagovivo.org/blog.html">
   <meta name="robots" content="noindex">
   <script>
-    location.replace('https://archipielagovivo.org/blog.html' + location.search + location.hash);
+    location.replace('/blog.html' + location.search + location.hash);
   </script>
-  <noscript><meta http-equiv="refresh" content="0; url=https://archipielagovivo.org/blog.html"></noscript>
+  <noscript><meta http-equiv="refresh" content="0; url=/blog.html"></noscript>
 </head>
 <body>
-  <p>El blog se ha mudado a <a href="https://archipielagovivo.org/blog.html">archipielagovivo.org/blog.html</a>.</p>
+  <p>El blog se ha mudado a <a href="/blog.html">archipielagovivo.org/blog.html</a>.</p>
 </body>
 </html>
