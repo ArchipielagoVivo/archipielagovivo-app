@@ -104,7 +104,7 @@
         ${out.purposes.includes('community') ? `<h3>La comunidad de Telegram</h3>
           ${hasGroup ? '<p>Entra por el grupo de bienvenida; desde ahí se llega a los demás chats. La invitación es privada: no la publiques, por favor.</p>'
             : '<p>Todavía no tenemos listo el enlace del grupo. Hemos apuntado que quieres entrar.</p>'}
-          <p class="mf-actions">${out.links.map((l) => `<a class="button${l.kind === 'group' ? ' button-primary' : ''}" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${LINKS[l.kind]}</a>`).join('')}</p>
+          <p class="mf-actions">${out.links.map((l) => `<a class="button${l.kind === 'group' ? ' button-primary' : ''}" href="${esc(l.url)}" rel="noreferrer">${LINKS[l.kind]}</a>`).join('')}</p>
           ${hasGroup ? '<p><small>Si lo necesitas otra vez, el enlace de nuestro correo te trae aquí durante 7 días.</small></p>' : ''}` : ''}
         <p>Gracias por acompañarnos.</p>
         ${cfg.mapUrl ? `<p><a href="${esc(cfg.mapUrl)}">Ver el mapa</a></p>` : ''}</div>`;

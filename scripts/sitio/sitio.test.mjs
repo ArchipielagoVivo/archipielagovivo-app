@@ -30,6 +30,7 @@ for (const [url, archivo] of Object.entries(CON_PIE)) {
     assert.doesNotMatch(html, /instagram\.com|youtube\.com|threads\.com|\/\/x\.com|whatsapp\.com|pixelfed\.art/);
     assert.match(html, /sitio\/sitio\.css/);
     assert.match(html, /href="#contacto">Contacto/);
+    assert.match(html, /href="\/?#participar">Participar/);
     if (piezas.menu.includes(`href="${url}"`)) assert.match(html, new RegExp(`href="${url}" aria-current="page"`));
   });
 }
@@ -37,13 +38,17 @@ for (const [url, archivo] of Object.entries(CON_PIE)) {
 test('el mapa lleva el menú, con contacto y privacidad, y no lleva pie', async () => {
   const html = montar(await leer('map/index.html'), piezas, '/map/');
   assert.doesNotMatch(html, /site-footer|<!-- sitio:|data-sin-pie/);
+  assert.match(html, /id="mv-add"[^>]*href="\.\.\/inscripcion\/"/);
   assert.match(html, /href="\/map\/" aria-current="page"/);
   assert.match(html, /href="\/#contacto">Contacto/);
   assert.match(html, /href="\/privacidad\.html">Privacidad/);
 });
 
 test('en la portada, los enlaces a sus secciones no recargan la página', async () => {
-  assert.match(montar(await leer('web/index.html'), piezas, '/'), /href="#que-es">Qué es/);
+  const html = montar(await leer('web/index.html'), piezas, '/');
+  assert.match(html, /href="#que-es">Qué es/);
+  const participar = html.match(/id="participar"[\s\S]*?<\/section>/)[0];
+  for (const url of ['/inscripcion/', '/mi-ficha/', '/boletin/']) assert.ok(participar.includes(`href="${url}"`), url);
 });
 
 test('una pieza que no existe detiene la publicación', () => {

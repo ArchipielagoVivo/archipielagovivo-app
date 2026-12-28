@@ -6,6 +6,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 65px;
 }
 
 body {
@@ -35,22 +36,112 @@ button:focus-visible {
   max-width: 760px;
 }
 
+/* Portada: el mapa de fondo y un velo blanco detrás del texto. El encuadre de las
+   islas (a la derecha o, en pantallas estrechas, debajo) lo pone map/map.js. */
 .hero {
-  min-height: calc(100vh - 65px);
+  position: relative;
+  isolation: isolate;
   display: grid;
-  place-items: center;
-  padding: 4rem 0;
-  background: linear-gradient(180deg, var(--color-soft), #ffffff);
+  align-items: center;
+  min-height: min(calc(100vh - 65px), 860px);
+  padding: 2.5rem 0;
+  background: #aad3df;
 }
 
-.hero h1 {
-  font-size: clamp(2.6rem, 8vw, 6.5rem);
-  line-height: 0.95;
-  letter-spacing: -0.06em;
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, #ffffff 32%, rgba(255, 255, 255, 0) 46%);
+  pointer-events: none;
+}
+
+.hero-map,
+.hero-map-tap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* Con el dedo, el mapa no recibe toques: la página se desplaza y un toque abre el mapa. */
+.hero-map-tap {
+  display: none;
 }
 
 .hero-content {
-  max-width: 900px;
+  position: relative;
+  z-index: 2;
+  width: min(100% - 2rem, 1720px);
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.hero-content > * {
+  max-width: min(35vw, 600px);
+}
+
+.hero-content a {
+  pointer-events: auto;
+}
+
+.hero h1 {
+  font-size: clamp(2.6rem, 5.4vw, 5.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.055em;
+}
+
+.hero-count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  min-height: 3.6rem;
+  margin-bottom: 1.25rem;
+  font-size: 1.1rem;
+}
+
+.hero-count strong {
+  color: var(--color-primary-dark);
+  font-size: 3rem;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.hero-own {
+  margin: 1.1rem 0 0;
+}
+
+.hero-own a {
+  color: var(--color-primary-dark);
+  font-weight: 650;
+}
+
+@media (hover: none), (max-width: 960px) {
+  .hero-map {
+    pointer-events: none;
+  }
+
+  .hero-map-tap {
+    display: block;
+  }
+}
+
+@media (max-width: 960px) {
+  .hero {
+    align-items: start;
+    min-height: 0;
+    padding: 2rem 0 280px;
+  }
+
+  .hero::before {
+    background: linear-gradient(0deg, rgba(255, 255, 255, 0) 230px, #ffffff 330px);
+  }
+
+  .hero-content > * {
+    max-width: 640px;
+  }
 }
 
 .eyebrow {
@@ -86,10 +177,9 @@ h3 {
 }
 
 .hero-text {
-  max-width: 760px;
-  font-size: clamp(1.25rem, 2vw, 1.6rem);
+  font-size: clamp(1.15rem, 1.6vw, 1.4rem);
   color: var(--color-muted);
-  margin-bottom: 2rem;
+  margin-bottom: 1.25rem;
 }
 
 .section {
@@ -138,8 +228,28 @@ h3 {
   max-width: 720px;
 }
 
-.cta {
-  text-align: center;
+.join {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+.join > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.join .join-new {
+  border-color: transparent;
+  background: var(--color-primary);
+}
+
+.join .button {
+  margin-top: auto;
 }
 
 .button-group {
@@ -197,21 +307,13 @@ h3 {
 }
 
 @media (max-width: 900px) {
-  .cards {
-    grid-template-columns: repeat(2, 1fr);
+  .cards,
+  .join {
+    grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 720px) {
-  .hero {
-    min-height: auto;
-    padding: 5rem 0 4rem;
-  }
-
-  .cards {
-    grid-template-columns: 1fr;
-  }
-
   .button {
     width: 100%;
   }

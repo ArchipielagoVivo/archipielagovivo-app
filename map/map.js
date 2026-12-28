@@ -23,14 +23,44 @@
 
   // ---------- Mapa ----------
   const mapCfg = cfg.map || {};
-  const map = L.map('map', { zoomControl: false }).setView(mapCfg.center || [0, 0], mapCfg.zoom || 3);
-  L.control.zoom({ position: 'bottomright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(map);
+  // ?vista=portada: el mapa de fondo de la portada (web/index.html). No se mueve;
+  // al pulsar un marcador o un grupo se abre el mapa completo.
+  const embedded = new URLSearchParams(location.search).get('vista') === 'portada';
+  document.documentElement.classList.toggle('mv-embedded', embedded);
+  const map = L.map('map', {
+    zoomControl: false, scrollWheelZoom: !embedded, dragging: !embedded, doubleClickZoom: !embedded,
+    touchZoom: !embedded, boxZoom: !embedded, keyboard: !embedded
+  });
+  // Hueco que ocupa el texto de la portada: a la izquierda o, en estrecho, arriba.
+  const heroPadding = function () {
+    const s = map.getSize();
+    return s.x > 960 ? [s.x * 0.44, 40] : [16, Math.max(0, s.y - 260)];
+  };
+  const showAll = function () {
+    if (!mapCfg.bounds) return map.setView(mapCfg.center || [0, 0], mapCfg.zoom || 3);
+    // Solo aquí se admiten niveles intermedios: en un móvil, el 7 corta las islas de los extremos.
+    map.options.zoomSnap = 0.25;
+    map.fitBounds(mapCfg.bounds, embedded
+      ? { paddingTopLeft: heroPadding(), paddingBottomRight: [16, 24], animate: false }
+      : { maxZoom: mapCfg.boundsZoom, animate: false });
+    map.options.zoomSnap = 1;
+  };
+  showAll();
+  if (embedded) {
+    map.on('resize', showAll);
+    document.addEventListener('click', function (ev) {
+      const a = ev.target.closest('a[href^="http"]');
+      if (a) a.target = '_top';
+    }, true);
+  }
+  if (!embedded) L.control.zoom({ position: 'bottomright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(map);
   L.tileLayer(mapCfg.tiles.url, {
     maxZoom: mapCfg.maxZoom || 18,
     attribution: mapCfg.tiles.attribution
   }).addTo(map);
 
-  const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45 });
+  const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45, zoomToBoundsOnClick: !embedded });
+  if (embedded) cluster.on('clusterclick', function () { window.top.location.href = new URL('./', location.href).href; });
   map.addLayer(cluster);
 
   const layerDefs = mapCfg.layers || [];
@@ -261,7 +291,8 @@
       '<dl class="mv-dates">' + dates.map(function (d) {
         return '<div><dt>' + d[0] + '</dt><dd>' + d[1] + '</dd></div>';
       }).join('') + '</dl>' +
-      '<div class="mv-share"><a href="' + esc(share) + '">Enlace a esta ficha</a></div>';
+      '<div class="mv-share"><a href="' + esc(share) + '">Enlace a esta ficha</a></div>' +
+      (team ? '' : '<p class="mv-own">¿Es su ficha? <a href="../mi-ficha/">Entren para cambiarla</a>.</p>');
   };
 
   const small = window.matchMedia('(max-width: 760px)');
@@ -688,6 +719,10 @@
       const text = fold([e.name, t.label, e.locality, e.area].concat(values).join(' '));
       const item = { e: e, marker: marker, text: text };
       const show = function () {
+        if (embedded) {
+          window.top.location.href = new URL('?id=' + encodeURIComponent(e.id), location.href).href;
+          return;
+        }
         openCard(item);
         map.panInside(marker.getLatLng(), mapPadding());
       };
