@@ -8,6 +8,10 @@
  *
  * La ficha entra en el mapa al momento como "pendiente de verificación"
  * (verification_status = 'pending') hasta que un verificador la apruebe.
+ *
+ * mi-ficha/ usa este mismo formulario para editar una ficha: con
+ * data-mode="edit" en #inscripcion-form no arranca solo y se abre con
+ * window.AVForm.edit({ item, onSave }).
  */
 
 (() => {
@@ -34,7 +38,8 @@
   let formConfig = null;
   let currentType = null;
   let currentStep = 0;
-  const imageState = { file: null, blob: null, previewUrl: '', warned: false, lowRes: false };
+  let editing = null; // { item, onSave } al editar una ficha existente
+  const imageState = { file: null, blob: null, previewUrl: '', warned: false, lowRes: false, removed: false };
 
   /* ---------------------------------------------------------------
    * Utilidades
@@ -197,7 +202,7 @@
 
       default:
         control = el('input', {
-          id, name: field.name,
+          id, name: field.name, disabled: field.disabled,
           type: ['email', 'url', 'tel', 'number'].includes(field.type) ? field.type : 'text',
           required: field.required, maxlength: field.maxlength, min: field.min, max: field.max,
           placeholder: field.placeholder, 'aria-describedby': describedBy,
@@ -233,8 +238,15 @@
 
   function renderImageField(field, id, req, help) {
     const preview = el('div', { class: 'av-image-preview', hidden: true },
-      el('span', { class: 'av-pending-img' }, el('img', { alt: 'Vista previa de la imagen' })),
-      el('button', { type: 'button', class: 'av-link-button', text: 'Quitar imagen', onclick: clearImage })
+      el('span', { class: editing ? null : 'av-pending-img' }, el('img', { alt: 'Vista previa de la imagen' })),
+      el('button', { type: 'button', class: 'av-link-button', text: 'Quitar imagen', onclick: () => {
+        clearImage();
+        if (editing) {
+          imageState.removed = true;
+          const url = document.getElementById('f-img-url');
+          if (url) url.value = '';
+        }
+      } })
     );
 
     const fileInput = el('input', {
@@ -302,7 +314,7 @@
     const wrapper = preview.closest('.av-field');
     const error = wrapper.querySelector('.av-error');
     error.hidden = true;
-    if (!file) return clearImage();
+    if (!file) { clearImage(); if (editing) showCurrentImage(); return; }
 
     try {
       const { blob, width, height } = await resizeToWebp(file, field.maxSide || 1200);
@@ -334,6 +346,7 @@
       preview.hidden = false;
     } catch (err) {
       clearImage();
+      if (editing) showCurrentImage();
       error.textContent = err.message || 'No se ha podido leer la imagen.';
       error.hidden = false;
     }
@@ -366,7 +379,9 @@
     const steps = formConfig.steps;
 
     const progress = el('ol', { class: 'av-progress', 'aria-label': 'Pasos del formulario' },
-      steps.map((s, i) => el('li', { 'data-step': i, text: s.title }))
+      steps.map((s, i) => el('li', { 'data-step': i }, editing
+        ? el('button', { type: 'button', text: s.title, onclick: () => go(i - currentStep) })
+        : s.title))
     );
 
     const form = el('form', { class: 'av-form', novalidate: true, onsubmit: onSubmit,
@@ -388,7 +403,7 @@
       el('div', { class: 'av-nav' },
         el('button', { type: 'button', class: 'button button-secondary', 'data-action': 'prev', text: 'Atrás', onclick: () => go(-1) }),
         el('button', { type: 'button', class: 'button button-primary', 'data-action': 'next', text: 'Siguiente', onclick: () => go(1) }),
-        el('button', { type: 'submit', class: 'button button-primary', 'data-action': 'submit', text: 'Enviar inscripción' })
+        el('button', { type: 'submit', class: 'button button-primary', 'data-action': 'submit', text: submitLabel() })
       ),
       el('p', { class: 'av-form-error', role: 'alert', hidden: true })
     );
@@ -449,7 +464,7 @@
     });
     root.querySelector('[data-action=prev]').hidden = currentStep === 0;
     root.querySelector('[data-action=next]').hidden = currentStep === last;
-    root.querySelector('[data-action=submit]').hidden = currentStep !== last;
+    root.querySelector('[data-action=submit]').hidden = !editing && currentStep !== last;
   }
 
   function validateStep(index) {
@@ -497,7 +512,7 @@
     if (!box) return;
     const filled = (key) => {
       if (key === 'location') return true;
-      if (key === 'img') return !!imageState.blob || !!String(form.elements.img_url?.value || '').trim();
+      if (key === 'img') return !!imageState.blob || (!!editing && !!editing.item.img && !imageState.removed) || !!String(form.elements.img_url?.value || '').trim();
       const els = [...form.querySelectorAll(`[name="${CSS.escape(key)}"]`)];
       return els.some((e) => (e.type === 'checkbox' || e.type === 'radio') ? e.checked : String(e.value || '').trim() !== '');
     };
@@ -601,6 +616,7 @@
     payload.website_confirm = String(data.get('website_confirm') || '');
     const imgUrl = String(data.get('img_url') || '').trim();
     if (imgUrl) payload.img = imgUrl;
+    else if (editing && imageState.removed) payload.img = null;
     return payload;
   }
 
@@ -666,13 +682,18 @@
       const payload = buildPayload(form);
       const uploaded = await uploadImage();
       if (uploaded) payload.img = uploaded;
+      if (editing) {
+        payload.updated_at = editing.item.updated_at;
+        await editing.onSave(payload);
+        return;
+      }
       const entityId = await submitEntity(payload);
       showSuccess(payload, entityId);
     } catch (err) {
       errorBox.textContent = (err && err.message) || 'Algo ha fallado. Inténtalo de nuevo.';
       errorBox.hidden = false;
       button.disabled = false;
-      button.textContent = 'Enviar inscripción';
+      button.textContent = submitLabel();
     }
   }
 
@@ -690,9 +711,8 @@
               '. La quitaremos en cuanto alguien del equipo la revise.')
           : el('p', { text: 'Como no has autorizado la publicación, la guardamos sin mostrarla en el mapa.' }),
         entityId ? el('p', { class: 'av-help' }, 'Código de tu ficha: ', el('code', { text: String(entityId) })) : null,
-        el('p', { class: 'av-help', text:
-          'Para cambiar algo o retirarla, escríbenos indicando ese código' +
-          (CFG.contactEmail ? ' a ' + CFG.contactEmail : '') + '.' }),
+        el('p', { class: 'av-help' }, 'Para cambiar algo o retirarla, entra en ',
+          el('a', { href: '../mi-ficha/', text: 'Mi ficha' }), ' con el correo que nos has dado.'),
         published ? el('a', { class: 'button button-primary', href: mapUrl, text: entityId ? 'Ver tu ficha en el mapa' : 'Ver el mapa' }) : null
       )
     );
@@ -781,7 +801,7 @@
     return groups;
   }
 
-  function buildFormConfig(type, locations) {
+  function buildFormConfig(type, locations, forEdit = false) {
     const fields = Array.isArray(type.fields) ? type.fields : [];
     const sections = [];
     const bySection = new Map();
@@ -826,13 +846,13 @@
     });
     if (type.requires_publication_consent !== false) {
       required.push({
-        name: 'consent_publication', target: 'consent', type: 'consent', required: true,
+        name: 'consent_publication', target: 'consent', type: forEdit ? 'switch' : 'consent', required: !forEdit,
         label: consentTexts.publication || 'Pueden publicar esta información en el mapa, sin lo que he marcado como privado.'
       });
     }
     // «He leído cómo cuidan mis datos»: el enlace va dentro de la frase.
     const privacy = CFG.privacyText || 'He leído [cómo cuidan mis datos].';
-    required.push({
+    if (!forEdit) required.push({
       name: 'privacy_acknowledged', target: 'none', type: 'consent', required: true,
       label: CFG.privacyUrl ? privacy : privacy.replace(/[\[\]]/g, ''),
       inlineLink: CFG.privacyUrl || null
@@ -844,8 +864,10 @@
         showIf: key === 'youtube' ? 'video_not_youtube' : null });
     }
     const consentFields = [
-      { type: 'section', label: 'Para publicar tu ficha', fields: required },
-      ...(optional.length ? [{ type: 'section', label: 'Si te apetece', help: 'Es opcional. Puedes cambiarlo cuando quieras escribiéndonos.', fields: optional }] : [])
+      { type: 'section', label: 'Para publicar tu ficha', fields: required,
+        help: forEdit && type.requires_publication_consent !== false
+          ? 'Si apagas el permiso de publicación, tu ficha deja de verse enseguida. Puedes volver a encenderlo cuando quieras.' : null },
+      ...(optional.length ? [{ type: 'section', label: 'Si te apetece', help: forEdit ? 'Es opcional.' : 'Es opcional. Puedes cambiarlo cuando quieras en «Mi ficha».', fields: optional }] : [])
     ];
 
     const steps = [
@@ -869,10 +891,12 @@
           { name: 'contributor_name', target: 'top', type: 'text', label: 'Tu nombre',
             help: 'Solo para gestionar la inscripción. No se publica.' },
           { name: 'contributor_email', target: 'top', type: 'email', required: true, label: 'Tu correo electrónico',
-            help: 'Para avisarte y poder verificar la ficha. No se publica.' },
+            disabled: forEdit, help: forEdit
+              ? 'Con este correo entras a editar la ficha. No se publica. Para cambiarlo, escríbenos.'
+              : 'Para avisarte y poder verificar la ficha, y para que puedas editarla. No se publica.' },
           { name: 'private_fields', target: 'private', type: 'checkboxes', options: privatizable,
             label: CFG.privateFieldsTitle || '¿Hay alguna información que nos has dado que no te gustaría que fuese pública?',
-            help: CFG.privateFieldsHelp || `Marca lo que prefieras mantener en privado. Ten en cuenta que puede limitar las formas de contacto de las personas que visitan y usan ${CFG.name || 'el mapa'}.` },
+            help: CFG.privateFieldsHelp || (forEdit ? 'Lo que marques deja de verse en cuanto guardes. ' : '') + `Marca lo que prefieras mantener en privado. Ten en cuenta que puede limitar las formas de contacto de las personas que visitan y usan ${CFG.name || 'el mapa'}.` },
           ...consentFields
         ]
       }
@@ -890,6 +914,87 @@
       el('a', { href: `?tipo=${encodeURIComponent(t.slug)}#formulario`, style: t.color ? `border-left: 6px solid ${t.color}` : null },
         el('h3', {}, t.icon && t.icon.length <= 4 ? t.icon + ' ' : '', t.label || t.slug),
         t.description ? el('p', { text: t.description }) : null)));
+  }
+
+  /* ---------------------------------------------------------------
+   * Edición de una ficha existente (mi-ficha/)
+   * ------------------------------------------------------------- */
+
+  const submitLabel = () => (editing ? 'Guardar cambios' : 'Enviar inscripción');
+
+  const imageUrl = (img) => (/^https?:\/\//i.test(img) ? img
+    : `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${img}`);
+
+  function showCurrentImage() {
+    const preview = root.querySelector('.av-image-preview');
+    if (!preview || !editing.item.img || imageState.removed) return;
+    preview.querySelector('img').src = imageUrl(editing.item.img);
+    preview.hidden = false;
+  }
+
+  function fillForm(item) {
+    const form = root.querySelector('form.av-form');
+    const values = { ...item.data, name: item.name, location: item.location,
+      contributor_name: item.contributor_name, contributor_email: item.contributor_email,
+      private_fields: item.private_fields };
+    for (const [purpose, given] of Object.entries(item.consents || {})) {
+      if (purpose !== 'accuracy') values['consent_' + purpose] = given; // se confirma en cada cambio
+    }
+
+    for (const [name, value] of Object.entries(values)) {
+      if (value === null || value === undefined) continue;
+      const inputs = [...form.querySelectorAll(`[name="${CSS.escape(name)}"]`)];
+      if (!inputs.length) continue;
+      if (inputs[0].type === 'checkbox' || inputs[0].type === 'radio') {
+        const wanted = [].concat(value).map(String);
+        inputs.forEach((i) => { i.checked = wanted.includes(i.value); });
+      } else {
+        inputs[0].value = String(value);
+        // Un valor antiguo que no cumple el formato (p. ej. una web sin https://)
+        // no debe impedir guardar el resto.
+        if (inputs[0].type !== 'text' && inputs[0].tagName === 'INPUT' && !inputs[0].checkValidity()) {
+          inputs[0].type = 'text';
+          inputs[0].value = String(value);
+        }
+      }
+    }
+    showCurrentImage();
+  }
+
+  // Valores guardados que ya no están entre las opciones: se ofrecen igual,
+  // para que guardar otro cambio no los borre.
+  function keepUnlistedOptions(config, item) {
+    for (const f of config.steps.flatMap((s) => s.fields)) {
+      if (f.target !== 'data' || !Array.isArray(f.options)) continue;
+      const known = new Set(f.options.map((o) => String(optionValue(o))));
+      const extra = [].concat(item.data[f.name] ?? []).filter((v) => !known.has(String(v)));
+      if (extra.length) f.options = [...f.options, ...extra];
+    }
+  }
+
+  async function edit({ item, onSave }) {
+    root.hidden = false;
+    root.replaceChildren(el('p', { text: 'Cargando tu ficha…' }));
+    const [types, locations] = await Promise.all([rest('item_types?select=*'), loadLocations()]);
+    currentType = types.find((t) => t.slug === item.type);
+    if (!currentType || !locations.length) throw new Error('No se ha podido cargar la ficha. Inténtalo de nuevo.');
+    editing = { item, onSave };
+    currentStep = 0;
+    Object.assign(imageState, { file: null, blob: null, previewUrl: '', warned: false, lowRes: false, removed: false });
+    formConfig = buildFormConfig(currentType, locations, true);
+    formConfig.title = item.name;
+    keepUnlistedOptions(formConfig, item);
+    window.__avTypeCount = 0;
+    render();
+    fillForm(item);
+    updateConditionals();
+    refreshPrivateOptions();
+    refreshAccuracyText();
+  }
+
+  if (root.dataset.mode === 'edit') {
+    window.AVForm = { edit };
+    return;
   }
 
   /* ---------------------------------------------------------------

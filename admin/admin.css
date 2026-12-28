@@ -119,12 +119,25 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
 .prose blockquote { margin: 1rem 0; padding: .25rem 1rem; border-left: 4px solid var(--a); color: #444; }
 
 /* ---------- Videopresentación para la TV ---------- */
-#edit-form .ed-body { grid-template-rows: auto 1fr; }
-#edit-form .ed-side { grid-row: 1 / span 2; }
-#edit-form .ed-fields { grid-column: 2; }
-#ed-tv { grid-column: 2; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+#edit-form .ed-body { grid-template-rows: auto auto auto auto; }
+#edit-form .ed-side { grid-row: 2 / span 2; }
+#edit-form .ed-fields { grid-column: 2; grid-row: 3; }
+#ed-tv { grid-column: 2; grid-row: 2; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
 .tv-box { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr; gap: 1rem; align-items: start; }
 .tv-frame { aspect-ratio: 16 / 9; background: #eef1ef; border-radius: 8px; overflow: hidden; }
 .tv-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
 .tv-box label + label { margin-top: .6rem; }
-@media (max-width: 720px) { #edit-form .ed-side { grid-row: auto; } #edit-form .ed-fields, #ed-tv { grid-column: 1; } .tv-box { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { #edit-form .ed-side { grid-row: auto; } #edit-form .ed-fields, #ed-tv { grid-column: 1; grid-row: auto; } .tv-box { grid-template-columns: 1fr; } }
+
+/* ---------- Cambios propuestos por quien lleva la ficha ---------- */
+#ed-changes { grid-column: 1 / -1; grid-row: 1; padding: 1rem; background: #fffaf0; border: 1px solid #e8c77a; border-radius: 12px; }
+#ed-changes h3 { margin: 0; font-size: 1.05rem; }
+#ed-changes > p { margin: .25rem 0 .75rem; }
+#ed-changes > label { margin-top: .75rem; }
+#ed-changes textarea { min-height: 3rem; }
+#ed-changes .row-end { margin-top: .6rem; }
+#ed-history { grid-column: 1 / -1; grid-row: 4; }
+#ed-history summary { cursor: pointer; font-weight: 600; }
+#ed-history h4.when { margin: 1rem 0 .4rem; font-weight: 600; font-size: .9rem; }
+.b-changes { background: #e3eefc; color: #1d4f91; }
+@media (max-width: 720px) { #ed-changes, #ed-history { grid-row: auto; } }

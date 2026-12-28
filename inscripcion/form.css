@@ -90,6 +90,17 @@ body {
   font-weight: 700;
 }
 
+.av-progress li button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.av-progress li button:hover { text-decoration: underline; }
+
 .av-step h3 { margin-top: 0; outline: none; }
 .av-step-count {
   display: block;

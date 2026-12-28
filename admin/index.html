@@ -6,6 +6,7 @@
   <meta name="robots" content="noindex">
   <title>Panel</title>
   <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="../mi-ficha/changes.css">
 </head>
 <body>
   <header class="ad-top">
@@ -38,6 +39,7 @@
       <h1>Aún no tienes acceso</h1>
       <p>Has entrado como <strong id="noaccess-email"></strong>, pero todavía no formas parte del equipo. Pide a alguien de administración que te añada desde la pestaña Equipo.</p>
       <p id="claim-box" hidden>Parece que el panel aún no tiene a nadie. <button id="claim-btn" class="primary">Ser la primera persona administradora</button></p>
+      <p>¿Buscas tu ficha del mapa? <a href="../mi-ficha/">Entra en Mi ficha</a>.</p>
       <button id="logout-2">Salir</button>
     </section>
 
@@ -192,6 +194,7 @@
         <button type="button" class="ghost" id="ed-close" aria-label="Cerrar">✕</button>
       </header>
       <div class="ed-body">
+        <section id="ed-changes" aria-label="Cambios propuestos" hidden></section>
         <div class="ed-side">
           <div class="ed-img"><img id="ed-img" alt=""></div>
           <label class="file">Cambiar imagen <input type="file" id="ed-file" accept="image/webp,image/png,image/jpeg"></label>
@@ -199,11 +202,12 @@
         </div>
         <fieldset id="ed-tv" hidden></fieldset>
         <div class="ed-fields" id="ed-fields"></div>
+        <details id="ed-history" hidden></details>
       </div>
       <footer class="ed-foot">
         <span id="ed-msg" class="msg" role="status"></span>
-        <button type="button" id="ed-reject" class="danger">Rechazar</button>
-        <button type="button" id="ed-hide">Ocultar</button>
+        <button type="button" id="ed-reject" class="danger">Rechazar ficha</button>
+        <button type="button" id="ed-hide">Ocultar ficha</button>
         <button type="button" id="ed-save">Guardar</button>
         <button type="button" id="ed-verify" class="primary">✓ Verificar y publicar</button>
       </footer>

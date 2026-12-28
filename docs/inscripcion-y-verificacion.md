@@ -97,6 +97,34 @@ Lo hace el workflow *Desplegar Supabase* (ver [puesta-en-marcha.md](puesta-en-ma
 - Rechazarla: `verification_status = 'rejected'`.
 - No mostrar pendientes en el mapa: `settings.show_unverified = false`.
 
+## Cada quien cambia su ficha
+
+En `mi-ficha/` se entra con un enlace al correo de contacto privado de la
+ficha (`items.contributor_email`, no el correo público). Con un mismo correo
+se pueden llevar varias fichas. Las funciones y las reglas de acceso están
+en la migración `20261228000015_item_changes.sql`.
+
+| Qué se hace | Cuándo se ve |
+| --- | --- |
+| Cambiar datos de una ficha verificada | Cuando el equipo lo aprueba. Hasta entonces se ve la versión anterior. |
+| Volver a hacer público un dato privado | Cuando el equipo lo aprueba. |
+| Borrar un dato, marcarlo como privado o retirar el permiso de publicación | Al momento. |
+| Cambiar una ficha todavía sin verificar | Al momento; sigue pendiente de verificación. |
+
+En el panel, la ficha aparece en **Por verificar** con la etiqueta *Cambios
+por revisar*. Al abrirla se ve cada dato antes y después, con lo quitado y lo
+añadido marcado, y se aprueba o no, con una nota opcional. Más abajo queda el
+historial. Aprobar no cambia la fecha de verificación.
+
+- La página envía el enlace a cualquier correo que se escriba, tenga ficha o
+  no, para no revelar quién está en la base de datos.
+- Quien entra no lee tablas: `my_items()` devuelve solo sus fichas, sin las
+  notas internas ni los campos con `submit: false`.
+- Lo que se borra tampoco se guarda en el historial.
+- El correo con el que se entra solo lo cambia el equipo.
+- El equipo recibe un correo por cada propuesta nueva. Quien lleva la ficha
+  recibe el resultado si `SEND_CONFIRMATION` es `true`.
+
 ## Difusión al verificar
 
 Cuando una ficha pasa a `verified` (y tiene consentimiento de publicación),

@@ -8,6 +8,10 @@
  *     o la lista VERIFIER_EMAILS si se define).
  *  2. Opcionalmente confirma la recepción a quien se ha inscrito.
  *
+ * También la llama el trigger de item_changes (migración 0015): avisa al
+ * equipo de los cambios propuestos desde mi-ficha/ y, si SEND_CONFIRMATION
+ * es "true", a quien lleva la ficha cuando se revisan.
+ *
  * Secretos (supabase secrets set …):
  *   NOTIFY_SECRET        obligatorio · el mismo valor guardado en Vault
  *                        como 'notify_verifiers_secret'
@@ -15,6 +19,7 @@
  *   MAIL_FROM            p. ej. "Archipiélago Vivo <hola@ejemplo.org>"
  *                        (dominio o remitente validado en el proveedor)
  *   ADMIN_URL            URL del panel, p. ej. https://ejemplo.org/admin/
+ *   OWNER_URL            página donde cada quien cambia su ficha (mi-ficha/)
  *   SITE_NAME            nombre que aparece en los correos (por defecto "Archipiélago Vivo")
  *   VERIFIER_EMAILS      opcional · lista separada por comas; si no existe se
  *                        usan los correos de public.staff
@@ -37,6 +42,16 @@ type Entity = {
   contributor_email?: string | null;
   contributor_name?: string | null;
   verification_status?: string | null;
+};
+
+type ItemChange = {
+  id: string;
+  name?: string | null;
+  contributor_email?: string | null;
+  contributor_name?: string | null;
+  change_status?: 'pending' | 'approved' | 'rejected';
+  review_note?: string | null;
+  fields?: string[] | null;
 };
 
 const env = (key: string, fallback = '') => Deno.env.get(key) ?? fallback;
@@ -130,12 +145,16 @@ function place(e: Entity): string {
   return [e.locality, e.area].filter(Boolean).join(', ') || e.location_text || '';
 }
 
+function adminLink(id: string): string {
+  const adminUrl = env('ADMIN_URL');
+  return adminUrl ? `${adminUrl.replace(/\/+$/, '')}/#/item/${encodeURIComponent(id)}` : '';
+}
+
 async function notifyVerifiers(e: Entity): Promise<void> {
   const to = await verifierEmails();
   if (!to.length) return;
 
-  const adminUrl = env('ADMIN_URL');
-  const link = adminUrl ? `${adminUrl.replace(/\/+$/, '')}/#/item/${encodeURIComponent(e.id)}` : '';
+  const link = adminLink(e.id);
   const name = e.name || '(sin nombre)';
   const subject = `[${SITE_NAME}] Nueva inscripción pendiente: ${name}`;
 
@@ -186,6 +205,7 @@ async function confirmToContributor(e: Entity): Promise<void> {
   if (env('SEND_CONFIRMATION') !== 'true' || !e.contributor_email) return;
   const invite = await whatsappInvite(e.id);
 
+  const owner = env('OWNER_URL');
   const name = e.name || 'tu ficha';
   const subject = `${SITE_NAME}: hemos recibido tu inscripción`;
   const hello = e.contributor_name ? `Hola, ${e.contributor_name}:` : 'Hola:';
@@ -194,7 +214,9 @@ async function confirmToContributor(e: Entity): Promise<void> {
     '',
     `Hemos recibido la inscripción de "${name}" (código ${e.id}).`,
     'Ya aparece en el mapa con una marca de "pendiente de verificación", que quitaremos cuando el equipo la revise.',
-    'Si quieres cambiar algo o retirarla, responde a este correo indicando el código.',
+    owner
+      ? `Si quieres cambiar algo o retirarla, entra con este mismo correo en ${owner}`
+      : 'Si quieres cambiar algo o retirarla, responde a este correo indicando el código.',
     invite ? `\nComo pediste, este es el enlace para unirte a la comunidad de WhatsApp: ${invite}` : '',
     '',
     SITE_NAME
@@ -203,11 +225,61 @@ async function confirmToContributor(e: Entity): Promise<void> {
     <p>${escapeHtml(hello)}</p>
     <p>Hemos recibido la inscripción de <strong>${escapeHtml(name)}</strong> (código <code>${escapeHtml(e.id)}</code>).</p>
     <p>Ya aparece en el mapa con una marca de <em>pendiente de verificación</em>, que quitaremos cuando el equipo la revise.</p>
-    <p>Si quieres cambiar algo o retirarla, responde a este correo indicando el código.</p>
+    ${owner
+      ? `<p>Si quieres cambiar algo o retirarla, entra con este mismo correo en <a href="${escapeHtml(owner)}">Mi ficha</a>.</p>`
+      : '<p>Si quieres cambiar algo o retirarla, responde a este correo indicando el código.</p>'}
     ${invite ? `<p>Como pediste, aquí tienes el enlace para <a href="${escapeHtml(invite)}">unirte a la comunidad de WhatsApp</a>.</p>` : ''}
     <p>${escapeHtml(SITE_NAME)}</p>`;
 
   await sendMail([e.contributor_email], subject, html, text);
+}
+
+// Cambios propuestos desde mi-ficha/: aviso al equipo.
+async function notifyProposal(c: ItemChange): Promise<void> {
+  const to = await verifierEmails();
+  if (!to.length) return;
+  const link = adminLink(c.id);
+  const name = c.name || '(sin nombre)';
+  const fields = (c.fields ?? []).join(', ');
+
+  const text = [
+    `Han propuesto cambios en la ficha de ${name}.`,
+    fields ? `Qué cambia: ${fields}` : '',
+    'En el mapa se sigue viendo la versión anterior hasta que los aprueben.',
+    link ? `Ver las diferencias: ${link}` : 'Revísenlos en el panel de administración.'
+  ].filter(Boolean).join('\n');
+  const html = `
+    <p>Han propuesto cambios en la ficha de <strong>${escapeHtml(name)}</strong>.</p>
+    ${fields ? `<p>Qué cambia: ${escapeHtml(fields)}</p>` : ''}
+    <p>En el mapa se sigue viendo la versión anterior hasta que los aprueben.</p>
+    ${link ? `<p><a href="${escapeHtml(link)}">Ver las diferencias</a></p>` : ''}`;
+  await sendMail(to, `[${SITE_NAME}] Cambios por revisar: ${name}`, html, text);
+}
+
+// Cambios revisados: aviso a quien lleva la ficha.
+async function notifyReview(c: ItemChange): Promise<void> {
+  if (env('SEND_CONFIRMATION') !== 'true' || !c.contributor_email) return;
+  const approved = c.change_status === 'approved';
+  const name = c.name || 'tu ficha';
+  const owner = env('OWNER_URL');
+  const hello = c.contributor_name ? `Hola, ${c.contributor_name}:` : 'Hola:';
+  const result = approved
+    ? `Hemos aprobado los cambios de la ficha "${name}".`
+    : `No hemos publicado los cambios de la ficha "${name}". Se mantiene la versión anterior.`;
+
+  const text = [
+    hello, '', result,
+    c.review_note ? `Nota del equipo: ${c.review_note}` : '',
+    owner ? `Puedes verla y cambiarla en ${owner}` : '',
+    '', SITE_NAME
+  ].join('\n');
+  const html = `
+    <p>${escapeHtml(hello)}</p>
+    <p>${escapeHtml(result)}</p>
+    ${c.review_note ? `<p>Nota del equipo:</p><blockquote>${escapeHtml(c.review_note)}</blockquote>` : ''}
+    ${owner ? `<p>Puedes verla y cambiarla en <a href="${escapeHtml(owner)}">Mi ficha</a>.</p>` : ''}
+    <p>${escapeHtml(SITE_NAME)}</p>`;
+  await sendMail([c.contributor_email], `${SITE_NAME}: ${approved ? 'cambios aprobados' : 'cambios no publicados'}`, html, text);
 }
 
 Deno.serve(async (req) => {
@@ -218,7 +290,7 @@ Deno.serve(async (req) => {
     return new Response('Unauthorized', { status: 401 });
   }
 
-  let body: { type?: string; record?: Entity };
+  let body: { type?: string; table?: string; record?: Entity & ItemChange };
   try {
     body = await req.json();
   } catch {
@@ -226,6 +298,15 @@ Deno.serve(async (req) => {
   }
 
   const e = body.record;
+  if (e?.id && body.table === 'item_changes') {
+    try {
+      await (e.change_status === 'pending' ? notifyProposal(e) : notifyReview(e));
+      return Response.json({ ok: true });
+    } catch (err) {
+      console.error('notify-verifiers', e.id, err);
+      return Response.json({ ok: false }, { status: 502 });
+    }
+  }
   if (!e?.id || body.type !== 'INSERT' || e.verification_status !== 'pending') {
     return Response.json({ skipped: true });
   }
