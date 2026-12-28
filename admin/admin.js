@@ -875,19 +875,69 @@ async function loadSettings() {
     ? new Date(data.newsletter_last_sent_at).toLocaleString(cfg.locale || 'es') : 'nunca';
 }
 
-$('#settings-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
+async function saveSettings() {
   const patch = {};
-  Array.from(ev.target.elements).forEach((el) => {
+  Array.from($('#settings-form').elements).forEach((el) => {
     if (!el.name || !settings || !Object.prototype.hasOwnProperty.call(settings, el.name)) return;
     if (el.type === 'checkbox') patch[el.name] = el.checked;
     else if (el.type === 'number') patch[el.name] = el.value === '' ? null : Number(el.value);
     else if (el.name === 'newsletter_list_ids') patch[el.name] = el.value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(Number.isFinite);
     else patch[el.name] = el.value.trim() === '' ? null : el.value.trim();
   });
-  const { error } = await sb.from('settings').update(patch).eq('id', true);
-  if (error) flash($('#set-msg'), error.message, 'err');
-  else { flash($('#set-msg'), 'Guardado.', 'ok'); loadSettings(); }
+  // Sin permiso de administración no da error, pero no cambia ninguna fila.
+  const { data, error } = await sb.from('settings').update(patch).eq('id', true).select('id');
+  if (error || !data.length) {
+    flash($('#set-msg'), error?.message || 'Solo la administración puede cambiar los ajustes.', 'err');
+    return false;
+  }
+  flash($('#set-msg'), 'Guardado.', 'ok');
+  await loadSettings();
+  return true;
+}
+
+$('#settings-form').addEventListener('submit', (ev) => { ev.preventDefault(); saveSettings(); });
+
+// Boletín: ver cómo queda (con la carta tal como está escrita, sin guardar)
+// y volver a escribir el borrador que ya está en Brevo.
+async function newsletterAction(body) {
+  const { data, error } = await sb.functions.invoke('announce', { body });
+  if (error) {
+    const detail = await error.context?.json?.().catch(() => null);
+    throw new Error(detail?.error || error.message);
+  }
+  if (data.newsletter?.skipped) throw new Error(data.newsletter.skipped + '.');
+  return data.newsletter;
+}
+
+async function withNewsletterButtons(work) {
+  const buttons = [$('#nl-preview'), $('#nl-redo')];
+  buttons.forEach((b) => { b.disabled = true; });
+  flash($('#nl-msg'), 'Un momento…');
+  try { await work(); } catch (err) { flash($('#nl-msg'), err.message, 'err'); }
+  buttons.forEach((b) => { b.disabled = false; });
+}
+
+$('#nl-preview').addEventListener('click', () => withNewsletterButtons(async () => {
+  const f = $('#settings-form').elements;
+  const r = await newsletterAction({
+    action: 'newsletter_preview',
+    intro: f.newsletter_intro.value.trim() || null,
+    subject: f.newsletter_intro_subject.value.trim() || null
+  });
+  $('#nl-frame').srcdoc = r.html;
+  $('#nl-frame').hidden = false;
+  flash($('#nl-msg'), `Asunto: «${r.subject}». Fichas: ${r.entities}.${r.intro ? '' : ' Sin carta: ya salió en otro boletín o está vacía.'}`);
+}));
+
+$('#nl-redo').addEventListener('click', () => {
+  if (!confirm('¿Rehacer el borrador de Brevo con esta carta? Se pierde lo que hayan cambiado a mano en Brevo. No se envía a nadie.')) return;
+  withNewsletterButtons(async () => {
+    if (!await saveSettings()) throw new Error('No se han podido guardar los ajustes.');
+    const r = await newsletterAction({ action: 'newsletter_redo' });
+    if (r.dry_run) throw new Error('El envío está en modo de prueba o falta la clave de Brevo: no se ha cambiado nada.');
+    flash($('#nl-msg'), `${r.redone ? 'Borrador rehecho' : 'Borrador creado'} con ${r.entities.length} fichas. Revísenlo y envíenlo desde Brevo → Campañas.` +
+      (r.lists ? '' : ' Falta poner en Ajustes la lista de correo a la que va.'), 'ok');
+  });
 });
 
 // ---------- Tipos (editor) ----------

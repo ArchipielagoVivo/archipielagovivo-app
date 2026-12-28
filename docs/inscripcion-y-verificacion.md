@@ -164,10 +164,31 @@ de Instagram desde el panel.
 A quien marque "quiero unirme a la comunidad de WhatsApp", el correo de
 confirmación le incluye `settings.whatsapp_invite_url`.
 
+### Boletín por correo
+
+- **Carta:** en el panel, *Ajustes → Carta del próximo boletín*. Encabeza un
+  solo boletín (`settings.newsletter_intro_campaign_id` guarda cuál) y, si
+  cambian el texto, sale también en el siguiente que se prepare.
+- **Ver cómo queda** enseña el correo con la carta tal como está escrita, sin
+  guardar nada. **Guardar y rehacer el borrador de Brevo** vuelve a escribir
+  la misma campaña, con sus fichas, las nuevas y la carta. No crea otra, y no
+  hace nada si ya se envió o está programada. Se pierde lo cambiado a mano en
+  Brevo. Solo para el rol de administración.
+- **Pie:** todos los boletines llevan la invitación a apuntarse y el enlace de
+  baja (`{{ unsubscribe }}`, que Brevo cambia por el de cada persona).
+- **Altas sin ficha:** la página `boletin/` llama a la función `newsletter`,
+  que manda un correo de confirmación. Al confirmar, la dirección pasa a las
+  listas de `settings.newsletter_list_ids`; si no hay lista o Brevo falla, se
+  reintenta al preparar el siguiente borrador. La constancia del permiso queda
+  en `newsletter_signups`. Lo que no se confirma se borra pasados 7 días, con
+  la siguiente alta.
+- El permiso «novedades por correo» del formulario de inscripción no pasa solo
+  a la lista de Brevo.
+
 ### Puesta en marcha
 
 ```sh
-supabase functions deploy announce --no-verify-jwt
+supabase functions deploy announce newsletter --no-verify-jwt
 supabase secrets set \
   BSKY_HANDLE=archplgvivo.bsky.social BSKY_APP_PASSWORD=<contraseña de aplicación> \
   MASTODON_URL=https://<servidor> MASTODON_TOKEN=<token con write:statuses> \
