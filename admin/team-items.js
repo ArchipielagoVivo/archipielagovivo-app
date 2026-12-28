@@ -9,14 +9,11 @@ import { mapTeamWorkbook } from './team-map.js';
 
 const MAX_SIDE = 1200, MIN_SIDE = 300, MAX_SEND = 50;
 
-const teamExcel = {
-  map: mapTeamWorkbook,
-  prepare: (plan) => plan.items.forEach((i) => {
-    if (i.logo) plan.notes.get(i.id).push('El logo se trae al importar.');
-  }),
-  duplicate: (r) => `Ya hay una ficha con el mismo nombre, correo, web o red (${r.detail}). Si marcan esta, quedarán las dos.`,
-  call: (sb, items, plan, dry) => sb.rpc('import_team_items', { p_items: items, p_dry_run: dry })
+const LABELS = {
+  name: 'Nombre', location: 'Lugar', contributor_email: 'Correo de contacto',
+  source_reference: 'Fuente', verification_notes: 'Notas internas', logo: 'Logo'
 };
+const show = (v) => (Array.isArray(v) ? v.join(', ') : String(v ?? ''));
 
 async function toWebp(raw) {
   // Llega sin su tipo, y un SVG no se abre si no se le dice que lo es.
@@ -54,41 +51,103 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open }) {
   }
 
   // ---------- Logos ----------
+  // Enlace → { blob, small } o { error }. En el ensayo ya se sabe cuáles fallan.
+  const logos = new Map();
+  async function fetchLogo(url) {
+    if (logos.has(url)) return logos.get(url);
+    let got;
+    try {
+      const { data, error } = await sb.functions.invoke('team-items', { body: { action: 'logo', url } });
+      if (error || !(data instanceof Blob)) {
+        got = { error: (await error?.context?.json?.().catch(() => null))?.error || 'no se puede descargar' };
+      } else got = await toWebp(data).catch(() => ({ error: 'la imagen no se puede abrir' }));
+    } catch { got = { error: 'no se puede descargar' }; }
+    logos.set(url, got);
+    return got;
+  }
+
+  async function checkLogos(plan, say) {
+    logos.clear();
+    const urls = [...new Set(plan.items.filter((i) => {
+      const r = plan.results.get(i.id);
+      return i.logo && (r.result === 'imported' || r.changes?.some((c) => c.field === 'logo'));
+    }).map((i) => i.logo))];
+    let next = 0, done = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (next < urls.length) {
+        await fetchLogo(urls[next++]);
+        say(`Comprobando los logos: ${++done} de ${urls.length}…`);
+      }
+    }));
+    plan.items.forEach((i) => {
+      // En una ficha que ya existe, lo vacío del Excel no cuenta.
+      if (plan.results.get(i.id).match === 'same') plan.notes.set(i.id, plan.notes.get(i.id).filter((n) => !n.startsWith('Sin ')));
+      const got = logos.get(i.logo), notes = plan.notes.get(i.id);
+      if (got?.error) notes.push(`Logo: ${got.error}. Pongan otro enlace en el Excel o súbanlo desde la ficha.`);
+      else if (got) notes.push(got.small ? 'Logo: se puede traer, pero es muy pequeño y se verá borroso.' : 'Logo: se puede traer.');
+    });
+  }
+
   async function bringLogo(item) {
-    const { data, error } = await sb.functions.invoke('team-items', { body: { action: 'logo', url: item.logo } });
-    if (error || !(data instanceof Blob)) throw new Error('No se puede descargar');
-    const { blob, small } = await toWebp(data);
+    const got = await fetchLogo(item.logo);
+    if (got.error) throw new Error(got.error);
     const path = `${item.id}/logo.webp`;
-    const up = await sb.storage.from(bucket).upload(path, blob, { upsert: true, contentType: blob.type });
+    const up = await sb.storage.from(bucket).upload(path, got.blob, { upsert: true, contentType: got.blob.type });
     if (up.error) throw up.error;
-    const { error: ue } = await sb.from('items').update({ img: path }).eq('id', item.id);
-    if (ue) throw ue;
-    return small;
+    const { error } = await sb.rpc('set_team_logo', { p_item: item.id, p_url: item.logo, p_img: path });
+    if (error) throw error;
   }
 
   async function bringLogos(items, say) {
     const withLogo = items.filter((i) => i.logo);
-    const lost = [], small = [];
+    const lost = [];
     for (const [n, item] of withLogo.entries()) {
       say(`Trayendo logos: ${n + 1} de ${withLogo.length}…`);
       try {
-        if (await bringLogo(item)) small.push(item.name);
-      } catch {
-        lost.push(item.name);
-        await sb.from('items').update({
-          verification_notes: [item.verification_notes, 'Falta el logo. Enlace: ' + item.logo].filter(Boolean).join('\n')
-        }).eq('id', item.id);
+        await bringLogo(item);
+      } catch (err) {
+        lost.push(`${item.name} (${err.message})`);
+        await sb.rpc('set_team_logo', { p_item: item.id, p_url: item.logo });
       }
     }
     say([
       withLogo.length > lost.length ? `Logos traídos: ${withLogo.length - lost.length}.` : '',
-      lost.length ? `No se ha podido traer el logo de ${lost.join(', ')}: súbanlo desde su ficha, en «Cambiar imagen».` : '',
-      small.length ? `El logo de ${small.join(', ')} es muy pequeño y se verá borroso.` : ''
+      lost.length ? `Sin logo: ${lost.join('; ')}. Corrijan el enlace en el Excel y vuelvan a subirlo, o pongan la imagen desde la ficha.` : ''
     ].filter(Boolean).join(' '));
+    logos.clear();
     await load();
   }
 
-  initImport({ box: $('#ti-import'), source: teamExcel, sb, esc, flash, getTypes, afterImport: bringLogos });
+  // ---------- Coincidencias con lo que ya hay ----------
+  const label = (f) => LABELS[f] || getTypes().find((t) => t.slug === 'entidad')?.fields.find((x) => 'data.' + x.key === f)?.label || f;
+
+  function choices(item, r) {
+    const changes = (r.changes || []).filter((c) => c.field !== 'logo' || !logos.get(item.logo)?.error);
+    const team = r.match === 'same' || r.match === 'similar';
+    const text = {
+      same: changes.length ? 'Ya existe. Se cambia lo marcado; lo vacío en el Excel no borra nada.' : 'Ya existe y no hay nada que cambiar.',
+      similar: `Comparte nombre, correo, web o red con «${r.detail}». ${changes.length ? 'Si es la misma, elijan «Actualizar»; si es otra, «Añadir otra».' : 'Si es otra entidad, elijan «Añadir otra».'}`,
+      theirs: `«${r.detail}» ya es de la entidad: no se toca desde aquí.`,
+      repeated: `Se repite en este archivo («${r.detail}»).`
+    }[r.match];
+    const list = team && changes.length ? `<ul class="ti-changes">${changes.map((c) => `<li><label>
+      <input type="checkbox" data-field="${esc(c.field)}" checked> <strong>${esc(label(c.field))}:</strong>
+      ${show(c.before) ? `<del>${esc(show(c.before))}</del> → ` : ''}<ins>${esc(show(c.after))}</ins></label></li>`).join('')}</ul>` : '';
+    return {
+      options: [...(list ? [['update', 'Actualizar']] : []), ['', 'No tocar'], ['new', 'Añadir otra']],
+      value: r.match === 'same' && list ? 'update' : '',
+      html: `${esc(text)}${list}${list ? '' : '<br>'}`
+    };
+  }
+
+  const source = {
+    map: mapTeamWorkbook,
+    check: checkLogos,
+    choices,
+    duplicate: (r) => `Ya hay una ficha igual (${r.detail}): vuelvan a subir el archivo para ver los cambios.`,
+    call: (_, items, plan, dry) => sb.rpc('import_team_items', { p_items: items, p_dry_run: dry })
+  };
+  initImport({ box: $('#ti-import'), source, sb, esc, flash, getTypes, afterImport: bringLogos });
 
   // ---------- Lista ----------
   const date = (d) => new Date(d).toLocaleDateString('es', { dateStyle: 'medium' });

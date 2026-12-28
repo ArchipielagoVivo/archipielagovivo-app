@@ -34,8 +34,13 @@ export const googleSheet = {
   call: (sb, items, plan, dry) => sb.rpc('import_items', { p_items: items, p_locations: plan.locations, p_dry_run: dry })
 };
 
+// source.map lee el archivo y source.call lo guarda. Opcionales: prepare(plan),
+// antes del ensayo; check(plan, say), después; duplicate(r) → texto; y
+// choices(item, r) → { options: [[valor, texto]], value, html }, para que una
+// coincidencia se elija en una lista en vez de con una casilla. Los valores son
+// «new» (ficha nueva), «update» (los cambios marcados con data-field) y «».
 // box: contenedor con [data-imp="file"], [data-imp="msg"] y [data-imp="result"].
-// afterImport(items, say) recibe las fichas que entraron; say cambia el mensaje.
+// afterImport(items, say) recibe las fichas que entraron o cambiaron, con el ID que tienen; say cambia el mensaje.
 export function initImport({ box, source, sb, esc, flash, getTypes, afterImport }) {
   const $ = (name) => box.querySelector(`[data-imp="${name}"]`);
   const file = $('file'), msg = $('msg'), out = $('result');
@@ -60,33 +65,54 @@ export function initImport({ box, source, sb, esc, flash, getTypes, afterImport 
       const r = plan.results.get(i.id);
       const can = r.result === 'imported' || r.result === 'duplicate';
       const on = r.result === 'imported' && !plan.skip.has(i.id);
-      const why = [RESULT[r.result]?.(r), plan.skip.get(i.id), ...(plan.notes.get(i.id) || [])].filter(Boolean);
-      return { i, can, on, why };
+      const pick = r.result === 'duplicate' && source.choices?.(i, r);
+      const why = [!pick && RESULT[r.result]?.(r), plan.skip.get(i.id), ...(plan.notes.get(i.id) || [])].filter(Boolean);
+      return { i, can, on: pick ? !!pick.value : on, why, pick };
     }).sort((a, b) => b.on - a.on || b.can - a.can || a.i.name.localeCompare(b.i.name, 'es'));
     out.innerHTML = `
       <p data-imp="count" role="status"></p>
       ${plan.locations.length ? `<p class="hint">También se añaden ${plan.newLocations} ubicaciones nuevas (municipios). Aparecerán en el formulario.</p>` : ''}
       ${plan.general.length ? `<ul>${plan.general.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
       <div class="imp-scroll"><table class="table"><thead><tr><th>Traer</th><th>Ficha</th><th>Tipo</th><th>Lugar</th><th>En el mapa</th><th>A tener en cuenta</th></tr></thead><tbody>
-      ${rows.map(({ i, can, on, why }) => `<tr>
-        <td><input type="checkbox" value="${esc(i.id)}" aria-label="Traer ${esc(i.name)}" ${on ? 'checked' : ''} ${can ? '' : 'disabled'}></td>
-        <td>${esc(i.name)}<br><small>${esc(i.id)}</small></td>
+      ${rows.map(({ i, can, on, why, pick }) => `<tr data-row="${esc(i.id)}">
+        <td>${pick ? `<select aria-label="Qué hacer con ${esc(i.name)}">${pick.options.map(([v, l]) => `<option value="${v}" ${v === pick.value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+          : `<input type="checkbox" value="${esc(i.id)}" aria-label="Traer ${esc(i.name)}" ${on ? 'checked' : ''} ${can ? '' : 'disabled'}>`}</td>
+        <td>${esc(i.name)}<br><small>${esc(pick ? plan.results.get(i.id).target : i.id)}</small></td>
         <td>${i.type === 'persona' ? 'Persona' : 'Entidad'}</td><td>${esc(i.location)}</td>
         <td>${i.status !== 'active' ? 'Oculta' : i.team ? 'Sí, con el icono de Archipiélago Vivo' : i.verification_status === 'verified' ? 'Sí' : 'Pendiente'}</td>
-        <td>${why.map(esc).join('<br>')}</td></tr>`).join('')}
+        <td>${pick ? pick.html : ''}${why.map(esc).join('<br>')}</td></tr>`).join('')}
       </tbody></table></div>
       <button type="button" data-imp="go" class="primary"></button>`;
     count();
   }
 
-  const chosen = () => Array.from(out.querySelectorAll('input:checked'), (c) => c.value);
+  // → [{ item, action: 'new' | 'update', fields }]
+  const chosen = () => Array.from(out.querySelectorAll('[data-row]'), (row) => {
+    const select = row.querySelector('select');
+    return {
+      item: plan.items.find((i) => i.id === row.dataset.row),
+      action: select ? select.value : row.querySelector('input').checked ? 'new' : '',
+      fields: Array.from(row.querySelectorAll('[data-field]:checked'), (c) => c.dataset.field)
+    };
+  }).filter((c) => c.action === 'new' || (c.action === 'update' && c.fields.length));
+
+  const some = (n, one, many) => (n === 1 ? one : many.replace('#', n));
   function count() {
-    const ids = chosen();
-    const hidden = plan.items.filter((i) => ids.includes(i.id) && i.status !== 'active').length;
-    $('count').innerHTML = `Ensayo hecho, todavía no se ha guardado nada. En el archivo hay ${plan.items.length} fichas: <strong>entran ${ids.length}</strong>`
-      + `${hidden ? ` (${hidden} oculta${hidden > 1 ? 's' : ''})` : ''} y se quedan fuera ${plan.items.length - ids.length}.`;
-    $('go').textContent = ids.length === 1 ? 'Importar 1 ficha' : `Importar ${ids.length} fichas`;
-    $('go').disabled = !ids.length;
+    out.querySelectorAll('[data-row]').forEach((row) => {
+      const off = row.querySelector('select')?.value !== 'update';
+      row.querySelectorAll('[data-field]').forEach((c) => { c.disabled = off; });
+    });
+    const all = chosen();
+    const add = all.filter((c) => c.action === 'new'), change = all.length - add.length;
+    const hidden = add.filter((c) => c.item.status !== 'active').length;
+    $('count').innerHTML = `Ensayo hecho, todavía no se ha guardado nada. En el archivo hay ${plan.items.length} fichas: <strong>entran ${add.length}</strong>`
+      + `${hidden ? ` (${hidden} oculta${hidden > 1 ? 's' : ''})` : ''}`
+      + `${source.choices ? `, <strong>se actualizan ${change}</strong>` : ''} y se quedan fuera ${plan.items.length - all.length}.`;
+    $('go').textContent = [
+      add.length || !change ? some(add.length, 'Importar 1 ficha', 'Importar # fichas') : '',
+      change ? some(change, 'Actualizar 1 ficha', 'Actualizar # fichas') : ''
+    ].filter(Boolean).join(' y ').replace(' y A', ' y a');
+    $('go').disabled = !all.length;
   }
   out.addEventListener('change', count);
 
@@ -103,6 +129,7 @@ export function initImport({ box, source, sb, esc, flash, getTypes, afterImport 
       const trial = await call(plan.items, true);
       plan.newLocations = trial.locations;
       plan.results = new Map(trial.items.map((r) => [r.id, r]));
+      await source.check?.(plan, (text) => flash(msg, text));
       render();
       flash(msg, '');
     } catch (err) {
@@ -118,17 +145,26 @@ export function initImport({ box, source, sb, esc, flash, getTypes, afterImport 
     busy = true;
     ev.target.disabled = true;
     flash(msg, 'Importando…');
-    const ids = new Set(chosen());
+    const picked = chosen();
     try {
-      const done = await call(plan.items.filter((i) => ids.has(i.id)).map((i) => ({
-        ...i, allow_duplicate: plan.results.get(i.id).result === 'duplicate'
-      })), false);
-      const ok = new Set(done.items.filter((r) => r.result === 'imported').map((r) => r.id));
-      const bad = done.items.filter((r) => r.result !== 'imported');
-      out.innerHTML = bad.length ? `<ul>${bad.map((r) => `<li>${esc(r.id)}: ${esc(RESULT[r.result]?.(r) || r.result)}</li>`).join('')}</ul>` : '';
-      const text = `Listo: ${ok.size === 1 ? 'ha entrado 1 ficha' : `han entrado ${ok.size} fichas`}. No se ha avisado a nadie.`;
+      const done = await call(picked.map(({ item, action, fields }) => {
+        const r = plan.results.get(item.id);
+        return action === 'update' ? { ...item, update: r.target, fields } : { ...item, allow_duplicate: r.result === 'duplicate' };
+      }), false);
+      const byId = new Map(done.items.map((r) => [r.id, r]));
+      const added = done.items.filter((r) => r.result === 'imported').length;
+      const changed = done.items.filter((r) => r.result === 'updated').length;
+      const bad = done.items.filter((r) => !['imported', 'updated'].includes(r.result));
+      const nameOf = (id) => plan.items.find((i) => i.id === id)?.name || id;
+      out.innerHTML = bad.length ? `<ul>${bad.map((r) => `<li>${esc(nameOf(r.id))}: ${esc(RESULT[r.result]?.(r) || r.result)}</li>`).join('')}</ul>` : '';
+      const text = `Listo: ${[
+        added || !changed ? some(added, 'ha entrado 1 ficha', 'han entrado # fichas') : '',
+        changed ? some(changed, 'se ha actualizado 1 ficha', 'se han actualizado # fichas') : ''
+      ].filter(Boolean).join(' y ')}. No se ha avisado a nadie.`;
       flash(msg, text, bad.length ? '' : 'ok');
-      const entered = plan.items.filter((i) => ok.has(i.id));
+      const entered = picked.filter((c) => ['imported', 'updated'].includes(byId.get(c.item.id)?.result))
+        .map(({ item, action, fields }) => (action === 'update'
+          ? { ...item, id: byId.get(item.id).target, logo: fields.includes('logo') ? item.logo : '' } : item));
       plan = null;
       await afterImport(entered, (more) => flash(msg, `${text} ${more}`, bad.length ? '' : 'ok'));
     } catch (err) {

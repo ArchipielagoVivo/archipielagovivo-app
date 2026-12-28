@@ -154,6 +154,19 @@ y solo con información que ellas mismas tengan publicada.
 4. Cuando el equipo quiera, marca a quién escribir, ve el correo y lo envía. Es
    un solo correo por entidad. El texto se cambia en la misma pestaña.
 
+Para corregir o completar fichas ya subidas, se cambia el Excel y se vuelve a
+subir. El ensayo enseña qué cambia, dato a dato, y se puede desmarcar:
+
+| La fila coincide con… | Qué propone |
+| --- | --- |
+| Una ficha de oficio sin respuesta, con el mismo nombre y la misma isla | Actualizarla. |
+| Otra que solo comparte nombre, correo, web o red | Nada: el equipo elige si es la misma. |
+| Una ficha que ya es de la entidad | No tocarla. |
+
+Una celda vacía no borra nada, y se conservan el ID, el enlace y los envíos. Una
+imagen subida a mano no se cambia desde el Excel. El ensayo también comprueba
+cada logo y dice por qué falla el que no se puede traer.
+
 | Qué hace la entidad desde su enlace | Qué pasa |
 | --- | --- |
 | Aceptarla | Se guarda su permiso, se quita el icono y la ficha pasa a *Por verificar*. |

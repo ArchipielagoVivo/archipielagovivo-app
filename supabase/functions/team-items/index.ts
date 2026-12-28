@@ -149,23 +149,50 @@ async function remove(id: string): Promise<boolean> {
   return data === true;
 }
 
+// El tipo que dice el servidor falla a menudo: se mira cómo empieza el archivo.
+function isImage(b: Uint8Array): boolean {
+  const start = String.fromCharCode(...b.subarray(0, 1000));
+  return /^(\x89PNG|\xff\xd8\xff|GIF8|RIFF....WEBP|....ftypavi[fs]|\x00\x00\x01\x00)/s.test(start) ||
+    /^[^a-z]*<(\?xml|!--|!doctype svg|svg)/i.test(start) && /<svg/i.test(new TextDecoder().decode(b));
+}
+
 // Muchas webs no dejan que otra página lea sus imágenes desde el navegador.
 async function logo(raw: string): Promise<Response> {
-  let url = new URL(raw);
-  for (let hop = 0; hop < 4; hop++) {
+  const no = (error: string) => json({ error }, 422);
+  let url: URL;
+  try { url = new URL(raw); } catch { return no('el enlace está mal escrito'); }
+  for (let hop = 0; hop < 5; hop++) {
     // Solo nombres de dominio públicos por https, también tras cada redirección.
-    if (url.protocol !== 'https:' || url.port || !/\.[a-z]{2,}$/i.test(url.hostname) || /\.(local|internal)$/i.test(url.hostname)) break;
-    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+    if (url.protocol !== 'https:') return no('el enlace no es https');
+    if (url.port || !/\.[a-z][a-z0-9-]*$/i.test(url.hostname) || /\.(local|internal)$/i.test(url.hostname)) return no('el enlace no es de una web pública');
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        redirect: 'manual', signal: AbortSignal.timeout(10_000),
+        // Hay webs que rechazan a quien no dice quién es.
+        headers: { accept: 'image/*,*/*;q=0.8', 'user-agent': `Mozilla/5.0 (compatible; ArchipielagoVivo; +${env('SITE_URL', 'https://archipielagovivo.org')})` }
+      });
+    } catch (err) {
+      return no((err as Error).name === 'TimeoutError' ? 'la web tarda demasiado en responder' : 'no se puede conectar con esa web');
+    }
     const next = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && next) { await res.body?.cancel(); url = new URL(next, url); continue; }
-    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
-    if (!res.ok || !/^image\/(png|jpeg|webp|gif|svg\+xml|avif)$/.test(type) || Number(res.headers.get('content-length') ?? 0) > MAX_LOGO) break;
-    const bytes = await res.arrayBuffer();
-    if (bytes.byteLength > MAX_LOGO) break;
+    if (!res.ok) {
+      await res.body?.cancel();
+      return no(res.status === 404 || res.status === 410 ? 'en ese enlace no hay nada (error 404)'
+        : res.status === 401 || res.status === 403 ? `la web no deja descargarlo (error ${res.status})` : `la web da un error (${res.status})`);
+    }
+    if (Number(res.headers.get('content-length') ?? 0) > MAX_LOGO) { await res.body?.cancel(); return no('pesa más de 5 MB'); }
+    let bytes: ArrayBuffer;
+    try { bytes = await res.arrayBuffer(); } catch { return no('la descarga se ha cortado'); }
+    if (bytes.byteLength > MAX_LOGO) return no('pesa más de 5 MB');
+    if (!isImage(new Uint8Array(bytes))) {
+      return no(/html/i.test(res.headers.get('content-type') ?? '') ? 'el enlace lleva a una página, no a una imagen' : 'el archivo no es una imagen que se pueda usar');
+    }
     // octet-stream: es lo que supabase-js entrega como Blob.
     return new Response(bytes, { headers: { ...CORS, 'content-type': 'application/octet-stream' } });
   }
-  return json({ error: 'No es una imagen que se pueda traer.' }, 422);
+  return no('el enlace da demasiadas vueltas');
 }
 
 Deno.serve(async (req) => {
