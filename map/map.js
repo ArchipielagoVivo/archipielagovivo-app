@@ -187,7 +187,7 @@
   // ---------- Datos ----------
   const rest = function (path) {
     return fetch(cfg.supabaseUrl + '/rest/v1/' + path, {
-      headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey }
+      headers: { apikey: cfg.supabaseAnonKey, ...(/^eyJ/.test(cfg.supabaseAnonKey) ? { Authorization: 'Bearer ' + cfg.supabaseAnonKey } : {}) }
     }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();

@@ -18,7 +18,15 @@
  */
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
-const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
+// Clave pública: la nueva (SUPABASE_PUBLISHABLE_KEYS, JSON) o la antigua.
+const ANON = (() => {
+  try {
+    const keys = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') ?? '{}');
+    const k = keys.default ?? Object.values(keys)[0];
+    if (k) return k as string;
+  } catch { /* sin claves nuevas */ }
+  return Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+})();
 const SITE_NAME = Deno.env.get('SITE_NAME') || 'Blog';
 const SITE_URL = Deno.env.get('SITE_URL') || '';
 const BLOG_URL = Deno.env.get('BLOG_URL') || (SITE_URL ? SITE_URL.replace(/\/$/, '') + '/blog.html' : '');
@@ -49,7 +57,7 @@ Deno.serve(async () => {
   const r = await fetch(
     `${SUPABASE_URL}/rest/v1/posts?select=slug,title,summary,cover_img,author_name,tags,published_at,updated_at` +
       `&order=published_at.desc&limit=30`,
-    { headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } },
+    { headers: { apikey: ANON, ...(ANON.startsWith('eyJ') ? { Authorization: `Bearer ${ANON}` } : {}) } },
   );
   if (!r.ok) return new Response('Error leyendo el blog', { status: 502 });
   const posts: Post[] = await r.json();

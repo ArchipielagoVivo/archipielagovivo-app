@@ -18,7 +18,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 export function mountBlog(root, cfg) {
   const locale = cfg.locale || 'es';
-  const headers = { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey };
+  const headers = { apikey: cfg.supabaseAnonKey,
+    ...(/^eyJ/.test(cfg.supabaseAnonKey) ? { Authorization: 'Bearer ' + cfg.supabaseAnonKey } : {}) };
   const api = (q) => fetch(`${cfg.supabaseUrl}/rest/v1/posts?${q}`, { headers })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
   const baseTitle = document.title;

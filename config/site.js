@@ -12,8 +12,8 @@ window.MAPA_CONFIG = {
   formTypes: ['persona', 'entidad'],
   locale: 'es',
 
-  supabaseUrl: 'https://TU-PROYECTO.supabase.co',
-  supabaseAnonKey: 'TU-CLAVE-ANON',
+  supabaseUrl: 'https://bfgcnbqjlgwnepbtxpdk.supabase.co',
+  supabaseAnonKey: 'sb_publishable_Iws1vCxP4I0qXSQhkMdElQ_wXD4DauW',
   imagesBucket: 'item-images',
 
   theme: {

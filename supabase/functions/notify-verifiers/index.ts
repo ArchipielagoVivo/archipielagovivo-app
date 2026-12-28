@@ -41,6 +41,17 @@ type Entity = {
 
 const env = (key: string, fallback = '') => Deno.env.get(key) ?? fallback;
 
+// Clave de servicio: la antigua (SUPABASE_SERVICE_ROLE_KEY) o la nueva
+// (SUPABASE_SECRET_KEYS, un JSON {nombre: clave}).
+function serviceKey(): string {
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (legacy) return legacy;
+  try {
+    const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
+    return keys.default ?? Object.values(keys)[0] ?? '';
+  } catch { return ''; }
+}
+
 const SITE_NAME = env('SITE_NAME', 'Archipiélago Vivo');
 
 function escapeHtml(value: unknown): string {
@@ -97,7 +108,7 @@ async function verifierEmails(): Promise<string[]> {
     .filter(Boolean);
   if (fixed.length) return fixed;
 
-  const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+  const admin = createClient(env('SUPABASE_URL'), serviceKey(), {
     auth: { persistSession: false }
   });
 
@@ -155,7 +166,7 @@ async function notifyVerifiers(e: Entity): Promise<void> {
 // Enlace a la comunidad de WhatsApp si la persona lo pidió en el formulario.
 async function whatsappInvite(entityId: string): Promise<string | null> {
   try {
-    const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+    const admin = createClient(env('SUPABASE_URL'), serviceKey(), {
       auth: { persistSession: false }
     });
     const [{ data: consent }, { data: settings }] = await Promise.all([

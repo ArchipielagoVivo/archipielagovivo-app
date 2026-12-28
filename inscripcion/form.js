@@ -16,6 +16,9 @@
   const CFG = window.MAPA_CONFIG || {};
   const SUPABASE_URL = String(CFG.supabaseUrl || '').replace(/\/+$/, '');
   const SUPABASE_KEY = CFG.supabaseAnonKey || '';
+  // Las claves nuevas (sb_publishable_…) van solo en «apikey»; las antiguas
+  // (JWT, empiezan por eyJ) también en Authorization.
+  const AUTH = /^eyJ/.test(SUPABASE_KEY) ? { ...AUTH } : {};
   const IMAGE_BUCKET = CFG.imagesBucket || CFG.imageBucket || 'item-images';
   const PENDING_LABEL = CFG.pendingLabel || 'Pendiente de verificación';
 
@@ -512,7 +515,7 @@
       method: 'POST',
       headers: {
         apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
+        ...AUTH,
         'Content-Type': 'image/webp',
         'x-upsert': 'false'
       },
@@ -527,7 +530,7 @@
       method: 'POST',
       headers: {
         apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
+        ...AUTH,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({ payload })
@@ -605,7 +608,7 @@
 
   const rest = (path) =>
     fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
-      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+      headers: { apikey: SUPABASE_KEY, ...AUTH }
     }).then((r) => {
       if (!r.ok) throw new Error('No se ha podido conectar con la base de datos (' + r.status + ').');
       return r.json();

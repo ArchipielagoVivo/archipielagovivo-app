@@ -97,7 +97,7 @@ const date = (v) => {
 async function rest(method, pathname, body, headers = {}) {
   const res = await fetch(SUPABASE_URL + pathname, {
     method,
-    headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', ...headers },
+    headers: { apikey: KEY, ...(/^eyJ/.test(KEY) ? { Authorization: 'Bearer ' + KEY } : {}), 'Content-Type': 'application/json', ...headers },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   const text = await res.text();
@@ -310,7 +310,7 @@ let uploaded = 0;
 for (const img of images) {
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${img.target}`, {
     method: 'POST',
-    headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': img.type, 'x-upsert': 'true' },
+    headers: { apikey: KEY, ...(/^eyJ/.test(KEY) ? { Authorization: 'Bearer ' + KEY } : {}), 'Content-Type': img.type, 'x-upsert': 'true' },
     body: fs.readFileSync(img.local)
   });
   if (res.ok) uploaded++;

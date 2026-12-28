@@ -36,11 +36,13 @@ jobs:
             echo "Supabase aún no está configurado: nada que hacer."
             exit 0
           fi
+          AUTH=""
+          case "$SUPABASE_ANON_KEY" in eyJ*) AUTH="Authorization: Bearer ${SUPABASE_ANON_KEY}";; esac
           curl --fail --show-error --silent \
             --retry 3 --retry-delay 5 \
             -X POST "${SUPABASE_URL}/rest/v1/rpc/keepalive" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            ${AUTH:+-H "$AUTH"} \
             -H "Content-Type: application/json" \
             -d '{}'
           echo
