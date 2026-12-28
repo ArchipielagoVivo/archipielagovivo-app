@@ -5,6 +5,8 @@ name: Publicar la web
 #   - el mapa y las demás páginas (map/, inscripcion/, mi-ficha/, admin/…);
 #   - una página con su imagen por cada ficha verificada (ficha/<ID>/, ver
 #     scripts/fichas).
+# La cabecera, el menú y el pie de todas las páginas salen de sitio/ y los pone
+# scripts/sitio/montar.mjs.
 # web/ va en la raíz del sitio; si un archivo ya estaba allí, manda el de web/.
 # Las imágenes no se guardan en el repositorio: cuando una ficha se retira o
 # marca algo como privado, la siguiente publicación ya no lo lleva.
@@ -80,6 +82,7 @@ jobs:
           git archive HEAD | tar -x -C _site
           cp -a _site/web/. _site/
           rm -r _site/web
+          node scripts/sitio/montar.mjs _site
           npm ci --prefix scripts/fichas --ignore-scripts
           node scripts/fichas/generar.mjs --salida _site
 

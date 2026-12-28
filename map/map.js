@@ -15,9 +15,6 @@
 
   // ---------- Marca ----------
   document.title = 'Mapa · ' + cfg.name;
-  document.getElementById('mv-name').textContent = cfg.name;
-  document.getElementById('mv-brand').href = cfg.siteUrl || '#';
-  if (cfg.theme && cfg.theme.logo) document.getElementById('mv-logo').src = cfg.theme.logo;
   if (cfg.theme) {
     const root = document.documentElement.style;
     if (cfg.theme.primary) root.setProperty('--mv-primary', cfg.theme.primary);

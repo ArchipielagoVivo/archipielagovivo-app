@@ -17,6 +17,7 @@
   <script src="point.js"></script>
 
   <link rel="stylesheet" href="../map/pending-badge.css">
+  <link rel="stylesheet" href="../sitio/sitio.css">
   <link rel="stylesheet" href="form.css">
   <script>
     // Estilos y colores del sitio.
@@ -35,12 +36,7 @@
   </script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/" data-site="home">
-      <img data-site="logo" alt="" hidden>
-      <span data-site="name">Archipiélago Vivo</span>
-    </a>
-  </header>
+  <!-- sitio:cabecera -->
 
   <main>
     <section class="section">
@@ -76,6 +72,8 @@
     </section>
   </main>
 
+  <!-- sitio:pie -->
+
   <script>
     (function () {
       var c = window.MAPA_CONFIG || {};
@@ -83,12 +81,7 @@
         document.querySelectorAll('[data-site=' + key + ']').forEach(fn);
       };
       if (c.name) {
-        set('name', function (n) { n.textContent = c.name; });
         document.title = 'Inscripción — ' + c.name;
-      }
-      if (c.siteUrl) set('home', function (n) { n.href = c.siteUrl; });
-      if (c.theme && c.theme.logo) {
-        set('logo', function (n) { n.src = c.theme.logo; n.hidden = false; });
       }
       if (c.signupTitle) set('signupTitle', function (n) { n.textContent = c.signupTitle; });
       if (c.signupIntro) set('signupIntro', function (n) { n.textContent = c.signupIntro; });
