@@ -27,7 +27,7 @@ panel admin → verificar (verification_status = 'verified') → sin icono
 | --- | --- |
 | `inscripcion/index.html` | Página del formulario. Carga `../config/site.js`. Textos con `signupTitle`, `signupIntro`, `pendingLabel`; estilos propios con `stylesheets` y `theme`. |
 | `inscripcion/place.js` | Los dos campos del lugar, isla y municipio (opcional), sacados de `locations`. Lo comparten el formulario, Mi ficha y el panel. |
-| `inscripcion/point.js` | Mapa para marcar el punto de un barrio (opcional). Sale con los territorios que tienen `radius` en `config/site.js` → `map.zones`. Se envía como `lat` y `lon`, y es público salvo que se marque la ubicación como privada. En Mi ficha no sale: lo cambia el equipo desde el panel. |
+| `inscripcion/point.js` | Mapa para marcar el punto de un barrio (opcional). Sale con los territorios que tienen `radius` en `config/site.js` → `map.zones`. Lo usan el formulario y el panel. Se guarda como `lat` y `lon`, y es público salvo que se marque la ubicación como privada. En Mi ficha no sale: lo cambia el equipo desde el panel. |
 | `inscripcion/form.js` | Genera el formulario **a partir de `public.item_types`**: un selector con los tipos abiertos al público y, para cada tipo, pasos por `section` de sus `fields`. Añade siempre nombre, ubicación (de `locations`), imagen, datos de contacto, campos privados y consentimientos (`MAPA_CONFIG.consents`). Envía a `submit_item`. Sin dependencias. |
 | `inscripcion/picker.js`, `picker.css` | Campo con buscador, sinónimos y etiquetas. Lo comparten la inscripción, `mi-ficha/` y el editor del panel. |
 | `inscripcion/form.css` | Estilos base del formulario. |
