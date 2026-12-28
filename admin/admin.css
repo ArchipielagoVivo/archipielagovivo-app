@@ -150,3 +150,7 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
 #ed-history h4.when { margin: 1rem 0 .4rem; font-weight: 600; font-size: .9rem; }
 .b-changes { background: #e3eefc; color: #1d4f91; }
 @media (max-width: 720px) { #ed-changes, #ed-history { grid-row: auto; } }
+
+/* Punto en el mapa (barrios) */
+.ed-point-map { height: 300px; margin: .4rem 0; border: 1px solid var(--line); border-radius: 8px; background: #e8eef0; isolation: isolate; }
+#ed-point button { margin: 0 .3rem .4rem 0; }

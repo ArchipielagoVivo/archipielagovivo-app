@@ -300,6 +300,50 @@ function pickerFor(f, v) {
   return box;
 }
 
+// Con un ámbito pequeño (barrio), el mismo mapa que en el formulario para
+// marcar el punto (inscripcion/point.js). Va a la par de latitud y longitud.
+function connectPoint(t) {
+  const zones = cfg.map?.zones;
+  const small = zones && Object.keys(zones.levels).find((k) => zones.levels[k].radius);
+  const territory = small && $(`#ed-fields [name="data.${CSS.escape(zones.field)}"]`);
+  if (!territory) return;
+  const exact = !t.public_precision || t.public_precision === 'exact';
+  territory.closest('label').insertAdjacentHTML('afterend',
+    `<div id="ed-point" class="wide" hidden>
+       <strong>Punto en el mapa (opcional)</strong>
+       <p class="hint">${exact ? 'Toquen el mapa para marcar dónde está. El punto es público y sale como un círculo, salvo que la ubicación sea privada.'
+        : 'Este tipo de ficha no publica el punto exacto: solo lo ve el equipo.'}</p>
+       <div class="ed-point-map" role="group" aria-label="Mapa para marcar el punto"></div>
+       <p class="hint" role="status"></p>
+       <button type="button" data-point="mark">Marcar el centro del mapa</button>
+       <button type="button" data-point="clear" hidden>Quitar el punto</button>
+       <input type="hidden">
+     </div>`);
+  const box = $('#ed-point');
+  const lat = $('#ed-fields [name="lat"]'), lon = $('#ed-fields [name="lon"]');
+  const num = (i) => (i.value.trim() === '' ? NaN : Number(i.value.replace(',', '.')));
+  const picker = window.AVPoint.connect({
+    box: box.querySelector('.ed-point-map'), input: box.querySelector('input'),
+    status: box.querySelector('[role="status"]'),
+    mark: box.querySelector('[data-point="mark"]'), clear: box.querySelector('[data-point="clear"]'),
+    radius: zones.levels[small].radius,
+    place: () => locations.find((l) => String(l.id) === $('#ed-fields [name="location_id"]').value) || null,
+    onChange: (a, b) => { if (!box.hidden) { lat.value = a ?? ''; lon.value = b ?? ''; } }
+  });
+  const fromInputs = () => {
+    const a = num(lat), b = num(lon);
+    if (Number.isFinite(a) && Number.isFinite(b)) picker.set(a, b); else picker.set(null, null);
+  };
+  const toggle = () => {
+    box.hidden = territory.value !== small;
+    fromInputs();
+  };
+  territory.addEventListener('change', toggle);
+  lat.addEventListener('change', fromInputs);
+  lon.addEventListener('change', fromInputs);
+  toggle();
+}
+
 function renderEditorFields() {
   const t = typeOf(current.type);
   const data = current.data || {};
@@ -346,6 +390,7 @@ function renderEditorFields() {
     area: $('#ed-area'), town: $('#ed-town'), townBox: $('#ed-town').closest('label'),
     input: $('#ed-fields [name="location_id"]'), locations, valueOf: (l) => l.id, placeholder: '—'
   });
+  connectPoint(t);
 }
 
 function openEditor(item) {
