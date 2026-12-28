@@ -62,11 +62,14 @@ Si falta algún secreto obligatorio, no hace nada.
 
 ## 4. Publicar las páginas
 
-**Settings → Pages → Build and deployment → Deploy from a branch →
-`main` / `(root)`**. Quedan en
+**Settings → Pages → Build and deployment → Source: GitHub Actions**, y
+después **Actions → Publicar la web → Run workflow**. Quedan en
 `https://archipielagovivo.github.io/archipielagovivo-app/` (`map/`,
 `inscripcion/`, `mi-ficha/`, `admin/`, `blog/`). Se puede poner un subdominio propio en
 la misma pantalla.
+
+El workflow *Publicar la web* añade una página con su imagen por cada ficha
+verificada (ver [`compartir-fichas.md`](compartir-fichas.md)).
 
 ## 5. Acceso al panel
 

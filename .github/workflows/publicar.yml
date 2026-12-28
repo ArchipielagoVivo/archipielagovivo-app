@@ -1,0 +1,76 @@
+name: Publicar la web
+
+# Publica en GitHub Pages las páginas del repositorio y, además, una página
+# con su imagen por cada ficha verificada (ficha/<ID>/, ver scripts/fichas).
+# Las imágenes no se guardan en el repositorio: cuando una ficha se retira o
+# marca algo como privado, la siguiente publicación ya no lo lleva.
+#
+# Se ejecuta al cambiar main y cada 15 minutos, si algo ha cambiado.
+# Necesita Settings → Pages → Source: GitHub Actions. Mientras Pages siga
+# publicando desde una rama, no hace nada.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar GitHub Pages
+        id: origen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tipo=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          echo "tipo=$tipo" >> "$GITHUB_OUTPUT"
+          if [ "$tipo" != workflow ]; then
+            echo "::notice::Pages publica desde una rama. Para activar las páginas de las fichas: Settings → Pages → Source → GitHub Actions."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.origen.outputs.tipo == 'workflow'
+        with:
+          node-version: 22
+
+      - name: ¿Ha cambiado algo?
+        id: estado
+        if: steps.origen.outputs.tipo == 'workflow'
+        run: node scripts/fichas/generar.mjs --comprobar
+
+      - name: Preparar la web y las fichas
+        if: steps.estado.outputs.cambios == 'true'
+        run: |
+          set -euo pipefail
+          mkdir _site
+          git archive HEAD | tar -x -C _site
+          npm ci --prefix scripts/fichas --ignore-scripts
+          node scripts/fichas/generar.mjs --salida _site
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.estado.outputs.cambios == 'true'
+        with:
+          path: _site
+          retention-days: 1
+
+      - uses: actions/deploy-pages@v4
+        id: pages
+        if: steps.estado.outputs.cambios == 'true'

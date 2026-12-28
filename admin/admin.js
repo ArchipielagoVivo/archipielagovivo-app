@@ -679,6 +679,15 @@ const copy = async (text, btn) => {
   const old = btn.textContent; btn.textContent = '¡Copiado!'; setTimeout(() => { btn.textContent = old; }, 1500);
 };
 
+// Si la ficha ya tiene página para compartir, el texto copiado lleva ese
+// enlace: es el que enseña su imagen en WhatsApp y en las redes.
+async function withShareLink(text, id) {
+  if (!cfg.shareUrl) return text;
+  const url = `${cfg.shareUrl.replace(/\/*$/, '/')}${id}/`;
+  const ready = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(4000) }).then((r) => r.ok, () => false);
+  return ready ? text.replace(new RegExp(`https?://\\S+[?&](?:item|id)=${id}(?![\\w-])`, 'g'), url) : text;
+}
+
 $('#out-filter').addEventListener('change', loadOutreach);
 $('#out-channel').addEventListener('change', loadOutreach);
 $('#out-list').addEventListener('click', async (ev) => {
@@ -696,7 +705,7 @@ $('#out-list').addEventListener('click', async (ev) => {
   };
   switch (btn.dataset.act) {
     case 'open': { const e = entities.find((x) => x.id === a.item_id); if (e) openEditor(e); break; }
-    case 'copy': copy(body, btn); break;
+    case 'copy': copy(await withShareLink(body, a.item_id), btn); break;
     case 'save': update({}); break;
     case 'approve': update({ status: 'approved' }); break;
     case 'skip': update({ status: 'skipped' }); break;

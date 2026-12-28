@@ -147,6 +147,10 @@ la migración `20261210000004_announcements.sql` crea tres anuncios en
 | `social` | `draft` | Texto de bienvenida (`settings.social_welcome_template`, admite `{name}`, `{type}`, `{place}`, `{map_url}` y cualquier `{clave}` de `data`) programado para la próxima `social_post_hour` (10:00 hora canaria). Al aprobarlo en el panel (`status = 'approved'`), `announce` lo publica en **Bluesky, Mastodon, Pixelfed (solo fichas con imagen) y Telegram** y responde con las menciones al resto de fichas verificadas, en bloques de 10. |
 | `whatsapp` | `draft` | Mismo texto, para copiar a mano en la comunidad (WhatsApp no permite publicar automáticamente sin pagar). |
 
+Las bienvenidas en redes llevan la imagen de la ficha en el mapa y el enlace
+a su página ([`compartir-fichas.md`](compartir-fichas.md)). Si aún no está
+lista, sale la imagen de la ficha y el enlace al mapa.
+
 Si la ficha se oculta o se rechaza, sus anuncios pendientes pasan a `skipped`.
 
 Menciones: `public.social_mentions(red, excluir)` devuelve los perfiles (de `data->>red`)

@@ -1,3 +1,5 @@
 supabase/.temp/
 supabase/.branches/
 supabase/functions/.env
+node_modules/
+_site/
