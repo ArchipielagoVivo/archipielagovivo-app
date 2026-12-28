@@ -182,8 +182,12 @@ confirmación le incluye `settings.whatsapp_invite_url`.
   reintenta al preparar el siguiente borrador. La constancia del permiso queda
   en `newsletter_signups`. Lo que no se confirma se borra pasados 7 días, con
   la siguiente alta.
-- El permiso «novedades por correo» del formulario de inscripción no pasa solo
-  a la lista de Brevo.
+- **Quien lo pidió en su ficha:** al preparar o rehacer un borrador, el correo
+  privado de las fichas activas con el permiso `newsletter` vigente pasa a la
+  lista. Cada dirección se añade una vez (`newsletter_item_contacts`) y antes
+  se comprueba en Brevo que no se haya dado de baja. Quien retira el permiso
+  en «Mi ficha» sale de la lista en la siguiente pasada de la difusión, que
+  puede tardar unas horas. **Ver cómo queda** dice cuántos correos entrarían.
 
 ### Puesta en marcha
 

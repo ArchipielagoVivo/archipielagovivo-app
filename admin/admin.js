@@ -926,7 +926,8 @@ $('#nl-preview').addEventListener('click', () => withNewsletterButtons(async () 
   });
   $('#nl-frame').srcdoc = r.html;
   $('#nl-frame').hidden = false;
-  flash($('#nl-msg'), `Asunto: «${r.subject}». Fichas: ${r.entities}.${r.intro ? '' : ' Sin carta: ya salió en otro boletín o está vacía.'}`);
+  flash($('#nl-msg'), `Asunto: «${r.subject}». Fichas: ${r.entities}.${r.intro ? '' : ' Sin carta: ya salió en otro boletín o está vacía.'}` +
+    (r.contacts_pending ? ` Al rehacer el borrador entrarán en la lista de Brevo ${r.contacts_pending} correos de fichas que pidieron las novedades, menos los que se hayan dado de baja.` : ''));
 }));
 
 $('#nl-redo').addEventListener('click', () => {
@@ -936,6 +937,8 @@ $('#nl-redo').addEventListener('click', () => {
     const r = await newsletterAction({ action: 'newsletter_redo' });
     if (r.dry_run) throw new Error('El envío está en modo de prueba o falta la clave de Brevo: no se ha cambiado nada.');
     flash($('#nl-msg'), `${r.redone ? 'Borrador rehecho' : 'Borrador creado'} con ${r.entities.length} fichas. Revísenlo y envíenlo desde Brevo → Campañas.` +
+      (r.contacts?.added ? ` Han entrado en la lista ${r.contacts.added} correos de fichas que lo pidieron.` : '') +
+      (r.contacts?.failed ? ` Con ${r.contacts.failed} correos ha fallado Brevo; se reintenta en el siguiente borrador.` : '') +
       (r.lists ? '' : ' Falta poner en Ajustes la lista de correo a la que va.'), 'ok');
   });
 });

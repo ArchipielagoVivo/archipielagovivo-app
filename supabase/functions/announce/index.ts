@@ -38,7 +38,7 @@
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { brevo, syncSignups } from '../_shared/brevo.ts';
+import { brevo, removeWithdrawn, syncItemContacts, syncSignups } from '../_shared/brevo.ts';
 import { altText, imageUrl, newsletterHtml } from './newsletter.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
@@ -541,11 +541,17 @@ async function buildNewsletter(
     typeLabel: Object.fromEntries((types ?? []).map((t: any) => [t.slug, t.label]))
   });
 
-  if (mode === 'preview') return { subject, html, entities: entities.length, intro: !!intro };
+  if (mode === 'preview') {
+    const { count, error: ce } = await db.rpc('newsletter_item_pending', {}, { count: 'exact', head: true });
+    if (ce) throw ce;
+    return { subject, html, entities: entities.length, intro: !!intro, contacts_pending: count ?? 0 };
+  }
   if (DRY || !key) return { dry_run: true, subject, entities: ids, html_length: html.length };
 
   const lists: number[] = settings.newsletter_list_ids ?? [];
   const signups = await syncSignups(db, key, lists);
+  await removeWithdrawn(db, key, lists);
+  const contacts = await syncItemContacts(db, key, lists);
 
   // Sin scheduledAt: queda como borrador en Brevo, nadie recibe nada hasta que se envíe a mano.
   const payload = {
@@ -573,7 +579,7 @@ async function buildNewsletter(
   }).eq('id', true);
   if (ue) throw ue;
 
-  return { brevo_campaign_id: id, redone: !!update, subject, entities: ids, signups, lists: lists.length };
+  return { brevo_campaign_id: id, redone: !!update, subject, entities: ids, signups, contacts, lists: lists.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -625,6 +631,11 @@ if (import.meta.main) {
       const only = url.searchParams.get('only'); // 'social' | 'newsletter'
       if (only !== 'newsletter') out.social = await publishSocial();
       if (only !== 'social') {
+        if (!DRY) {
+          const { data: st, error: ste } = await db.from('settings').select('newsletter_list_ids').single();
+          if (ste) throw ste;
+          out.withdrawn = await removeWithdrawn(db, env('BREVO_API_KEY'), st.newsletter_list_ids ?? []);
+        }
         out.newsletter = await buildNewsletter(url.searchParams.get('force') === 'true' ? 'force' : 'auto');
       }
       return Response.json(out, { headers: CORS });
