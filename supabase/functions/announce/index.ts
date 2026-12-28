@@ -27,6 +27,7 @@
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
  *   BREVO_API_KEY, MAIL_FROM            para el borrador del correo
  *   SITE_NAME                           nombre en el asunto del correo
+ *   SOCIAL_MIN_GAP_MINUTES              minutos mínimos entre bienvenidas (por defecto 15)
  *   DRY_RUN                             "true" para no publicar nada (solo devuelve lo que haría)
  */
 
@@ -175,7 +176,9 @@ async function postMastodon(body: string, ownHandle: string | null, others: stri
         'content-type': 'application/json',
         'idempotency-key': crypto.randomUUID()
       },
-      body: JSON.stringify({ status, in_reply_to_id: inReplyTo, visibility: 'public', language: 'es' })
+      // La bienvenida es pública; los comentarios con menciones van «unlisted»
+      // para no llenar la cronología pública (lo piden servidores como mastodon.art).
+      body: JSON.stringify({ status, in_reply_to_id: inReplyTo, visibility: inReplyTo ? 'unlisted' : 'public', language: 'es' })
     });
     if (!res.ok) throw new Error(`Mastodon ${res.status}: ${await res.text()}`);
     return (await res.json()) as { id: string; url: string };
@@ -214,7 +217,7 @@ async function postPixelfed(body: string, ownHandle: string | null, others: stri
     const res = await fetch(`${base}/api/v1/statuses`, {
       method: 'POST',
       headers: { ...auth, 'content-type': 'application/json' },
-      body: JSON.stringify({ status, visibility: 'public', ...extra })
+      body: JSON.stringify({ status, visibility: extra.in_reply_to_id ? 'unlisted' : 'public', ...extra })
     });
     if (!res.ok) throw new Error(`Pixelfed ${res.status}: ${await res.text()}`);
     return (await res.json()) as { id: string; url: string };
@@ -270,7 +273,24 @@ async function postTelegram(body: string, ownHandle: string | null, others: stri
 /* 1. Redes                                                            */
 /* ------------------------------------------------------------------ */
 
+// Una bienvenida por pasada y al menos SOCIAL_MIN_GAP_MINUTES (15) entre
+// una y otra, para no publicar varias seguidas (mastodon.art pide como mucho
+// una cada diez minutos).
+const MIN_GAP_MIN = Number(env('SOCIAL_MIN_GAP_MINUTES', '15')) || 15;
+
 async function publishSocial() {
+  const { data: last } = await db
+    .from('announcements')
+    .select('published_at')
+    .eq('channel', 'social')
+    .not('published_at', 'is', null)
+    .order('published_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (last?.published_at && Date.now() - Date.parse(last.published_at) < MIN_GAP_MIN * 60_000) {
+    return [{ waiting: `última bienvenida hace menos de ${MIN_GAP_MIN} min` }];
+  }
+
   const { data: due, error } = await db
     .from('announcements')
     .select('id, item_id, body, results')
@@ -278,7 +298,7 @@ async function publishSocial() {
     .eq('status', 'approved')
     .lte('scheduled_for', new Date().toISOString())
     .order('scheduled_for')
-    .limit(5);
+    .limit(1);
   if (error) throw error;
 
   const report: unknown[] = [];

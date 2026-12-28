@@ -178,7 +178,7 @@ update public.settings set
 Ajustes de Archipiélago Vivo: `supabase/seed/settings.sql`.
 
 En GitHub, secretos `SUPABASE_URL` y `NOTIFY_SECRET` para el workflow
-`.github/workflows/announce.yml` (cada 15 min). Con `DRY_RUN=true` en los
+`.github/workflows/announce.yml` (cada 15 min). Publica una bienvenida por pasada, con al menos 15 minutos entre una y otra, y los comentarios con menciones van como «unlisted» (no pública en la cronología) en Mastodon y Pixelfed. Con `DRY_RUN=true` en los
 secretos de la función no publica nada y devuelve lo que haría.
 
 ## Videopresentaciones en Archipiélago Vivo TV
