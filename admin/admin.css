@@ -47,6 +47,9 @@ form > * + * { margin-top: .75rem; }
 
 .table { width: 100%; border-collapse: collapse; font-size: .9rem; margin: .5rem 0 1rem; }
 .table th, .table td { text-align: left; padding: .4rem; border-bottom: 1px solid var(--line); }
+#imp-card { margin-top: 1rem; }
+.imp-scroll { overflow-x: auto; }
+.imp-scroll td { vertical-align: top; } .imp-scroll input { width: auto; }
 .inline-form { display: flex; gap: .4rem; flex-wrap: wrap; } .inline-form > * { margin: 0; flex: 1 1 120px; } .inline-form button { flex: 0 0 auto; }
 
 dialog { border: 0; border-radius: 14px; padding: 0; width: min(980px, 96vw); max-height: 94vh; box-shadow: 0 20px 60px rgba(0,0,0,.3); }

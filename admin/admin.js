@@ -7,6 +7,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { initBlog } from './blog.js';
 import { initTv } from './tv.js';
+import { initImport } from './import.js';
 import { renderChanges } from '../mi-ficha/changes.js';
 
 const cfg = window.MAPA_CONFIG;
@@ -57,6 +58,7 @@ const flash = (el, text, kind = '') => { el.textContent = text; el.className = '
 
 const blog = initBlog({ sb, cfg, esc, norm, flash, getSession: () => session });
 const tv = initTv({ sb, esc, getSession: () => session });
+initImport({ sb, esc, flash, getTypes: () => types, afterImport: () => loadLocations() });
 
 // ---------- Sesión ----------
 async function boot() {
