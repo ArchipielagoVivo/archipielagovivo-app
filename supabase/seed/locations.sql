@@ -1,6 +1,6 @@
 -- Territorio de Archipiélago Vivo: islas + región por defecto.
--- Los municipios se importan desde la hoja _locations con
--- scripts/migrate-from-sheets.mjs (o se añaden desde el panel).
+-- Los municipios se importan desde la hoja _locations desde
+-- el panel → Ajustes (o se añaden desde el panel).
 insert into public.locations (label, area, locality, layer, level, lat, lon, is_default) values
   ('Canarias',      null,            null, 'canarias',      'region', 28.2900, -15.7000, true),
   ('El Hierro',     'El Hierro',     null, 'el-hierro',     'area',   27.7400, -18.0200, false),

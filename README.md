@@ -16,7 +16,7 @@ Este repositorio contiene el código, configuraciones, esquemas de datos, docume
 > | `map/` | Mapa Leaflet con ficha lateral, filtros por tipo, necesidades, ofrecimientos, etiquetas e isla, y marca de *pendiente de verificación* |
 > | `inscripcion/` | Formulario de alta |
 > | `admin/` | Panel del equipo: verificar, editar, imágenes, tipos y campos, ubicaciones, equipo, difusión y ajustes |
-> | `scripts/` | Migración desde la Google Sheet, importación CSV y exportación de datos estáticos; `scripts/fichas/` genera la página y la imagen para compartir cada ficha |
+> | `scripts/` | Importación CSV y exportación de datos estáticos; `scripts/fichas/` genera la página y la imagen para compartir cada ficha |
 > | `apps-script/` | Sistema anterior (se mantiene hasta completar la migración) |
 >
 > Puesta en marcha (Supabase, secretos, despliegue y páginas): [`docs/puesta-en-marcha.md`](docs/puesta-en-marcha.md). Avisos y difusión: [`docs/inscripcion-y-verificacion.md`](docs/inscripcion-y-verificacion.md).

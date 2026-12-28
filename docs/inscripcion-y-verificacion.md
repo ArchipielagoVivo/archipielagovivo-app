@@ -26,7 +26,9 @@ panel admin → verificar (verification_status = 'verified') → sin icono
 | Ruta | Qué es |
 | --- | --- |
 | `inscripcion/index.html` | Página del formulario. Carga `../config/site.js`. Textos con `signupTitle`, `signupIntro`, `pendingLabel`; estilos propios con `stylesheets` y `theme`. |
+| `inscripcion/place.js` | Los dos campos del lugar, isla y municipio (opcional), sacados de `locations`. Lo comparten el formulario, Mi ficha y el panel. |
 | `inscripcion/form.js` | Genera el formulario **a partir de `public.item_types`**: un selector con los tipos abiertos al público y, para cada tipo, pasos por `section` de sus `fields`. Añade siempre nombre, ubicación (de `locations`), imagen, datos de contacto, campos privados y consentimientos (`MAPA_CONFIG.consents`). Envía a `submit_item`. Sin dependencias. |
+| `inscripcion/picker.js`, `picker.css` | Campo con buscador, sinónimos y etiquetas. Lo comparten la inscripción, `mi-ficha/` y el editor del panel. |
 | `inscripcion/form.css` | Estilos base del formulario. |
 | `map/pending-badge.css` / `.js` | Icono de pendiente: `.av-pending-img`, `.av-pending`, `.av-pending-chip`. |
 | `supabase/functions/notify-verifiers/` | Aviso al equipo verificador y confirmación a quien se inscribe (Brevo o Resend). |
@@ -167,9 +169,16 @@ confirmación le incluye `settings.whatsapp_invite_url`.
 supabase functions deploy announce --no-verify-jwt
 supabase secrets set \
   BSKY_HANDLE=archplgvivo.bsky.social BSKY_APP_PASSWORD=<contraseña de aplicación> \
-  MASTODON_URL=https://mastodon.art MASTODON_TOKEN=<token con write:statuses> \
+  MASTODON_URL=https://<servidor> MASTODON_TOKEN=<token con write:statuses> \
   TELEGRAM_BOT_TOKEN=<de @BotFather> TELEGRAM_CHAT_ID=@<canal>
 ```
+
+Antes de crear la cuenta, lean las normas del servidor: muchos piden permiso
+para cuentas automáticas. Si un servidor pide no automatizar menciones, pongan
+su red en la variable `SOCIAL_NO_MENTIONS` (p. ej. `pixelfed,mastodon`): la
+bienvenida se publica igual, sin los comentarios que mencionan al resto. En
+Pixelfed la foto lleva texto alternativo con el nombre, el tipo y el lugar
+público de la ficha.
 
 ```sql
 update public.settings set
@@ -182,7 +191,7 @@ update public.settings set
 Ajustes de Archipiélago Vivo: `supabase/seed/settings.sql`.
 
 En GitHub, secretos `SUPABASE_URL` y `NOTIFY_SECRET` para el workflow
-`.github/workflows/announce.yml` (cada 15 min). Con `DRY_RUN=true` en los
+`.github/workflows/announce.yml` (cada 15 min). Publica una bienvenida por pasada, con al menos 15 minutos entre una y otra, y los comentarios con menciones van como «unlisted» (no pública en la cronología) en Mastodon y Pixelfed. Con `DRY_RUN=true` en los
 secretos de la función no publica nada y devuelve lo que haría.
 
 ## Videopresentaciones en Archipiélago Vivo TV
@@ -195,6 +204,7 @@ guardar, la vista pública `tv_videos` lo ofrece a la TV si se cumple todo:
 - el vídeo no está marcado como privado y dura 5 minutos como máximo;
 - hay permiso: el texto que aceptó la persona nombra Archipiélago Vivo TV,
   o el equipo marca en el panel que se lo ha dado (`consents.purpose = 'tv'`).
+  También vale el permiso de YouTube del formulario anterior, que la nombra.
 
 El repositorio `data` lee esa vista cada hora y añade los vídeos a la
 programación. Canales, programas y parrilla siguen en la hoja de Google.

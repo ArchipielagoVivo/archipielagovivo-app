@@ -22,6 +22,7 @@ name: Desplegar Supabase
 #     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 # Variables del repositorio (opcionales, pestaña Variables):
 #     SITE_BASE_URL           dirección donde se publican admin/, map/… (por defecto GitHub Pages)
+#     SOCIAL_NO_MENTIONS      redes sin comentarios de menciones, p. ej. pixelfed,mastodon
 #     SEND_CONFIRMATION       true para enviar el correo de confirmación a quien se inscribe
 
 on:
@@ -90,6 +91,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SEND_CONFIRMATION: ${{ vars.SEND_CONFIRMATION }}
+          SOCIAL_NO_MENTIONS: ${{ vars.SOCIAL_NO_MENTIONS }}
           SITE_BASE_URL: ${{ vars.SITE_BASE_URL }}
         run: |
           set -euo pipefail
@@ -108,7 +110,7 @@ jobs:
             echo "NOTIFY_SECRET=$NOTIFY_SECRET"
             for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS MAINTENANCE_EMAIL SEND_CONFIRMATION \
                      BSKY_HANDLE BSKY_APP_PASSWORD MASTODON_URL MASTODON_TOKEN PIXELFED_URL PIXELFED_TOKEN \
-                     TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+                     TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID SOCIAL_NO_MENTIONS; do
               if [ -n "${!v:-}" ]; then printf '%s=%s\n' "$v" "${!v}"; fi
             done
           } > "$f"

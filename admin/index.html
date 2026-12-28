@@ -10,6 +10,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="../icons/favicon-16x16.png">
   <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png">
   <link rel="manifest" href="../icons/site.webmanifest">
+  <link rel="stylesheet" href="../inscripcion/picker.css">
   <link rel="stylesheet" href="admin.css">
   <link rel="stylesheet" href="../mi-ficha/changes.css">
 </head>
@@ -176,6 +177,13 @@
         <p class="hint">Huecos disponibles: {name}, {place}, {place_suffix}, {format}, {mission}, {map_url}. Último correo enviado: <span id="set-last-sent">nunca</span>.</p>
         <button class="primary">Guardar ajustes</button> <span id="set-msg" class="msg" role="status"></span>
       </form>
+      <div class="card" id="imp-card">
+        <h2>Traer las fichas de la hoja de Google</h2>
+        <p class="hint">En la hoja: Archivo → Descargar → Microsoft Excel (.xlsx). Al elegir aquí ese archivo verán un resumen de lo que entraría; no se guarda nada hasta que pulsen «Importar». El archivo se lee en su navegador. No se envía ningún aviso ni correo, y las fichas que ya estén en el panel no se tocan.</p>
+        <label>Archivo .xlsx <input type="file" id="imp-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+        <p id="imp-msg" class="msg" role="status"></p>
+        <div id="imp-result"></div>
+      </div>
     </section>
 
     <section id="view-team" hidden>
@@ -268,7 +276,9 @@
     </form>
   </dialog>
 
+  <script src="../inscripcion/place.js"></script>
   <script src="../config/site.js"></script>
+  <script src="../inscripcion/picker.js"></script>
   <script type="module" src="admin.js"></script>
 </body>
 </html>

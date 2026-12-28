@@ -7,6 +7,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { initBlog } from './blog.js';
 import { initTv } from './tv.js';
+import { initImport } from './import.js';
 import { renderChanges } from '../mi-ficha/changes.js';
 
 const cfg = window.MAPA_CONFIG;
@@ -57,6 +58,7 @@ const flash = (el, text, kind = '') => { el.textContent = text; el.className = '
 
 const blog = initBlog({ sb, cfg, esc, norm, flash, getSession: () => session });
 const tv = initTv({ sb, esc, getSession: () => session });
+initImport({ sb, esc, flash, getTypes: () => types, afterImport: () => loadLocations() });
 
 // ---------- Sesión ----------
 async function boot() {
@@ -259,27 +261,49 @@ function inputFor(f, v) {
     case 'textarea': return `<textarea name="${name}"${req}${ph}>${esc(v ?? '')}</textarea>`;
     case 'select': return `<select name="${name}"${req}><option value="">—</option>${options.map((o) =>
       `<option ${String(v) === String(o) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-    case 'multiselect': {
-      const set = new Set([].concat(v || []));
-      return `<span class="opts">${options.map((o) =>
-        `<label class="check"><input type="checkbox" name="${name}" value="${esc(o)}" ${set.has(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</span>`;
-    }
     case 'boolean': return `<select name="${name}"><option value="">—</option><option value="true" ${v === true ? 'selected' : ''}>Sí</option><option value="false" ${v === false ? 'selected' : ''}>No</option></select>`;
     case 'number': return `<input type="number" step="any" name="${name}" value="${esc(v ?? '')}"${req}>`;
     case 'date': return `<input type="date" name="${name}" value="${esc(v ?? '')}"${req}>`;
     case 'email': return `<input type="email" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
     case 'url': return `<input type="url" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
     case 'phone': return `<input type="tel" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
-    case 'tags': return `<input type="text" name="${name}" value="${esc(v ?? '')}"${req} placeholder="separadas por comas">`;
     default: return `<input type="text" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
   }
+}
+
+// Listas de varias opciones y etiquetas: el mismo campo con buscador que en
+// el formulario (inscripcion/picker.js). Los valores guardados que ya no
+// están en la lista se ofrecen igual: guardar no los borra.
+const usesPicker = (f) => f.type === 'multiselect' || f.type === 'tags';
+
+function pickerFor(f, v) {
+  const free = f.type === 'tags';
+  const saved = [].concat(v ?? []).filter((x) => x !== '').map(String);
+  const box = window.AVPicker.create({
+    name: 'data.' + f.key,
+    label: f.label + (f.required ? ' *' : '') + (f.public === false ? ' (solo equipo)' : ''),
+    type: free ? 'tags' : 'picker',
+    options: free ? undefined : [...new Set([...(f.options || []).map(String), ...saved])],
+    synonyms: f.synonyms,
+    placeholder: f.placeholder
+  }, {
+    id: 'ed-f-' + f.key,
+    // Las etiquetas privadas de otras fichas no se sugieren.
+    loadTags: async () => window.AVPicker.rankTags(entities
+      .filter((e) => !(e.private_fields || []).includes(f.key)).map((e) => e.data?.[f.key]))
+  });
+  box.querySelectorAll(`[name="data.${f.key}"]`).forEach((i) => {
+    if (free) i.value = saved.join(', ');
+    else i.checked = saved.includes(i.value);
+  });
+  box.querySelector('.av-picker').dispatchEvent(new Event('av-sync'));
+  return box;
 }
 
 function renderEditorFields() {
   const t = typeOf(current.type);
   const data = current.data || {};
   const priv = new Set(current.private_fields || []);
-  const locOpts = locations.map((l) => `<option value="${l.id}" ${l.id === current.location_id ? 'selected' : ''}>${esc(l.label)}${l.area && l.area !== l.label ? ' (' + esc(l.area) + ')' : ''}</option>`).join('');
   const privOptions = [['location', 'Ubicación exacta'], ['img', 'Imagen'],
     ...t.fields.filter((f) => f.can_be_private).map((f) => [f.key, f.label])];
 
@@ -287,7 +311,8 @@ function renderEditorFields() {
   const fieldsHtml = t.fields.map((f) => {
     const head = f.section && f.section !== lastSection ? `<h3 class="wide sec">${esc(f.section)}</h3>` : '';
     lastSection = f.section || lastSection;
-    const wide = f.type === 'textarea' || f.type === 'multiselect' ? 'wide' : '';
+    if (usesPicker(f)) return head + `<div data-picker="${esc(f.key)}"></div>`;
+    const wide = f.type === 'textarea' ? 'wide' : '';
     const note = f.public === false ? ' <small>(solo equipo)</small>' : '';
     return head + `<label class="${wide}">${esc(f.label)}${f.required ? ' *' : ''}${note}${inputFor(f, data[f.key])}</label>`;
   }).join('');
@@ -295,7 +320,9 @@ function renderEditorFields() {
   $('#ed-fields').innerHTML =
     `<label class="wide">Nombre *<input name="name" value="${esc(current.name ?? '')}" required></label>
      <label>Tipo<select name="type">${types.map((x) => `<option value="${esc(x.slug)}" ${x.slug === current.type ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
-     <label>Ubicación<select name="location_id"><option value="">—</option>${locOpts}</select></label>
+     <label>${esc(window.AVPlace.words().area)}<select id="ed-area"></select></label>
+     <label>${esc(window.AVPlace.words().locality)}<select id="ed-town"></select></label>
+     <input type="hidden" name="location_id" value="${esc(current.location_id ?? '')}">
      <label>Latitud exacta (opcional)<input name="lat" inputmode="decimal" value="${esc(current.lat ?? '')}"></label>
      <label>Longitud exacta (opcional)<input name="lon" inputmode="decimal" value="${esc(current.lon ?? '')}"></label>` +
     fieldsHtml +
@@ -306,11 +333,19 @@ function renderEditorFields() {
      <label>Correo para entrar en Mi ficha <small>(solo equipo)</small><input type="email" name="contributor_email" value="${esc(current.contributor_email ?? '')}"></label>
      <label class="wide">Notas internas de verificación<textarea name="verification_notes">${esc(current.verification_notes ?? '')}</textarea></label>`;
 
+  t.fields.filter(usesPicker).forEach((f) =>
+    $(`#ed-fields [data-picker="${CSS.escape(f.key)}"]`).replaceWith(pickerFor(f, data[f.key])));
+
   $('#ed-fields [name="type"]').onchange = (ev) => {
     Object.assign(current, readForm());
     current.type = ev.target.value;
     renderEditorFields();
   };
+
+  window.AVPlace.connect({
+    area: $('#ed-area'), town: $('#ed-town'), townBox: $('#ed-town').closest('label'),
+    input: $('#ed-fields [name="location_id"]'), locations, valueOf: (l) => l.id, placeholder: '—'
+  });
 }
 
 function openEditor(item) {
@@ -553,15 +588,24 @@ $('#ed-reject').onclick = async () => {
 };
 
 // ---------- Ubicaciones ----------
+const placeName = (l) => (l.level === 'locality' && l.locality) || l.label;
+
 async function loadLocations() {
-  const { data } = await sb.from('locations').select('*').order('level').order('label');
-  locations = data || [];
+  const { data } = await sb.from('locations').select('*');
+  // Primero la región; después cada zona seguida de sus localidades.
+  const rank = { region: 0, area: 1, locality: 2 };
+  const { compare } = new Intl.Collator(cfg.locale || 'es');
+  locations = (data || []).sort((a, b) =>
+    (b.level === 'region') - (a.level === 'region')
+    || compare(a.area || '', b.area || '')
+    || rank[a.level] - rank[b.level]
+    || compare(placeName(a), placeName(b)));
 }
 
 function renderLocations() {
   const lv = { locality: 'Localidad', area: 'Zona', region: 'Región' };
   $('#loc-body').innerHTML = locations.map((l) => `<tr>
-    <td>${esc(l.label)}${l.is_default ? ' <span class="badge b-verified">por defecto</span>' : ''}</td>
+    <td>${esc(placeName(l))}${l.is_default ? ' <span class="badge b-verified">por defecto</span>' : ''}</td>
     <td>${esc(l.area)}</td><td>${esc(l.layer)}</td><td>${esc(lv[l.level])}</td>
     <td>${l.lat.toFixed(4)}</td><td>${l.lon.toFixed(4)}</td>
     <td>${me?.role === 'admin' && !l.is_default ? `<button data-del="${l.id}" class="danger">Borrar</button>` : ''}</td></tr>`).join('');
