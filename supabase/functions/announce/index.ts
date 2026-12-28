@@ -20,13 +20,15 @@
  * Secretos:
  *   NOTIFY_SECRET                       mismo que notify-verifiers
  *   BSKY_HANDLE, BSKY_APP_PASSWORD      opcional · cuenta de Bluesky (contraseña de aplicación)
- *   MASTODON_URL, MASTODON_TOKEN        opcional · p. ej. https://mastodon.art + token con write:statuses
- *   PIXELFED_URL, PIXELFED_TOKEN        opcional · p. ej. https://pixelfed.art + token personal con permiso write
+ *   MASTODON_URL, MASTODON_TOKEN        opcional · p. ej. https://<servidor> + token con write:statuses
+ *   PIXELFED_URL, PIXELFED_TOKEN        opcional · p. ej. https://<servidor> + token personal con permiso write
  *                                       (solo fichas con imagen: Pixelfed exige foto)
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID opcional · bot (de @BotFather) administrador del canal o
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
  *   BREVO_API_KEY, MAIL_FROM            para el borrador del correo
  *   SITE_NAME                           nombre en el asunto del correo
+ *   SOCIAL_NO_MENTIONS                  redes sin comentarios de menciones, p. ej. "pixelfed,mastodon"
+ *                                       (la propia ficha se sigue mencionando si tiene cuenta)
  *   SOCIAL_MIN_GAP_MINUTES              minutos mínimos entre bienvenidas (por defecto 15)
  *   DRY_RUN                             "true" para no publicar nada (solo devuelve lo que haría)
  */
@@ -198,7 +200,15 @@ async function postMastodon(body: string, ownHandle: string | null, others: stri
 /* Pixelfed (API compatible con Mastodon; cada publicación lleva foto)  */
 /* ------------------------------------------------------------------ */
 
-async function postPixelfed(body: string, ownHandle: string | null, others: string[], img?: string | null) {
+// Texto alternativo de la imagen de una ficha. Sale de public_items, así que
+// ya no lleva lugar si la ubicación es privada.
+export function altText(e: Record<string, any>, typeLabel?: string | null): string {
+  const place = [e.locality, e.area].filter(Boolean).join(', ');
+  const who = (e.name || 'la ficha') + (typeLabel ? ` (${typeLabel.toLowerCase()})` : '');
+  return `Imagen de ${who} en Archipiélago Vivo${place ? `, ${place}` : ''}.`.slice(0, 1000);
+}
+
+async function postPixelfed(body: string, ownHandle: string | null, others: string[], img?: string | null, alt?: string) {
   if (!img || !/^https?:/.test(img)) return { skipped: 'sin imagen' };
   const base = env('PIXELFED_URL').replace(/\/+$/, '');
   const auth = { authorization: `Bearer ${env('PIXELFED_TOKEN')}` };
@@ -209,6 +219,7 @@ async function postPixelfed(body: string, ownHandle: string | null, others: stri
   const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
   const form = new FormData();
   form.append('file', blob, `ficha.${ext}`);
+  if (alt) form.append('description', alt);
   const up = await fetch(`${base}/api/v1/media`, { method: 'POST', headers: auth, body: form });
   if (!up.ok) throw new Error(`Pixelfed media ${up.status}: ${await up.text()}`);
   const media = (await up.json()) as { id: string };
@@ -276,6 +287,12 @@ async function postTelegram(body: string, ownHandle: string | null, others: stri
 // Una bienvenida por pasada y al menos SOCIAL_MIN_GAP_MINUTES (15) entre
 // una y otra, para no publicar varias seguidas (mastodon.art pide como mucho
 // una cada diez minutos).
+// Redes donde no se añaden comentarios con menciones (algunos servidores
+// piden no automatizarlas).
+const NO_MENTIONS = new Set(
+  env('SOCIAL_NO_MENTIONS', '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+);
+
 const MIN_GAP_MIN = Number(env('SOCIAL_MIN_GAP_MINUTES', '15')) || 15;
 
 async function publishSocial() {
@@ -312,12 +329,14 @@ async function publishSocial() {
 
     const results: Record<string, unknown> = { ...(a.results ?? {}) };
     const errors: string[] = [];
+    const { data: t } = await db.from('item_types').select('label').eq('slug', e.type).maybeSingle();
+    const alt = altText(e, t?.label);
 
     const networks: Array<[string, () => boolean, (b: string, own: string | null, o: string[]) => Promise<unknown>]> = [
       ['bsky', () => !!(env('BSKY_HANDLE') && env('BSKY_APP_PASSWORD')), postBluesky],
       ['mastodon', () => !!(env('MASTODON_URL') && env('MASTODON_TOKEN')), postMastodon],
       ['pixelfed', () => !!(env('PIXELFED_URL') && env('PIXELFED_TOKEN')),
-        (b, own, o) => postPixelfed(b, own, o, e.img)],
+        (b, own, o) => postPixelfed(b, own, o, e.img, alt)],
       ['telegram', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')),
         (b, own, o) => postTelegram(b, own, o, e.img)]
     ];
@@ -326,7 +345,9 @@ async function publishSocial() {
       if (!enabled() || results[network]) continue; // ya publicado en un intento anterior
       try {
         const { data: own } = await db.rpc('social_handle', { network, raw: e.data?.[network] ?? null });
-        const others = (await mentionsFor(network, a.item_id)).map((m) => m.handle);
+        const others = NO_MENTIONS.has(network)
+          ? []
+          : (await mentionsFor(network, a.item_id)).map((m) => m.handle);
         results[network] = DRY
           ? { dry_run: true, own, mentions: others.length }
           : await post(a.body ?? '', (own as string | null) ?? null, others);
@@ -358,7 +379,7 @@ function entityCard(e: Record<string, any>, mapUrl: string | null, typeLabel?: s
   const summary = e.data?.mission || e.data?.description || '';
   const link = mapUrl ? `${mapUrl.replace(/\/+$/, '')}/?item=${encodeURIComponent(e.id)}` : '';
   const img = e.img && /^https?:/.test(e.img)
-    ? `<img src="${escapeHtml(e.img)}" alt="" width="96" style="float:left;margin:0 16px 8px 0;border-radius:8px;max-width:96px">`
+    ? `<img src="${escapeHtml(e.img)}" alt="${escapeHtml(altText(e, typeLabel))}" width="96" style="float:left;margin:0 16px 8px 0;border-radius:8px;max-width:96px">`
     : '';
   return `
     <div style="margin:0 0 24px;overflow:hidden">
