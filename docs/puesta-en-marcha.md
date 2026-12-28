@@ -1,0 +1,112 @@
+# Puesta en marcha
+
+Pasos para dejar funcionando la base de datos, el formulario, el mapa, el
+panel, los avisos y la difusión. Casi todo lo hace GitHub Actions; a mano
+solo hay que crear cuentas y copiar claves.
+
+> Nunca se escriben en el repositorio ni en el código la clave
+> `service_role`, la contraseña de la base de datos ni las claves de Brevo,
+> Bluesky, Mastodon o Telegram. Van en los **secretos** de GitHub.
+> La clave `anon` sí es pública y va en `config/site.js`.
+
+## 1. Proyecto de Supabase
+
+1. Crear el proyecto en [supabase.com](https://supabase.com) (región
+   Europa, p. ej. *West EU (Ireland)*). Guardar la contraseña de la base
+   de datos en un gestor de contraseñas.
+2. En **Project Settings → API** copiar la *Project URL*
+   (`https://<ref>.supabase.co`) y la clave **anon / publishable**.
+   Ponerlas en `config/site.js` (`supabaseUrl`, `supabaseAnonKey`).
+3. En **Account → Access Tokens** crear un token para GitHub Actions.
+
+## 2. Secretos en GitHub
+
+Repositorio → **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secreto | Valor |
+| --- | --- |
+| `SUPABASE_ACCESS_TOKEN` | el token del paso 1.3 |
+| `SUPABASE_PROJECT_REF` | las 20 letras de la Project URL |
+| `SUPABASE_DB_PASSWORD` | la contraseña de la base de datos |
+| `NOTIFY_SECRET` | un texto aleatorio largo (p. ej. de un generador de contraseñas, 40 caracteres) |
+| `BREVO_API_KEY` | Brevo → SMTP & API → API Keys |
+| `MAIL_FROM` | `Archipiélago Vivo <remitente@dominio>` (remitente validado en Brevo) |
+
+Opcionales, cuando se quiera activar cada canal:
+`BSKY_HANDLE` + `BSKY_APP_PASSWORD` (Bluesky → Ajustes → Contraseñas de
+aplicación), `MASTODON_URL` + `MASTODON_TOKEN` (Preferencias → Desarrollo →
+Nueva aplicación, permiso `write:statuses`), `TELEGRAM_BOT_TOKEN` +
+`TELEGRAM_CHAT_ID` (bot de @BotFather añadido como administrador del canal;
+el id es `@nombre_del_canal`), `VERIFIER_EMAILS` (si no, se avisa al
+equipo con rol admin o verifier).
+
+Variables (pestaña **Variables**): `SEND_CONFIRMATION=true` para mandar el
+correo de confirmación a quien se inscribe, y `SITE_BASE_URL` si el panel
+no se publica en GitHub Pages.
+
+## 3. Desplegar
+
+Pestaña **Actions → Desplegar Supabase → Run workflow**. El workflow
+(`.github/workflows/supabase-deploy.yml`):
+
+- aplica las migraciones de `supabase/migrations/` y los datos iniciales
+  de `supabase/seed/` (tipos de ficha, islas, ajustes de difusión);
+- guarda los secretos de las funciones y los dos secretos de Vault que usa
+  el aviso al equipo verificador;
+- despliega las funciones `notify-verifiers`, `announce` y `blog-feed`.
+
+Después se vuelve a ejecutar solo cada vez que cambie algo en `supabase/`.
+Si falta algún secreto obligatorio, no hace nada.
+
+## 4. Publicar las páginas
+
+**Settings → Pages → Build and deployment → Deploy from a branch →
+`main` / `(root)`**. Quedan en
+`https://archipielagovivo.github.io/archipielagovivo-app/` (`map/`,
+`inscripcion/`, `admin/`, `blog/`). Se puede poner un subdominio propio en
+la misma pantalla.
+
+## 5. Acceso al panel
+
+1. Supabase → **Authentication → URL Configuration**: en *Site URL* y en
+   *Redirect URLs* poner la dirección del panel
+   (`…/archipielagovivo-app/admin/`).
+2. Abrir el panel, escribir el correo y abrir el enlace que llega.
+3. La primera persona que entra pulsa **Ser la primera persona administradora**. Desde
+   la pestaña **Equipo** se añade al resto (rol `verifier` o `admin`).
+
+Supabase envía como mucho unos pocos correos de acceso por hora con su
+servidor propio. Para más, **Authentication → SMTP Settings** con los datos
+SMTP de Brevo.
+
+## 6. Datos existentes
+
+`scripts/migrate-from-sheets.mjs` pasa las fichas de la Google Sheet a
+Supabase (ver la cabecera del script). Necesita la clave `service_role`,
+así que se ejecuta en el ordenador de quien administra, nunca en GitHub.
+
+## 7. Difusión
+
+En el panel, pestaña **Ajustes**: id de la lista de Brevo del correo
+quincenal y comprobar el enlace de la comunidad de WhatsApp. El workflow
+*Difusión de fichas verificadas* corre cada 15 minutos sin más
+configuración.
+
+## Comprobación
+
+- Abrir `inscripcion/`, enviar una ficha de prueba: debe salir en el mapa
+  con el icono de pendiente y llegar el aviso al equipo.
+- Verificarla en el panel: desaparece el icono y aparecen los anuncios en
+  **Difusión**.
+
+## Mantenimiento
+
+- *Supabase keepalive* (lunes y jueves) evita que el proyecto gratuito se
+  pause.
+- *Mantenimiento mensual* (día 1 de cada mes) manda por Brevo un
+  recordatorio con los días que faltan para renovar el token de Supabase y
+  la clave de Brevo, lo que de paso mantiene activa la clave de Brevo, y
+  reactiva los workflows programados para que GitHub no los apague tras 60
+  días sin cambios. Necesita el secreto `MAINTENANCE_EMAIL` (quién recibe
+  el aviso). Al renovar una clave, cambiar el secreto y la fecha en las
+  variables `SUPABASE_TOKEN_EXPIRES` / `BREVO_KEY_EXPIRES`.

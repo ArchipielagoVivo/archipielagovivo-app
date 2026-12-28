@@ -31,9 +31,20 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
+
+// Clave de servicio: la antigua (SUPABASE_SERVICE_ROLE_KEY) o la nueva
+// (SUPABASE_SECRET_KEYS, un JSON {nombre: clave}).
+function serviceKey(): string {
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (legacy) return legacy;
+  try {
+    const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
+    return keys.default ?? Object.values(keys)[0] ?? '';
+  } catch { return ''; }
+}
 const DRY = env('DRY_RUN') === 'true';
 
-const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+const db = createClient(env('SUPABASE_URL'), serviceKey(), {
   auth: { persistSession: false }
 });
 

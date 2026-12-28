@@ -19,7 +19,7 @@ Este repositorio contiene el código, configuraciones, esquemas de datos, docume
 > | `scripts/` | Migración desde la Google Sheet, importación CSV y exportación de datos estáticos |
 > | `apps-script/` | Sistema anterior (se mantiene hasta completar la migración) |
 >
-> Puesta en marcha de avisos y difusión: [`docs/inscripcion-y-verificacion.md`](docs/inscripcion-y-verificacion.md).
+> Puesta en marcha (Supabase, secretos, despliegue y páginas): [`docs/puesta-en-marcha.md`](docs/puesta-en-marcha.md). Avisos y difusión: [`docs/inscripcion-y-verificacion.md`](docs/inscripcion-y-verificacion.md).
 
 ---
 

@@ -12,8 +12,8 @@ window.MAPA_CONFIG = {
   formTypes: ['persona', 'entidad'],
   locale: 'es',
 
-  supabaseUrl: 'https://TU-PROYECTO.supabase.co',
-  supabaseAnonKey: 'TU-CLAVE-ANON',
+  supabaseUrl: 'https://bfgcnbqjlgwnepbtxpdk.supabase.co',
+  supabaseAnonKey: 'sb_publishable_Iws1vCxP4I0qXSQhkMdElQ_wXD4DauW',
   imagesBucket: 'item-images',
 
   theme: {
@@ -42,6 +42,14 @@ window.MAPA_CONFIG = {
       { slug: 'canarias', label: 'Toda Canarias' }
     ],
     spreadMeters: { locality: 350, area: 3000, region: 15000 }
+  },
+
+  // Blog: publicUrl es la página pública donde se lee (sirve para el
+  // enlace «Ver en la web» del panel). Las imágenes van al bucket blog-images.
+  blog: {
+    title: 'Blog',
+    publicUrl: 'https://archipielagovivo.org/blog.html',
+    imagesBucket: 'blog-images'
   },
 
   pendingLabel: 'Pendiente de verificación',

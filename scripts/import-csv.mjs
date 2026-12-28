@@ -56,7 +56,7 @@ const num = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return
 
 async function rest(method, p, body, headers = {}) {
   const r = await fetch(SUPABASE_URL + '/rest/v1/' + p, {
-    method, headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', ...headers },
+    method, headers: { apikey: KEY, ...(/^eyJ/.test(KEY) ? { Authorization: 'Bearer ' + KEY } : {}), 'Content-Type': 'application/json', ...headers },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   const t = await r.text();

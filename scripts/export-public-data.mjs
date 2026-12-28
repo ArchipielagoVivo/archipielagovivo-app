@@ -27,7 +27,8 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
   process.exit(1);
 }
 
-const headers = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY };
+const headers = { apikey: SUPABASE_ANON_KEY,
+  ...(/^eyJ/.test(SUPABASE_ANON_KEY) ? { Authorization: 'Bearer ' + SUPABASE_ANON_KEY } : {}) };
 const get = async (p) => {
   const r = await fetch(SUPABASE_URL + '/rest/v1/' + p, { headers });
   if (!r.ok) throw new Error(`${p} → ${r.status} ${await r.text()}`);
