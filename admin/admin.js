@@ -261,20 +261,43 @@ function inputFor(f, v) {
     case 'textarea': return `<textarea name="${name}"${req}${ph}>${esc(v ?? '')}</textarea>`;
     case 'select': return `<select name="${name}"${req}><option value="">—</option>${options.map((o) =>
       `<option ${String(v) === String(o) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-    case 'multiselect': {
-      const set = new Set([].concat(v || []));
-      return `<span class="opts">${options.map((o) =>
-        `<label class="check"><input type="checkbox" name="${name}" value="${esc(o)}" ${set.has(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</span>`;
-    }
     case 'boolean': return `<select name="${name}"><option value="">—</option><option value="true" ${v === true ? 'selected' : ''}>Sí</option><option value="false" ${v === false ? 'selected' : ''}>No</option></select>`;
     case 'number': return `<input type="number" step="any" name="${name}" value="${esc(v ?? '')}"${req}>`;
     case 'date': return `<input type="date" name="${name}" value="${esc(v ?? '')}"${req}>`;
     case 'email': return `<input type="email" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
     case 'url': return `<input type="url" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
     case 'phone': return `<input type="tel" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
-    case 'tags': return `<input type="text" name="${name}" value="${esc(v ?? '')}"${req} placeholder="separadas por comas">`;
     default: return `<input type="text" name="${name}" value="${esc(v ?? '')}"${req}${ph}>`;
   }
+}
+
+// Listas de varias opciones y etiquetas: el mismo campo con buscador que en
+// el formulario (inscripcion/picker.js). Los valores guardados que ya no
+// están en la lista se ofrecen igual: guardar no los borra.
+const usesPicker = (f) => f.type === 'multiselect' || f.type === 'tags';
+
+function pickerFor(f, v) {
+  const free = f.type === 'tags';
+  const saved = [].concat(v ?? []).filter((x) => x !== '').map(String);
+  const box = window.AVPicker.create({
+    name: 'data.' + f.key,
+    label: f.label + (f.required ? ' *' : '') + (f.public === false ? ' (solo equipo)' : ''),
+    type: free ? 'tags' : 'picker',
+    options: free ? undefined : [...new Set([...(f.options || []).map(String), ...saved])],
+    synonyms: f.synonyms,
+    placeholder: f.placeholder
+  }, {
+    id: 'ed-f-' + f.key,
+    // Las etiquetas privadas de otras fichas no se sugieren.
+    loadTags: async () => window.AVPicker.rankTags(entities
+      .filter((e) => !(e.private_fields || []).includes(f.key)).map((e) => e.data?.[f.key]))
+  });
+  box.querySelectorAll(`[name="data.${f.key}"]`).forEach((i) => {
+    if (free) i.value = saved.join(', ');
+    else i.checked = saved.includes(i.value);
+  });
+  box.querySelector('.av-picker').dispatchEvent(new Event('av-sync'));
+  return box;
 }
 
 function renderEditorFields() {
@@ -289,7 +312,8 @@ function renderEditorFields() {
   const fieldsHtml = t.fields.map((f) => {
     const head = f.section && f.section !== lastSection ? `<h3 class="wide sec">${esc(f.section)}</h3>` : '';
     lastSection = f.section || lastSection;
-    const wide = f.type === 'textarea' || f.type === 'multiselect' ? 'wide' : '';
+    if (usesPicker(f)) return head + `<div data-picker="${esc(f.key)}"></div>`;
+    const wide = f.type === 'textarea' ? 'wide' : '';
     const note = f.public === false ? ' <small>(solo equipo)</small>' : '';
     return head + `<label class="${wide}">${esc(f.label)}${f.required ? ' *' : ''}${note}${inputFor(f, data[f.key])}</label>`;
   }).join('');
@@ -307,6 +331,9 @@ function renderEditorFields() {
      <label>Nombre de contacto <small>(solo equipo)</small><input name="contributor_name" value="${esc(current.contributor_name ?? '')}"></label>
      <label>Correo para entrar en Mi ficha <small>(solo equipo)</small><input type="email" name="contributor_email" value="${esc(current.contributor_email ?? '')}"></label>
      <label class="wide">Notas internas de verificación<textarea name="verification_notes">${esc(current.verification_notes ?? '')}</textarea></label>`;
+
+  t.fields.filter(usesPicker).forEach((f) =>
+    $(`#ed-fields [data-picker="${CSS.escape(f.key)}"]`).replaceWith(pickerFor(f, data[f.key])));
 
   $('#ed-fields [name="type"]').onchange = (ev) => {
     Object.assign(current, readForm());

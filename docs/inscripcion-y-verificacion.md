@@ -27,6 +27,7 @@ panel admin → verificar (verification_status = 'verified') → sin icono
 | --- | --- |
 | `inscripcion/index.html` | Página del formulario. Carga `../config/site.js`. Textos con `signupTitle`, `signupIntro`, `pendingLabel`; estilos propios con `stylesheets` y `theme`. |
 | `inscripcion/form.js` | Genera el formulario **a partir de `public.item_types`**: un selector con los tipos abiertos al público y, para cada tipo, pasos por `section` de sus `fields`. Añade siempre nombre, ubicación (de `locations`), imagen, datos de contacto, campos privados y consentimientos (`MAPA_CONFIG.consents`). Envía a `submit_item`. Sin dependencias. |
+| `inscripcion/picker.js`, `picker.css` | Campo con buscador, sinónimos y etiquetas. Lo comparten la inscripción, `mi-ficha/` y el editor del panel. |
 | `inscripcion/form.css` | Estilos base del formulario. |
 | `map/pending-badge.css` / `.js` | Icono de pendiente: `.av-pending-img`, `.av-pending`, `.av-pending-chip`. |
 | `supabase/functions/notify-verifiers/` | Aviso al equipo verificador y confirmación a quien se inscribe (Brevo o Resend). |
