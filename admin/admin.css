@@ -91,6 +91,8 @@ ul.near { margin: .3rem 0 0; padding-left: 1rem; }
 .fields-table input, .fields-table select { padding: .3rem .4rem; font-size: .85rem; }
 .fields-table td { vertical-align: top; }
 .fields-table input[type=checkbox] { width: auto; }
+.syn-row summary { cursor: pointer; color: var(--p); }
+.syn-row textarea { width: 100%; box-sizing: border-box; margin-top: .3rem; font: inherit; }
 .fields-table .mv { white-space: nowrap; }
 .fields-table .mv button { padding: .2rem .4rem; }
 .row-end { display: flex; gap: .5rem; justify-content: flex-end; align-items: center; margin-top: 1rem; }

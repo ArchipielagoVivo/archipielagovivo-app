@@ -41,10 +41,20 @@ el aviso y la difusión no necesitan cambios.
 ### Tipos de campo (`item_types.fields[].type`)
 
 `text`, `textarea`, `url`, `email`, `phone`, `number`, `date`, `select`,
-`multiselect` (se envía como lista), `boolean` (Sí/No), `social` (va al paso
+`multiselect` (se envía como lista; se elige con un buscador), `tags` (etiquetas
+libres; texto separado por comas), `boolean` (Sí/No), `social` (va al paso
 "Redes y enlaces" y se usa para las menciones). Opciones: `required`, `help`,
 `placeholder`, `section` (agrupa en pasos), `section_intro` (párrafo que explica el paso; basta en un campo de la sección), `help_link` y `help_link_label` (enlace tras la ayuda), `submit: false` (no se pregunta en el formulario público; lo rellena el equipo), `can_be_private` (aparece en
 "¿Qué NO quieres que se publique?").
+
+Las listas `multiselect` admiten `synonyms`: `{"Medioambiente": ["ecología", …]}`.
+Quien busca «ecologia» encuentra «Medioambiente», que es lo que se guarda. No
+importan tildes, mayúsculas ni plurales. El equipo los cambia en el panel →
+Tipos → «Sinónimos de…», sin tocar el formulario.
+
+Las etiquetas sugieren las que ya usan otras fichas públicas (`public_items`,
+que excluye las privadas). Al escribir una que solo cambia en tildes,
+mayúsculas o guiones se usa la que ya existe.
 
 Imagen: rechaza la de menos de 300 px de lado y avisa por debajo de 600 px,
 tanto si se sube (se convierte a WebP ≤1200 px en `item-images/pending/`)
