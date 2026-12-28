@@ -240,12 +240,22 @@ confirmación le incluye `settings.whatsapp_invite_url`.
   Brevo. Solo para el rol de administración.
 - **Pie:** todos los boletines llevan la invitación a apuntarse y el enlace de
   baja (`{{ unsubscribe }}`, que Brevo cambia por el de cada persona).
-- **Altas sin ficha:** la página `boletin/` llama a la función `newsletter`,
-  que manda un correo de confirmación. Al confirmar, la dirección pasa a las
-  listas de `settings.newsletter_list_ids`; si no hay lista o Brevo falla, se
-  reintenta al preparar el siguiente borrador. La constancia del permiso queda
-  en `newsletter_signups`. Lo que no se confirma se borra pasados 7 días, con
-  la siguiente alta.
+- **Suscriptores (miembros de la red sin ficha):** en la página `boletin/`
+  eligen boletín, comunidad de Telegram o ambos. La función `newsletter` manda
+  un correo de confirmación y, al confirmar:
+  - el boletín pasa la dirección a las listas de `settings.newsletter_list_ids`;
+    si no hay lista o Brevo falla, se reintenta al preparar el siguiente borrador;
+  - la comunidad enseña los enlaces de *Ajustes* (`telegram_group_url` y
+    `telegram_channel_url`). El del grupo es privado: no va en el repositorio ni
+    en una página abierta.
+
+  La constancia queda en `newsletter_signups`: `confirmed_at` y `consent_text`
+  para el boletín, `community_at` y `community_text` para la comunidad. Lo que
+  no se confirma se borra pasados 7 días, con la siguiente alta. El equipo los
+  ve en el panel, *Suscriptores*; la administración puede quitarlos, y salen
+  también de la lista de Brevo. Si alguien inscribe después una ficha con el
+  mismo correo, pasa al filtro «Ya tienen ficha», y en Brevo sigue siendo un
+  solo contacto, así que recibe un solo correo.
 - **Quien lo pidió en su ficha:** al preparar o rehacer un borrador, el correo
   privado de las fichas activas con el permiso `newsletter` vigente pasa a la
   lista. Cada dirección se añade una vez (`newsletter_item_contacts`) y antes

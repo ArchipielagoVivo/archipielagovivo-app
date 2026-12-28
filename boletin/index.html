@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Novedades por correo — Archipiélago Vivo</title>
-  <meta name="description" content="Apúntate para recibir cada dos semanas a quienes se suman al mapa de Archipiélago Vivo.">
-  <meta property="og:title" content="Novedades de Archipiélago Vivo por correo">
-  <meta property="og:description" content="Apúntate para recibir cada dos semanas a quienes se suman al mapa de Archipiélago Vivo.">
+  <title>Boletín y comunidad — Archipiélago Vivo</title>
+  <meta name="description" content="Forma parte de la red de Archipiélago Vivo sin tener ficha: recibe las novedades por correo, entra en la comunidad de Telegram o las dos cosas.">
+  <meta property="og:title" content="Boletín y comunidad de Archipiélago Vivo">
+  <meta property="og:description" content="Forma parte de la red de Archipiélago Vivo sin tener ficha: recibe las novedades por correo, entra en la comunidad de Telegram o las dos cosas.">
   <link rel="icon" href="../icons/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="../icons/favicon-16x16.png">
@@ -16,7 +16,14 @@
   <link rel="stylesheet" href="../sitio/sitio.css">
   <link rel="stylesheet" href="../inscripcion/form.css">
   <link rel="stylesheet" href="../mi-ficha/mi-ficha.css">
-  <style>.bl-trap { position: absolute; left: -9999px; }</style>
+  <style>
+    .bl-trap { position: absolute; left: -9999px; }
+    #bl-view a.button:not(.button-primary) { color: var(--color-primary-dark); }
+    .bl-options { margin: 0 0 1rem; padding: 0; border: 0; }
+    .bl-options legend { padding: 0; font-weight: 650; }
+    .mf-login .bl-options label { display: flex; gap: .6rem; align-items: baseline; margin-top: .6rem; font-weight: 400; }
+    .mf-login .bl-options input { flex: none; width: auto; margin: 0; }
+  </style>
 </head>
 <body>
   <!-- sitio:cabecera -->
@@ -24,8 +31,12 @@
   <main>
     <section class="section">
       <div class="container narrow">
-        <h1>Novedades por correo</h1>
-        <p>Cada dos semanas te presentamos a las personas, colectivos y proyectos que se suman al mapa. No hace falta que tengas ficha.</p>
+        <h1>Boletín y comunidad</h1>
+        <p>Forma parte de la red sin tener ficha en el mapa. Elige una cosa o las dos:</p>
+        <ul>
+          <li><strong>El boletín</strong> te presenta cada dos semanas a las personas, colectivos y proyectos que se suman al mapa.</li>
+          <li><strong>La comunidad de Telegram</strong> es para hablar, compartir actividades y encontrarse con el resto de la red.</li>
+        </ul>
       </div>
     </section>
 

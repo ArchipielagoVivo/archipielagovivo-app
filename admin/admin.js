@@ -10,6 +10,7 @@ import { initTv } from './tv.js';
 import { initImport, googleSheet } from './import.js';
 import { initTeamItems } from './team-items.js';
 import { initItemActions, isHidden } from './item-actions.js';
+import { initSubscribers } from './subscribers.js';
 import { initItemTable, initQuickImage, readConsents } from './item-table.js';
 import { renderChanges } from '../mi-ficha/changes.js';
 
@@ -56,7 +57,7 @@ const imageUrl = (img) => {
 };
 
 const show = (id) => {
-  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types', '#view-team-items'].forEach((v) => { $(v).hidden = v !== id; });
+  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types', '#view-team-items', '#view-subscribers'].forEach((v) => { $(v).hidden = v !== id; });
 };
 
 const flash = (el, text, kind = '') => { el.textContent = text; el.className = 'msg ' + kind; };
@@ -64,6 +65,11 @@ const flash = (el, text, kind = '') => { el.textContent = text; el.className = '
 const blog = initBlog({ sb, cfg, esc, norm, flash, getSession: () => session });
 const tv = initTv({ sb, esc, getSession: () => session });
 initImport({ box: $('#imp-card'), source: googleSheet, sb, esc, flash, getTypes: () => types, afterImport: () => loadLocations() });
+const subscribers = initSubscribers({ sb, esc, norm, flash, locale: cfg.locale || 'es', isAdmin: () => me?.role === 'admin', open: async (id) => {
+  await loadEntities();
+  const e = entities.find((x) => x.id === id);
+  if (e) openEditor(e);
+} });
 const teamItems = initTeamItems({ sb, esc, flash, bucket: BUCKET, getTypes: () => types, open: async (id) => {
   await loadEntities();
   openEditor(entities.find((e) => e.id === id));
@@ -178,6 +184,9 @@ async function openView(view) {
   } else if (view === 'outreach') {
     show('#view-outreach');
     await loadOutreach();
+  } else if (view === 'subscribers') {
+    show('#view-subscribers');
+    await subscribers.load();
   } else if (view === 'team-items') {
     show('#view-team-items');
     await teamItems.load();
