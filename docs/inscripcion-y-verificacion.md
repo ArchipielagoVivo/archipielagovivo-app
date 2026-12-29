@@ -423,6 +423,14 @@ cada logo y dice por qué falla el que no se puede traer.
   devuelve al mapa no se vuelve a ocultar sola. Se decide en el panel → Fichas
   de oficio, y quien lo pidió recibe la respuesta.
 - El correo de contacto no se publica.
+- Mientras nadie responde solo se publican el nombre, el tipo, la categoría, la
+  descripción, la isla y el municipio, la imagen y un enlace (la web o una red).
+  Lo aplica la base de datos por cualquier vía
+  (`20261229233000_oficio_datos_minimos.sql`). El resto se guarda como privado y
+  la entidad decide qué enseñar al completar la ficha. Si la acepta sin cambios,
+  se sigue viendo lo mismo.
+- El correo que se escriba en la ficha se usa como correo de contacto si no hay
+  otro.
 - Mientras nadie responde no hay permisos: la ficha no entra en la difusión, el
   boletín ni la TV.
 - Dos fichas de la misma entidad se unen con «Fusionar», dato a dato. Desaparece
