@@ -30,7 +30,7 @@ for (const [url, archivo] of Object.entries(CON_PIE)) {
     assert.match(html, /rel="me noopener noreferrer">Mastodon/);
     assert.doesNotMatch(html, /instagram\.com|youtube\.com|threads\.com|\/\/x\.com|whatsapp\.com|pixelfed\.art/);
     assert.match(html, /sitio\/sitio\.css/);
-    assert.match(html, /footer-credit.*\/sitio\/gofio-design\.png.*Gofio Design/);
+    assert.match(html, /footer-credit" href="https:\/\/gofiodesign\.eu".*\/sitio\/gofio-design\.png.*Gofio Design/);
     assert.match(html, /href="#contacto">Contacto/);
     assert.match(html, /href="\/?#participar">Participar/);
     if (piezas.menu.includes(`href="${url}"`)) assert.match(html, new RegExp(`href="${url}" aria-current="page"`));
