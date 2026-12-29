@@ -117,12 +117,12 @@ window.MAPA_CONFIG = {
 
   // Si la ficha trae videopresentación, el permiso de publicación lo dice.
   consentsWithVideo: {
-    publication: 'Pueden publicar esta información en el mapa y mi videopresentación en Archipiélago Vivo TV, sin lo que he marcado como privado.'
+    publication: 'Pueden publicar en el mapa los datos que he marcado como públicos y mi videopresentación en Archipiélago Vivo TV.'
   },
 
   // Textos de los permisos del formulario (en «ustedes», como en Canarias).
   consents: {
-    publication: 'Pueden publicar esta información en el mapa, sin lo que he marcado como privado.',
+    publication: 'Pueden publicar en el mapa los datos que he marcado como públicos.',
     contact: 'Escríbanme si tienen dudas sobre mi ficha.',
     telegram: 'Quiero entrar en la comunidad de Telegram de Archipiélago Vivo.',
     newsletter: 'Quiero recibir las novedades por correo cada dos semanas.',

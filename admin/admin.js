@@ -477,9 +477,12 @@ function connectPoint(t) {
 function renderEditorFields() {
   const t = typeOf(current.type);
   const data = current.data || {};
-  const priv = new Set(current.private_fields || []);
-  const privOptions = [['location', 'Ubicación exacta'], ['img', 'Imagen'],
-    ...t.fields.filter((f) => f.can_be_private).map((f) => [f.key, f.label])];
+  // Solo se publica lo marcado. Ficha nueva: todo marcado, y el equipo
+  // desmarca lo que no deba salir.
+  const pubOptions = [['island', window.AVPlace.words().area], ['location', 'Municipio y punto en el mapa'], ['img', 'Imagen'],
+    ...t.fields.filter((f) => f.public !== false).map((f) => [f.key, f.label])];
+  const pub = new Set(current.public_fields
+    || (current.id ? pubOptions.map(([k]) => k).filter((k) => !(current.private_fields || []).includes(k)) : pubOptions.map(([k]) => k)));
 
   let lastSection = null;
   const fieldsHtml = t.fields.map((f) => {
@@ -500,8 +503,9 @@ function renderEditorFields() {
      <label>Latitud exacta (opcional)<input name="lat" inputmode="decimal" value="${esc(current.lat ?? '')}"></label>
      <label>Longitud exacta (opcional)<input name="lon" inputmode="decimal" value="${esc(current.lon ?? '')}"></label>` +
     fieldsHtml +
-    `<fieldset><legend>No publicar estos datos</legend>${privOptions.map(([k, l]) =>
-      `<label><input type="checkbox" name="private" value="${esc(k)}" ${priv.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>
+    `<fieldset><legend>Datos que pueden publicarse en la ficha del mapa</legend>
+       <p class="hint">Lo que no esté marcado queda privado. El nombre y el tipo se publican siempre.</p>${pubOptions.map(([k, l]) =>
+      `<label><input type="checkbox" name="public" value="${esc(k)}" ${pub.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>
      <h3 class="wide sec">Quién lleva la ficha</h3>
      <label>Nombre de contacto <small>(solo equipo)</small><input name="contributor_name" value="${esc(current.contributor_name ?? '')}"></label>
      <label>Correo para entrar en Mi ficha <small>(solo equipo)</small><input type="email" name="contributor_email" value="${esc(current.contributor_email ?? '')}"></label>
@@ -661,7 +665,7 @@ function readForm() {
     lat: num(fd.get('lat')),
     lon: num(fd.get('lon')),
     data,
-    private_fields: fd.getAll('private'),
+    public_fields: fd.getAll('public'),
     contributor_name: String(fd.get('contributor_name') || '').trim() || null,
     contributor_email: String(fd.get('contributor_email') || '').trim() || null,
     verification_notes: String(fd.get('verification_notes') || '').trim() || null
