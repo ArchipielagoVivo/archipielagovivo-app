@@ -899,13 +899,9 @@
     if (type.requires_publication_consent !== false) {
       required.push({
         name: 'consent_publication', target: 'consent', type: forEdit ? 'switch' : 'consent', required: !forEdit,
-        label: consentTexts.publication || 'Pueden publicar en el mapa los datos que he marcado como públicos.'
+        label: consentTexts.publication || 'Pueden publicar en el mapa los datos que he marcado como públicos y escribirme si tienen dudas sobre mi ficha.'
       });
     }
-    // Escribir si hay dudas sobre la ficha es parte de estar en el mapa.
-    if (consentTexts.contact) required.push({
-      name: 'consent_contact', target: 'consent', type: 'consent', required: true, label: consentTexts.contact
-    });
     // «He leído cómo cuidan mis datos»: el enlace va dentro de la frase.
     const privacy = CFG.privacyText || 'He leído [cómo cuidan mis datos].';
     if (!forEdit) required.push({
