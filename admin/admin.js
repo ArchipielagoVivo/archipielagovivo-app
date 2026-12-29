@@ -887,6 +887,7 @@ async function loadOutreach() {
         <span class="badge b-${esc(a.status)}">${esc(ANN_STATUS[a.status] || a.status)}</span>
         <button data-act="open" class="ghost" title="Abrir ficha">↗</button>
       </header>
+      ${a.channel === 'social' ? welcomePicture(entities.find((e) => e.id === a.item_id), a.item_id) : ''}
       <textarea data-f="body" rows="6" ${editable ? '' : 'readonly'}>${esc(a.body)}</textarea>
       <div class="row">
         ${a.channel === 'social' ? `<label>Publicar el <input type="datetime-local" step="300" data-f="scheduled_for" value="${esc(toLocalInput(a.scheduled_for))}" ${editable ? '' : 'readonly'}></label>` : ''}
@@ -906,6 +907,38 @@ async function loadOutreach() {
       <div class="mentions" hidden></div>
     </article>`;
   }).join('');
+  box.querySelectorAll('img.ann-pic').forEach((img) => img.addEventListener('error', () => picFallback(img)));
+}
+
+// La imagen que acompaña a la bienvenida en las redes: la tarjeta de la
+// ficha (su imagen y el mapa) que se genera al publicar la web; si aún no
+// está, la imagen de la ficha; si tampoco, sale solo el texto.
+function welcomePicture(item, id) {
+  const own = item?.img && (item.public_fields || []).includes('img') ? imageUrl(item.img) : '';
+  const notes = [];
+  if (item && !item.img) notes.push('La ficha no tiene imagen propia: la tarjeta lleva solo el mapa.');
+  else if (item && !own) notes.push('La imagen de la ficha no está marcada como pública: no sale ni en la tarjeta ni en las redes.');
+  const card = cfg.shareUrl
+    ? `${cfg.shareUrl.replace(/\/*$/, '/')}${encodeURIComponent(id)}/tarjeta.jpg?v=${encodeURIComponent(item?.content_updated_at || '')}`
+    : own;
+  if (!card) {
+    return `<p class="hint">Sin imagen: saldrá solo el texto (en Pixelfed no sale). ${esc(notes.join(' '))}</p>`;
+  }
+  return `<figure class="ann-figure">
+      <img class="ann-pic" src="${esc(card)}" data-own="${esc(own)}" alt="Imagen que saldrá con la bienvenida" loading="lazy">
+      <figcaption class="hint">${cfg.shareUrl ? 'Imagen que saldrá en las redes.' : 'Imagen de la ficha.'} ${esc(notes.join(' '))}</figcaption>
+    </figure>`;
+}
+
+function picFallback(img) {
+  const note = img.closest('figure').querySelector('figcaption');
+  if (img.dataset.own && img.src !== img.dataset.own) {
+    img.src = img.dataset.own;
+    note.textContent = 'La tarjeta con el mapa aún no está lista (se prepara al publicar la web, en unos minutos). La bienvenida la espera hasta 40 minutos; si no llega, sale con esta imagen.';
+  } else {
+    img.hidden = true;
+    note.textContent = 'Aún no hay imagen. La bienvenida espera a la tarjeta de la ficha hasta 40 minutos; si no llega, sale solo el texto (y en Pixelfed no sale).';
+  }
 }
 
 // Cuándo saldrá una bienvenida aprobada. La tarea de GitHub que publica
