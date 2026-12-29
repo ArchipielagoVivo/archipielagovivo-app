@@ -25,6 +25,9 @@ export function initItemActions({ sb, esc, flash, bucket, imageUrl, storedPath, 
   // Borra las imágenes guardadas de una ficha. Devuelve false si algo falla.
   async function removeImages(id, images = []) {
     const files = sb.storage.from(bucket);
+    // Los carteles de sus actividades (mi-ficha/actividades.js).
+    const posters = (await files.list(`actividades/${id}`)).data || [];
+    if (posters.length) await files.remove(posters.map((f) => `actividades/${id}/${f.name}`));
     const { data, error } = await files.list(id);
     if (error) return false;
     const paths = [...(data || []).map((f) => `${id}/${f.name}`), ...images.map(storedPath).filter((p) => p.startsWith('pending/'))];

@@ -163,3 +163,8 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-claim .mv-claim-accept { padding: .6rem 1.1rem; border-radius: 999px; background: var(--mv-primary); color: #fff; text-decoration: none; }
 .mv-claim .mv-claim-accept:hover { text-decoration: underline; }
 .mv-claim .mv-claim-delete { padding: .35rem 0; color: #b3261e; }
+
+/* Próximas actividades en la ficha */
+.mv-agenda { margin: 0; padding: 0; list-style: none; }
+.mv-agenda li { margin: 0 0 .6rem; }
+.mv-agenda a { color: var(--mv-primary); font-weight: 650; }

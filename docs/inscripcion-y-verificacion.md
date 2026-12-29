@@ -150,6 +150,36 @@ historial. Aprobar no cambia la fecha de verificación.
 - El equipo recibe un correo por cada propuesta nueva. Quien lleva la ficha
   recibe el resultado si `SEND_CONFIRMATION` es `true`.
 
+## Agenda
+
+Las entidades anuncian sus actividades desde `mi-ficha/`, junto a la opción de
+modificar la ficha. La agenda solo anuncia y enlaza: no hay reservas ni pagos.
+Todo está en la migración `20261229003000_agenda.sql`.
+
+| Qué se hace | Cuándo se ve |
+| --- | --- |
+| Añadir una actividad | Cuando el equipo la aprueba en el panel, pestaña **Agenda**. |
+| Cambiar una publicada | Cuando el equipo lo aprueba. Hasta entonces se ve la versión anterior. |
+| Marcarla como cancelada, o borrarla | Al momento. |
+
+- **Quién puede:** fichas verificadas, visibles y de un tipo incluido en
+  `settings.activity_types` (`{entidad}`). Lo comprueba la base de datos. Para
+  admitir también a personas verificadas:
+  `update settings set activity_types = '{entidad,persona}';`, y cambiar los
+  textos que hablan solo de entidades.
+- Si la ficha deja de estar verificada o se oculta, sus actividades dejan de
+  verse; si vuelve, reaparecen.
+- **Dónde salen:** `agenda.html` (lista y calendario, por isla y tema), la ficha
+  de la entidad en el mapa y el boletín. En Telegram y en las redes, no.
+- **En el menú**, el pie y la portada solo aparece con al menos
+  `agenda.menuFrom` (3) publicadas y alguna por venir. Se decide al publicar la
+  web (`scripts/sitio/agenda.mjs`), así que tarda hasta un cuarto de hora. La
+  dirección `agenda.html` funciona siempre.
+- Los temas se cambian en `config/site.js`, `agenda.topics`.
+- Las imágenes van al almacén de las fichas, en `actividades/<ficha>/`.
+- El equipo recibe un correo por cada propuesta. La entidad recibe el resultado
+  si `SEND_CONFIRMATION` es `true`.
+
 ## Fichas de oficio
 
 Son entidades que añade el equipo sin que se hayan inscrito, porque el mapa no
@@ -225,7 +255,7 @@ la migración `20261210000004_announcements.sql` crea tres anuncios en
 
 | Canal | Estado inicial | Qué pasa |
 | --- | --- | --- |
-| `newsletter` | `approved` | Entra en el siguiente resumen. Cada `settings.newsletter_interval_days` (14) la función `announce` crea un **borrador de campaña en Brevo** con todas las fichas nuevas. No se envía solo: se revisa y se envía desde Brevo. |
+| `newsletter` | `approved` | Entra en el siguiente resumen. Cada `settings.newsletter_interval_days` (14) la función `announce` crea un **borrador de campaña en Brevo** con todas las fichas nuevas y las próximas actividades de la agenda. No se envía solo: se revisa y se envía desde Brevo. |
 | `social` | `draft` | Texto de bienvenida (`settings.social_welcome_template`, admite `{name}`, `{type}`, `{place}`, `{map_url}` y cualquier `{clave}` de `data`) programado para la próxima `social_post_hour` (10:00 hora canaria). Al aprobarlo en el panel (`status = 'approved'`), `announce` lo publica en **Bluesky, Mastodon, Pixelfed (solo fichas con imagen) y Telegram** y responde con las menciones al resto de fichas verificadas, en bloques de 10. |
 | `whatsapp` | `draft` | Mismo texto, para copiar a mano en la comunidad (WhatsApp no permite publicar automáticamente sin pagar). |
 

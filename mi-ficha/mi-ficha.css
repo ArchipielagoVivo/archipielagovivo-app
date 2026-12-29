@@ -32,3 +32,33 @@
 /* Reclamar una ficha de oficio */
 .mf-trap { position: absolute; left: -9999px; }
 .mf-code { font: 700 1.6rem/1.2 ui-monospace, monospace; letter-spacing: .08em; padding: .8rem 1rem; background: #eceef8; border-radius: 8px; text-align: center; user-select: all; }
+
+/* La ficha o sus actividades */
+#mf-home:focus, #ac-form h2:focus, #mf-saved:focus { outline: none; }
+.mf-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin-top: 1.25rem; }
+.mf-choices > * { display: flex; flex-direction: column; gap: .35rem; padding: 1.25rem 1.5rem; font: inherit; text-align: left; color: inherit; background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius); }
+.mf-choices button { cursor: pointer; }
+.mf-choices button:hover, .mf-choices button:focus-visible { border-color: var(--color-primary-dark); }
+.mf-choices button strong { color: var(--color-primary-dark); }
+.mf-choices strong { font-size: 1.15rem; line-height: 1.3; }
+.mf-choices span { color: var(--color-muted); }
+.mf-choices > div { background: none; border-style: dashed; }
+
+/* Actividades */
+.mf-row { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; }
+.mf-row h2 { margin: 0; line-height: 1.25; }
+.mf-activity { margin: 0; padding: 1.1rem 1.25rem; }
+.mf-activity > * { margin: 0 0 .4rem; }
+.mf-activity h3 { line-height: 1.3; overflow-wrap: anywhere; }
+.mf-list .mf-activity button { width: auto; display: inline; padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-primary-dark); }
+.mf-activity a { color: var(--color-primary-dark); }
+.mf-past { margin-top: 1.5rem; }
+.mf-past summary { cursor: pointer; font-weight: 650; margin-bottom: .75rem; }
+.mf-when { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 0 1rem; }
+.mf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.mf-when .av-field:last-child { grid-column: 1 / -1; max-width: 16rem; }
+.mf-radios { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.mf-radios .av-option { padding-left: 0; }
+#ac-form .av-field input:is([type=date], [type=time]) { box-sizing: border-box; width: 100%; min-width: 0; padding: .65rem .6rem; font: inherit; border: 1px solid var(--color-border); border-radius: .6rem; background: #fff; }
+#ac-form [aria-invalid=true] { border-color: #b3261e !important; }
+@media (max-width: 480px) { .mf-when { grid-template-columns: 1fr 1fr; } .mf-when .av-field:first-child { grid-column: 1 / -1; } .mf-two { grid-template-columns: 1fr; } }
