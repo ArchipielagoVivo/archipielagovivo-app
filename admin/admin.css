@@ -225,3 +225,9 @@ div.item-pick { display: grid; gap: .3rem; align-content: start; }
 #ag-form .av-option { display: flex; width: auto; }
 #ag-form .button-primary, .ac-notice .button-primary { background: var(--color-primary-dark); border-color: var(--color-primary-dark); color: #fff; }
 #ag-form .button-secondary, .ac-notice .button-secondary { background: #fff; border: 1px solid #ccc; }
+
+/* Encuesta */
+.fb-list { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.fb-list li { display: flex; flex-wrap: wrap; gap: .3rem .75rem; align-items: center; justify-content: space-between; padding-top: .75rem; border-top: 1px solid var(--line); }
+.fb-list p { flex: 1 1 100%; margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+#fb-body .table { table-layout: fixed; }

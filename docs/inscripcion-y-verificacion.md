@@ -30,6 +30,7 @@ panel admin → verificar (verification_status = 'verified') → sin icono
 | `inscripcion/point.js` | Mapa para marcar el punto de un barrio (opcional). Sale con los territorios que tienen `radius` en `config/site.js` → `map.zones`. Lo usan el formulario y el panel. Se guarda como `lat` y `lon`, y es público salvo que se marque la ubicación como privada. En Mi ficha no sale: lo cambia el equipo desde el panel. |
 | `inscripcion/form.js` | Genera el formulario **a partir de `public.item_types`**: un selector con los tipos abiertos al público y, para cada tipo, pasos por `section` de sus `fields`. Añade siempre nombre, ubicación (de `locations`), imagen, datos de contacto, campos privados y consentimientos (`MAPA_CONFIG.consents`). Envía a `submit_item`. Sin dependencias. |
 | `inscripcion/picker.js`, `picker.css` | Campo con buscador, sinónimos y etiquetas. Lo comparten la inscripción, `mi-ficha/` y el editor del panel. |
+| `inscripcion/encuesta.js` | Encuesta opcional al terminar la inscripción y al guardar en Mi ficha. Ver «Encuesta». |
 | `inscripcion/form.css` | Estilos base del formulario. |
 | `map/pending-badge.css` / `.js` | Icono de pendiente: `.av-pending-img`, `.av-pending`, `.av-pending-chip`. |
 | `supabase/functions/notify-verifiers/` | Aviso al equipo verificador y confirmación a quien se inscribe (Brevo o Resend). |
@@ -149,6 +150,19 @@ historial. Aprobar no cambia la fecha de verificación.
 - El correo con el que se entra solo lo cambia el equipo.
 - El equipo recibe un correo por cada propuesta nueva. Quien lleva la ficha
   recibe el resultado si `SEND_CONFIRMATION` es `true`.
+
+## Encuesta
+
+Al terminar la inscripción, y al guardar cambios en `mi-ficha/`, sale una
+pregunta opcional: si ha sido fácil, con cinco caras de «Muy difícil» a
+«Muy fácil» (se guarda de 1 a 5), y un comentario. No sale al
+aceptar o completar una ficha de oficio, ni otra vez en la misma visita si ya
+se contestó. Quien abandona el formulario a medias no la ve.
+
+Las respuestas están en `form_feedback` y se leen en la pestaña **Encuesta**
+del panel, separadas en altas y modificaciones. No se guarda quién contesta ni
+qué ficha es, y de la fecha solo el mes. Administración puede quitar una
+respuesta. Se admiten 1000 al mes, para que nadie llene la tabla.
 
 ## Agenda
 
