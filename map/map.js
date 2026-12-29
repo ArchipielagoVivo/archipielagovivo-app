@@ -81,6 +81,9 @@
     map.on('click', function (ev) { openAt(ev.latlng); });
     // Con el dedo, el toque lo recibe la portada (web/portada.js) y lo pasa por aquí.
     window.openMapAt = function (x, y) {
+      const under = document.elementFromPoint(x, y);
+      const wideButton = under && under.closest('.mv-wide button');
+      if (wideButton) { wideButton.click(); return; }
       const at = map.project(map.containerPointToLatLng([x, y]));
       const res = placed(map.getZoom());
       const hit = res.slots.find(function (s) {
@@ -385,6 +388,7 @@
   const wide = window.matchMedia('(min-width: 1200px)');
   let selected = null;     // ficha abierta
   let listOpen = false;
+  let listGroup = null;    // listado de un grupo (toda Canarias, toda una isla), sin tocar los filtros
   let front = 'card';      // cuál se ve cuando solo cabe uno
 
   const markSelected = function (marker, on) {
@@ -400,11 +404,13 @@
 
   const FUNNEL = '<svg class="mv-funnel" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
 
+  const listed = function (items) { return listGroup ? items.filter(listGroup.has) : items; };
+
   // Todo / Entidades / Personas: es el mismo filtro que «Qué».
   const typeSwitch = function () {
     const f = filters.find(function (x) { return x.key === 'type'; });
     if (!f) return '';
-    const base = matching(f);
+    const base = listed(matching(f));
     const slugs = Object.keys(types);
     const everything = !f.active.size || f.active.size === slugs.length;
     const button = function (value, label, n, on) {
@@ -420,16 +426,18 @@
   };
 
   const listHtml = function () {
+    const items = listed(shown);
     const active = filters.filter(function (f) { return f.active.size && f.key !== 'type'; });
     return (selected && !wide.matches
       ? '<button type="button" class="mv-back" data-back>← Volver a ' + esc(selected.e.name) + '</button>' : '') +
-      '<h2 id="mv-list-title" tabindex="-1">' + FUNNEL + '<span>' + (active.map(function (f) {
+      '<h2 id="mv-list-title" tabindex="-1">' + (listGroup ? '' : FUNNEL) + '<span>' + (listGroup
+        ? (listGroup.over ? '<small>' + esc(listGroup.over) + '</small>' : '') + esc(listGroup.name) : active.map(function (f) {
         return '<small>' + esc(f.title) + '</small>' + esc(Array.from(f.active).map(f.name).join(', '));
       }).join('') || 'Listado') + '</span></h2>' +
       typeSwitch() +
-      '<p class="mv-meta">' + shown.length + (shown.length === 1 ? ' ficha' : ' fichas') +
-      ' · <button type="button" class="mv-link" data-clear>Quitar filtro</button></p>' +
-      '<ul class="mv-items">' + shown.map(function (item) {
+      '<p class="mv-meta">' + items.length + (items.length === 1 ? ' ficha' : ' fichas') +
+      (listGroup ? '' : ' · <button type="button" class="mv-link" data-clear>Quitar filtro</button>') + '</p>' +
+      '<ul class="mv-items">' + items.map(function (item) {
         const e = item.e;
         const t = types[e.type] || {};
         const img = imageUrl(e.img);
@@ -495,34 +503,49 @@
 
   const closeList = function () {
     listOpen = false;
+    listGroup = null;
     front = 'card';
     layout();
   };
 
   const closeAll = function () {
     listOpen = false;
+    listGroup = null;
     closeCard();
   };
 
   // Lleva el mapa hasta el marcador. Si no cabía y está en un «+N», se acerca hasta que quepa.
   const reveal = function (item) {
+    // La de toda Canarias no tiene un sitio: se ve el archipiélago entero.
+    if (item.everywhere) { showAll(); return; }
     let z = map.getZoom();
     while (z < map.getMaxZoom() && !placed(z).alone.has(item)) z = Math.floor(z) + 1;
     if (z !== map.getZoom()) map.setView([item.e.lat, item.e.lon], z);
     else map.panInside(item.marker.getLatLng(), mapPadding());
   };
 
+  // Listado de las fichas de un grupo, con los filtros como estén.
+  const openGroupList = function (group) {
+    listOpen = true;
+    listGroup = group;
+    front = 'list';
+    paintList();
+    listBody.scrollTop = 0;
+    layout();
+    document.getElementById('mv-list-title').focus();
+  };
+
   const openList = function (filter) {
     listOpen = true;
+    listGroup = null;
     front = 'list';
     setFilter(filter);
     listBody.scrollTop = 0;
     layout();
     document.getElementById('mv-list-title').focus();
-    // Una ficha de «toda Canarias» no tiene un punto propio al que acercarse.
-    const near = shown.some(function (i) { return i.e.location_level !== 'region'; });
-    map.fitBounds(L.latLngBounds(shown.map(function (i) { return [i.e.lat, i.e.lon]; })),
-      Object.assign({ maxZoom: near ? 12 : 8 }, mapPadding()));
+    const here = onMap();
+    if (here.length) map.fitBounds(itemBounds(here), Object.assign({ maxZoom: 12 }, mapPadding()));
+    else showAll();
   };
 
   cardBody.addEventListener('click', function (ev) {
@@ -627,6 +650,9 @@
     return zone && zone.feature;
   };
 
+  // Las de toda Canarias no están en un sitio: van en un botón fijo, no en el mapa.
+  const onMap = function () { return shown.filter(function (i) { return !i.everywhere; }); };
+
   // A qué isla, comarca y municipio pertenece. Si solo dice la isla, se queda en
   // un círculo de su isla: no se cuenta en ningún municipio.
   const setPlaces = function (item) {
@@ -636,10 +662,9 @@
     const group = function (id, name, feature) {
       return { id: id, name: name, at: feature ? L.geoJSON(feature).getBounds().getCenter() : null };
     };
-    item.island = def.at ? { id: slug, name: def.label, at: L.latLng(def.at), named: true }
-      : group(slug, def.label, featureOf(e, 'island'));
-    const rest = def.at ? item.island
-      : Object.assign(group(slug + '|', (cfg.placeLabels || {}).wholeArea || def.label), { named: true });
+    item.everywhere = !!def.everywhere;
+    item.island = group(slug, def.label, featureOf(e, 'island'));
+    const rest = Object.assign(group(slug + '|', (cfg.placeLabels || {}).wholeArea || def.label), { named: true });
     const town = e.location_level === 'region' || !e.locality ? null : featureOf(e, 'municipality');
     const region = town && featureOf(e, 'comarca');
     // La Graciosa es de un municipio de Lanzarote, pero se cuenta aparte.
@@ -653,13 +678,14 @@
   const groupsAt = function (step) {
     const list = {};
     const add = function (g, item) { (list[g.id] = list[g.id] || { place: g, items: [] }).items.push(item); };
-    if (step === 1) shown.forEach(function (i) { add(i.island, i); });
-    else if (step >= 3) shown.forEach(function (i) { add(i.town, i); });
+    const here = onMap();
+    if (step === 1) here.forEach(function (i) { add(i.island, i); });
+    else if (step >= 3) here.forEach(function (i) { add(i.town, i); });
     else {
       // Una isla con todas sus fichas en la misma comarca pasa ya a los municipios.
       const regions = {};
-      shown.forEach(function (i) { (regions[i.island.id] = regions[i.island.id] || new Set()).add(i.region.id); });
-      shown.forEach(function (i) { add(regions[i.island.id].size > 1 ? i.region : i.town, i); });
+      here.forEach(function (i) { (regions[i.island.id] = regions[i.island.id] || new Set()).add(i.region.id); });
+      here.forEach(function (i) { add(regions[i.island.id].size > 1 ? i.region : i.town, i); });
     }
     return Object.keys(list).map(function (id) { return list[id]; });
   };
@@ -733,7 +759,7 @@
     };
     let res;
     if (step === 4) {
-      res = placedWhereFits(zoom, shown.map(itemPoint));
+      res = placedWhereFits(zoom, onMap().map(itemPoint));
       nameSlots(res);
     }
     else if (step < 4) {
@@ -744,7 +770,7 @@
       nameSlots(res);
     } else {
       // En el último nivel ya no se puede acercar más: se reparten todas, por lejos que queden.
-      res = window.AVPlace.place(shown.map(itemPoint), { sizes: SIZES, gap: 3, far: zoom >= map.getMaxZoom() ? 2000 : 160 });
+      res = window.AVPlace.place(onMap().map(itemPoint), { sizes: SIZES, gap: 3, far: zoom >= map.getMaxZoom() ? 2000 : 160 });
     }
     res.alone = new Set();
     res.slots.forEach(function (s) { if (s.points.length === 1 && s.points[0].item) res.alone.add(s.points[0].item); });
@@ -797,6 +823,47 @@
     marker.on('keypress', function (ev) { if (ev.originalEvent.key === 'Enter') open(); });
     return marker;
   };
+
+  // Botones fijos: las fichas de toda Canarias y, si se ha acercado tanto el mapa
+  // que ya no se ven, las que solo dicen la isla en la que se está.
+  const wideBox = document.getElementById('mv-wide');
+  let wideGroups = [];
+  const paintWide = function () {
+    wideGroups = [];
+    layerDefs.filter(function (l) { return l.everywhere; }).forEach(function (l) {
+      wideGroups.push({ id: l.slug, name: l.label, has: function (i) { return i.everywhere && (i.e.layer || '') === l.slug; } });
+    });
+    if (stepAt(map.getZoom()) > 1) {
+      const view = map.getBounds();
+      const inView = new Set();
+      placed(map.getZoom()).slots.forEach(function (s) {
+        if (!view.contains(map.unproject([s.x, s.y]))) return;
+        s.points.forEach(function (p) { (p.group ? p.group.items : [p.item]).forEach(function (i) { inView.add(i); }); });
+      });
+      const center = map.project(map.getCenter(), 0);
+      const lost = onMap().find(function (i) {
+        return i.town.id === i.island.id + '|' && !inView.has(i) && i.inIsland && i.inIsland(center.x, center.y);
+      });
+      if (lost) {
+        wideGroups.push({ id: lost.town.id, over: lost.island.name, name: lost.town.name, has: function (i) { return i.town.id === lost.town.id; } });
+      }
+    }
+    wideGroups = wideGroups.filter(function (g) { return (g.n = shown.filter(g.has).length); });
+    const html = wideGroups.map(function (g) {
+      return '<button type="button" data-group="' + esc(g.id) + '" title="' + esc((g.over ? g.over + ' · ' : '') + g.name + ': ver el listado') + '">' +
+        esc(g.name) + ' <span>' + g.n + '</span></button>';
+    }).join('');
+    // Solo se repinta si cambia, para no perder el foco.
+    if (wideBox.dataset.html !== html) { wideBox.innerHTML = html; wideBox.dataset.html = html; }
+  };
+  map.on('moveend', function () { if (all.length) paintWide(); });
+  wideBox.addEventListener('click', function (ev) {
+    const b = ev.target.closest('button');
+    const g = b && wideGroups.find(function (x) { return x.id === b.dataset.group; });
+    if (!g) return;
+    if (embedded) window.top.location.href = new URL('?isla=' + encodeURIComponent(g.id), location.href).href;
+    else openGroupList(g);
+  });
 
   // moving: el zoom se está animando; solo se mueven los que ya están puestos.
   const arrange = function (zoom, moving) {
@@ -948,6 +1015,7 @@
     filters.forEach(paintOptions);
     cache = {};
     arrange(map.getZoom());
+    paintWide();
 
     let total = 0;
     filters.forEach(function (f) { setBadge(f.badge, f.active.size); total += f.active.size; });
@@ -960,7 +1028,8 @@
     markChips();
     // El listado sigue a los filtros y se cierra cuando no queda ninguno.
     if (listOpen) {
-      if (total) paintList();
+      if (listGroup) { if (listed(shown).length) paintList(); else closeList(); }
+      else if (total) paintList();
       else {
         const inList = list.contains(document.activeElement);
         closeList();
@@ -1167,6 +1236,8 @@
     const isla = new URLSearchParams(location.search).get('isla');
     const chosen = isla && !embedded && groupsAt(1).find(function (g) { return g.place.id === isla; });
     if (chosen) openGroup(chosen, firstZoom, true);
+    const wideChosen = isla && !embedded && wideGroups.find(function (g) { return g.id === isla; });
+    if (wideChosen) openGroupList(wideChosen);
 
     // ?id=… (y los antiguos ?entity= / ?feature=) abren la ficha.
     const params = new URLSearchParams(location.search);

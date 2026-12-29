@@ -55,8 +55,8 @@ window.MAPA_CONFIG = {
       { slug: 'fuerteventura', label: 'Fuerteventura' },
       { slug: 'lanzarote', label: 'Lanzarote' },
       { slug: 'la-graciosa', label: 'La Graciosa' },
-      // `at`: dónde va su círculo, porque no es una isla.
-      { slug: 'canarias', label: 'Toda Canarias', at: [29.2, -15.6] }
+      // `everywhere`: no es un sitio del mapa; sus fichas van en un botón fijo.
+      { slug: 'canarias', label: 'Toda Canarias', everywhere: true }
     ],
     // Filtros del mapa por campos de la ficha, además de «Qué» y «Dónde».
     filters: [
