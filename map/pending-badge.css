@@ -59,7 +59,7 @@
 /* El reloj va centrado sobre el borde de un marcador redondo, arriba a la
    derecha (a 45°: 14,6 % desde la esquina del cuadrado que lo contiene). */
 .av-pending::after {
-  --av-badge: 14px;
+  --av-badge: calc(var(--mv-pin, 40px) * .35);
   content: "";
   position: absolute;
   top: calc(14.6% - var(--av-badge) / 2);
@@ -114,7 +114,7 @@ img.av-pending {
   background: #fff var(--av-team-icon) center / 100% no-repeat;
 }
 
-.av-team.av-pending::after { --av-badge: 16px; }
+.av-team.av-pending::after { --av-badge: calc(var(--mv-pin, 40px) * .4); }
 .av-team.av-pending-chip { background: #eceef8; }
 .av-team.av-pending-chip::before { width: 1.2em; height: 1.2em; box-shadow: 0 0 0 1px #c3c7e4; }
 

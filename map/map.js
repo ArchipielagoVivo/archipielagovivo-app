@@ -43,7 +43,7 @@
     map.options.zoomSnap = 0.25;
     map.fitBounds(mapCfg.bounds, embedded
       ? { paddingTopLeft: heroPadding(), paddingBottomRight: [16, 24], animate: false }
-      : { maxZoom: mapCfg.boundsZoom, animate: false });
+      : { maxZoom: mapCfg.boundsZoom, padding: [14, 14], animate: false });
     map.options.zoomSnap = 1;
   };
   const at = (new URLSearchParams(location.search).get('en') || '').split(',').map(parseFloat);
@@ -71,30 +71,36 @@
     attribution: mapCfg.tiles.attribution
   }).addTo(map);
 
-  const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45, zoomToBoundsOnClick: !embedded });
-  if (embedded) cluster.on('clusterclick', function (ev) { openAt(ev.layer.getLatLng()); });
-  map.addLayer(cluster);
+  // Marcadores, y debajo las líneas que los unen a su sitio cuando se apartan.
+  const pins = L.layerGroup().addTo(map);
+  const leads = L.layerGroup().addTo(map);
+  // Va antes que los marcadores para que se muevan a la vez que el zoom.
+  map.on('zoomanim', function (ev) { arrange(ev.zoom, true); });
+  map.on('zoomend', function () { arrange(map.getZoom()); });
 
   const layerDefs = mapCfg.layers || [];
 
   // ---------- Zona de la ficha abierta ----------
-  // El archivo de límites solo se pide cuando hace falta por primera vez.
+  // Los límites también sirven para no sacar los marcadores de su municipio.
   const zones = mapCfg.zones;
   const zoneLayer = L.geoJSON(null, {
     interactive: false,
     attribution: zones && zones.attribution
   });
   let zoneData = null;
+  const loadZones = function () {
+    zoneData = zoneData || fetch(zones.url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+    return zoneData;
+  };
   let zoneFor = null;      // ficha cuya zona se ha pedido la última
   const showZone = function (e) {
     zoneFor = e;
     zoneLayer.clearLayers().remove();
     if (!e || !zones || !window.AVScope || !(zones.levels || {})[(e.data || {})[zones.field]]) return;
-    zoneData = zoneData || fetch(zones.url).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    });
-    zoneData.then(function (geo) {
+    loadZones().then(function (geo) {
       if (zoneFor !== e) return;
       const zone = window.AVScope.zoneOf(e, zones, geo.features);
       if (!zone) return;
@@ -135,21 +141,26 @@
       String(img).split('/').map(encodeURIComponent).join('/');
   };
 
-  // Hash determinista (FNV-1a): mismo desplazamiento en cada visita.
-  const hash = function (str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return (h >>> 0) / 4294967295;
-  };
-
-  const spread = function (e) {
-    const radii = mapCfg.spreadMeters || {};
-    const r = (radii[e.location_level] || 0) * Math.sqrt(hash(e.id + ':r'));
-    if (!r) return [e.lat, e.lon];
-    const a = 2 * Math.PI * hash(e.id + ':a');
-    const dLat = (r * Math.cos(a)) / 111320;
-    const dLon = (r * Math.sin(a)) / (111320 * Math.cos(e.lat * Math.PI / 180));
-    return [e.lat + dLat, e.lon + dLon];
+  // Un logo ancho o alto se encoge hasta caber entero en el círculo; los casi
+  // cuadrados y las fotos lo llenan. Si la imagen falla, queda el icono del tipo.
+  const FIT = 'data-fit';
+  document.addEventListener('load', function (ev) {
+    const i = ev.target;
+    if (!i.hasAttribute || !i.hasAttribute(FIT) || !i.naturalHeight) return;
+    const ratio = i.naturalWidth / i.naturalHeight;
+    if (ratio > 0.8 && ratio < 1.25) return;
+    const diagonal = Math.sqrt(1 + ratio * ratio);
+    i.style.width = 100 * ratio / diagonal + '%';
+    i.style.height = 100 / diagonal + '%';
+  }, true);
+  document.addEventListener('error', function (ev) {
+    const i = ev.target;
+    if (!i.hasAttribute || !i.hasAttribute(FIT)) return;
+    i.parentElement.classList.add('no-img');
+    i.replaceWith(i.getAttribute(FIT));
+  }, true);
+  const roundImg = function (url, icon) {
+    return '<img src="' + esc(url) + '" alt="" ' + FIT + '="' + esc(icon) + '" style="width:100%;height:100%">';
   };
 
   // Redes con logo en redes.svg; las demás salen con su nombre.
@@ -296,7 +307,7 @@
       (!img ? ''
         : '<div class="mv-img' + (pending ? ' av-pending-img' : '') + (team ? ' av-team' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>') +
       '<p class="mv-meta"><em>' + esc((t.icon ? t.icon + ' ' : '') + t.label) + '</em></p>' +
-      (place ? '<p class="mv-meta">📍 ' + esc(place) + '</p>' : '') +
+      (place ? '<p class="mv-meta">📍 ' + esc(place) + (e.location_level === 'exact' ? '' : ' · punto aproximado') + '</p>' : '') +
       (team ? teamNote(e) : '') +
       sections.map(function (s) {
         return (s.name ? '<h4>' + esc(s.name) + '</h4>' : '') + s.rows.join('');
@@ -372,7 +383,7 @@
         const img = imageUrl(e.img);
         const place = [e.locality, e.area].filter(Boolean).join(', ');
         return '<li><button type="button" data-id="' + esc(e.id) + '"' + (item === selected ? ' aria-current="true"' : '') + '>' +
-          '<span class="mv-thumb">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : esc(t.icon || '')) + '</span>' +
+          '<span class="mv-thumb">' + (img ? roundImg(img, t.icon || '') : esc(t.icon || '')) + '</span>' +
           '<span><strong>' + esc(e.name) + '</strong><span class="mv-meta">' +
           esc([t.label, place].filter(Boolean).join(' · ')) + '</span>' +
           (window.AVPending ? window.AVPending.chipHtml(e) : '') + '</span></button></li>';
@@ -441,9 +452,12 @@
     closeCard();
   };
 
-  // Lleva el mapa hasta el marcador, aunque esté dentro de un grupo.
+  // Lleva el mapa hasta el marcador. Si no cabía y está en un «+N», se acerca hasta que quepa.
   const reveal = function (item) {
-    cluster.zoomToShowLayer(item.marker, function () { map.panInside(item.marker.getLatLng(), mapPadding()); });
+    let z = map.getZoom();
+    while (z < map.getMaxZoom() && !placed(z).alone.has(item)) z = Math.floor(z) + 1;
+    if (z !== map.getZoom()) map.setView([item.e.lat, item.e.lon], z);
+    else map.panInside(item.marker.getLatLng(), mapPadding());
   };
 
   const openList = function (filter) {
@@ -455,7 +469,7 @@
     document.getElementById('mv-list-title').focus();
     // Una ficha de «toda Canarias» no tiene un punto propio al que acercarse.
     const near = shown.some(function (i) { return i.e.location_level !== 'region'; });
-    map.fitBounds(L.latLngBounds(shown.map(function (i) { return i.marker.getLatLng(); })),
+    map.fitBounds(L.latLngBounds(shown.map(function (i) { return [i.e.lat, i.e.lon]; })),
       Object.assign({ maxZoom: near ? 12 : 8 }, mapPadding()));
   };
 
@@ -517,16 +531,110 @@
   const markerIcon = function (e) {
     const t = types[e.type] || {};
     const img = imageUrl(e.img);
-    const cls = 'mv-marker' + (img ? '' : ' no-img');
-    const style = (t.color ? 'border-color:' + esc(t.color) + ';' : '') +
-      (img ? 'background-image:url(\'' + esc(img).replace(/'/g, '%27') + '\')' : '');
-    const inner = img ? '' : esc(t.icon || (e.name || '?').trim().charAt(0).toUpperCase());
+    const icon = t.icon || (e.name || '?').trim().charAt(0).toUpperCase();
     return L.divIcon({
-      className: '',
-      html: '<div class="' + cls + '" style="' + style + '" title="' + esc(e.name) + '">' + inner + '</div>',
-      iconSize: [40, 40],
-      iconAnchor: [20, 20]
+      className: 'mv-pin',
+      html: '<div class="mv-marker' + (img ? '' : ' no-img') + '"' + (t.color ? ' style="border-color:' + esc(t.color) + '"' : '') + '>' +
+        (img ? roundImg(img, icon) : esc(icon)) + '</div>',
+      iconSize: null
     });
+  };
+
+  // ---------- Reparto de los marcadores ----------
+  // Cada ficha se ve por separado desde el zoom más alejado en que quepa. Las que
+  // comparten sitio se colocan alrededor; los marcadores encogen si hay muchas.
+  const SIZES = [40, 34, 28, 24];
+  const mounted = new Map();     // item o «+N» → marcador puesto en el mapa
+  let cache = {};
+
+  // Funciones que dicen si un punto sigue en el municipio o la isla de la ficha.
+  const land = {};
+  const landOf = function (e, level, features) {
+    const key = [level, e.area, level === 'municipality' ? e.locality : ''].join('|');
+    if (key in land) return land[key];
+    const zone = window.AVScope.zoneOf({ area: e.area, locality: e.locality, data: { l: level } },
+      { field: 'l', levels: { municipality: { level: 'municipality' }, island: { level: 'island' } } }, features);
+    if (!zone) return (land[key] = null);
+    const g = zone.feature.geometry;
+    const rings = [].concat.apply([], g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
+    return (land[key] = window.AVPlace.inside(rings.map(function (ring) {
+      return ring.map(function (c) { const p = map.project([c[1], c[0]], 0); return [p.x, p.y]; });
+    })));
+  };
+
+  const placed = function (zoom) {
+    if (cache[zoom]) return cache[zoom];
+    const scale = map.getZoomScale(zoom, 0);
+    const scaled = function (test) {
+      return test && function (x, y) { return test(x / scale, y / scale); };
+    };
+    const points = shown.map(function (item) {
+      const e = item.e;
+      const p = map.project([e.lat, e.lon], zoom);
+      return {
+        id: e.id, item: item, x: p.x, y: p.y, key: e.lat + ',' + e.lon, exact: e.location_level === 'exact',
+        inTown: scaled(item.inTown), inIsland: scaled(item.inIsland)
+      };
+    });
+    // En el último nivel ya no se puede acercar más: se reparten todas, por lejos que queden.
+    const res = window.AVPlace.place(points, { sizes: SIZES, gap: 3, far: zoom >= map.getMaxZoom() ? 2000 : 160 });
+    res.alone = new Set();
+    res.slots.forEach(function (s) { if (s.points.length === 1) res.alone.add(s.points[0].item); });
+    return (cache[zoom] = res);
+  };
+
+  const moreMarker = function (slot, at, zoom) {
+    const names = slot.points.map(function (p) { return p.item.e.name; });
+    const marker = L.marker(at, {
+      icon: L.divIcon({ className: 'mv-pin', html: '<div class="mv-marker mv-more">+' + names.length + '</div>', iconSize: null }),
+      title: names.join(', ')
+    });
+    const open = function () {
+      if (embedded) openAt(L.latLng(slot.points[0].item.e.lat, slot.points[0].item.e.lon));
+      else map.setView(map.unproject([slot.points[0].x, slot.points[0].y], zoom), Math.min(map.getMaxZoom(), Math.floor(zoom) + 2));
+    };
+    marker.on('click', open);
+    marker.on('keypress', function (ev) { if (ev.originalEvent.key === 'Enter') open(); });
+    return marker;
+  };
+
+  // moving: el zoom se está animando; solo se mueven los que ya están puestos.
+  const arrange = function (zoom, moving) {
+    if (!window.AVPlace) return;
+    const res = placed(zoom);
+    leads.clearLayers();
+    const keep = new Set();
+    const dots = new Set();
+    res.slots.forEach(function (slot) {
+      const at = map.unproject([slot.x, slot.y], zoom);
+      const item = slot.points.length === 1 ? slot.points[0].item : null;
+      if (moving) {
+        if (item && mounted.has(item)) item.marker.setLatLng(at);
+        return;
+      }
+      const key = item || slot;
+      keep.add(key);
+      if (item) item.marker.setLatLng(at);
+      if (!mounted.has(key)) {
+        const marker = item ? item.marker : moreMarker(slot, at, zoom);
+        mounted.set(key, marker);
+        pins.addLayer(marker);
+      }
+      const p = slot.points[0];
+      if (Math.hypot(slot.x - p.x, slot.y - p.y) < res.size * 0.4) return;
+      const home = map.unproject([p.x, p.y], zoom);
+      leads.addLayer(L.polyline([home, at], { interactive: false, className: 'mv-lead' + (p.exact ? '' : ' mv-lead-approx') }));
+      if (dots.has(p.key)) return;
+      dots.add(p.key);
+      leads.addLayer(L.circleMarker(home, { interactive: false, radius: 3.5, className: 'mv-lead-dot' }));
+    });
+    if (moving) return;
+    mounted.forEach(function (marker, key) {
+      if (keep.has(key)) return;
+      pins.removeLayer(marker);
+      mounted.delete(key);
+    });
+    map.getContainer().style.setProperty('--mv-pin', res.size + 'px');
   };
 
   // ---------- Datos ----------
@@ -607,10 +715,31 @@
     });
   };
 
+  // En cada grupo salen solo las opciones que tienen fichas con lo elegido en los
+  // demás, y su número. Lo marcado se queda siempre a la vista, para poder quitarlo.
+  const paintOptions = function (f) {
+    const counts = {};
+    matching(f).forEach(function (item) {
+      new Set(f.values(item.e)).forEach(function (v) { counts[v] = (counts[v] || 0) + 1; });
+    });
+    const q = f.search ? filterKey(f.search.value) : '';
+    let any = false;
+    f.box.querySelectorAll('label').forEach(function (l) {
+      const c = l.querySelector('input');
+      const n = counts[c.value] || 0;
+      const useful = n > 0 || c.checked;
+      any = any || useful;
+      l.lastElementChild.textContent = n;
+      l.hidden = !useful || (!!q && !c.checked && filterKey(l.children[1].textContent).indexOf(q) === -1);
+    });
+    f.box.hidden = !any;
+  };
+
   const render = function () {
     shown = matching();
-    cluster.clearLayers();
-    cluster.addLayers(shown.map(function (item) { return item.marker; }));
+    filters.forEach(paintOptions);
+    cache = {};
+    arrange(map.getZoom());
 
     let total = 0;
     filters.forEach(function (f) { setBadge(f.badge, f.active.size); total += f.active.size; });
@@ -636,29 +765,23 @@
   };
 
   // Buscador dentro de un grupo con muchas opciones (etiquetas).
-  const addOptionSearch = function (box, title) {
+  const addOptionSearch = function (f) {
+    const title = f.title;
     const input = document.createElement('input');
     input.type = 'search';
     input.className = 'mv-option-search';
     input.placeholder = 'Buscar en ' + title.toLowerCase() + '…';
     input.setAttribute('aria-label', input.placeholder.replace('…', ''));
-    input.addEventListener('input', function () {
-      const q = filterKey(input.value);
-      box.querySelectorAll('label').forEach(function (l) {
-        const c = l.querySelector('input');
-        l.hidden = !!q && !c.checked && filterKey(l.children[1].textContent).indexOf(q) === -1;
-      });
-    });
-    box.querySelector('fieldset').prepend(input);
+    input.addEventListener('input', function () { paintOptions(f); });
+    f.search = input;
+    f.box.querySelector('fieldset').prepend(input);
   };
 
-  // entries: [{ value, text, html }]. Solo salen las opciones que tiene alguna ficha.
+  // entries: [{ value, text, html }]. Solo entran las opciones que tiene alguna ficha.
   const addFilter = function (key, title, entries, values, open) {
-    const counts = {};
-    all.forEach(function (item) {
-      new Set(values(item.e)).forEach(function (v) { counts[v] = (counts[v] || 0) + 1; });
-    });
-    const used = entries.filter(function (x) { return counts[x.value]; });
+    const known = new Set();
+    all.forEach(function (item) { values(item.e).forEach(function (v) { known.add(v); }); });
+    const used = entries.filter(function (x) { return known.has(x.value); });
     if (!used.length) return;
 
     const box = document.createElement('details');
@@ -666,7 +789,7 @@
     box.innerHTML = '<summary>' + esc(title) + '<span class="mv-badge" hidden></span></summary>' +
       '<fieldset aria-label="' + esc(title) + '">' + used.map(function (x) {
         return '<label><input type="checkbox" value="' + esc(x.value) + '"><span>' + x.html + '</span>' +
-          '<span class="mv-n">' + counts[x.value] + '</span></label>';
+          '<span class="mv-n"></span></label>';
       }).join('') + '</fieldset>';
     const f = {
       key: key, title: title, box: box, active: new Set(), values: values, badge: box.querySelector('.mv-badge'),
@@ -675,11 +798,26 @@
         return x ? x.text : v;
       }
     };
-    if (used.length > 12) addOptionSearch(box, title);
+    if (used.length > 12) addOptionSearch(f);
     box.addEventListener('change', function (ev) {
       if (ev.target.type !== 'checkbox') return;
-      if (ev.target.checked) f.active.add(ev.target.value); else f.active.delete(ev.target.value);
+      const input = ev.target;
+      const groups = document.getElementById('mv-filter-groups');
+      const top = input.getBoundingClientRect().top;
+      if (input.checked) f.active.add(input.value);
+      else {
+        f.active.delete(input.value);
+        // Si lo que sigue marcado en el grupo ya no da ninguna ficha, se quita también.
+        if (f.active.size && matching(f).length && !matching().length) {
+          f.active.clear();
+          syncChecks();
+        }
+      }
       render();
+      // Los grupos cambian de alto: lo que se acaba de pulsar no se mueve de sitio.
+      if (input.offsetParent) groups.scrollTop += input.getBoundingClientRect().top - top;
+      else if (box.offsetParent) box.querySelector('summary').focus();
+      else filtersToggle.focus();
     });
     filters.push(f);
     document.getElementById('mv-filter-groups').appendChild(box);
@@ -723,17 +861,32 @@
 
   searchInput.addEventListener('input', render);
 
-  load().then(function (res) {
+  // Sin los límites el mapa funciona igual, así que no se les espera más de la cuenta.
+  const loadLand = function () {
+    if (!zones || !window.AVScope) return Promise.resolve([]);
+    return Promise.race([
+      loadZones().then(function (geo) { return geo.features; }),
+      new Promise(function (done) { setTimeout(done, 2500, []); })
+    ]).catch(function () { zoneData = null; return []; });
+  };
+
+  Promise.all([load(), loadLand()]).then(function (loaded) {
+    const res = loaded[0];
+    const features = loaded[1];
     res.types.forEach(function (t) { types[t.slug] = t; });
 
     res.items.forEach(function (e) {
       if (typeof e.lat !== 'number' || typeof e.lon !== 'number') return;
-      const marker = L.marker(spread(e), { icon: markerIcon(e), title: e.name });
+      const marker = L.marker([e.lat, e.lon], { icon: markerIcon(e), title: e.name + (e.location_level === 'exact' ? '' : ' · punto aproximado') });
       if (window.AVPending) window.AVPending.decorateMarker(marker, e);
       const t = types[e.type] || {};
       const values = Object.keys(e.data || {}).map(function (k) { return [].concat(e.data[k]).join(' '); });
       const text = fold([e.name, t.label, e.locality, e.area].concat(values).join(' '));
       const item = { e: e, marker: marker, text: text };
+      if (features.length && e.location_level !== 'region') {
+        item.inTown = e.locality ? landOf(e, 'municipality', features) : null;
+        item.inIsland = landOf(e, 'island', features);
+      }
       const show = function () {
         if (embedded) {
           window.top.location.href = new URL('?id=' + encodeURIComponent(e.id), location.href).href;
@@ -744,7 +897,7 @@
       };
       marker.on('click', show);
       marker.on('keypress', function (ev) { if (ev.originalEvent.key === 'Enter') show(); });
-      // Al agrupar y desagrupar, Leaflet vuelve a crear el icono.
+      // Al filtrar y al agrupar, Leaflet vuelve a crear el icono.
       marker.on('add', function () { if (selected === item) markSelected(marker, true); });
       all.push(item);
     });
