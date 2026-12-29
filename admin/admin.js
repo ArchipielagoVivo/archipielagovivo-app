@@ -861,7 +861,7 @@ const toLocalInput = (iso) => {
 
 async function loadOutreachCount() {
   const { count, error } = await sb.from('announcements').select('id', { count: 'exact', head: true })
-    .eq('status', 'draft').in('channel', ['social', 'whatsapp']);
+    .eq('status', 'draft').eq('channel', 'social');
   if (error) { $('#ad-nav [data-view="outreach"]').hidden = true; return; }
   $('#ad-n-outreach').textContent = count || '';
 }
@@ -872,7 +872,7 @@ async function loadOutreach() {
   const status = $('#out-filter').value;
   const channel = $('#out-channel').value;
   let q = sb.from('announcements').select('*').eq('status', status).order('scheduled_for', { ascending: true, nullsFirst: false });
-  q = channel ? q.eq('channel', channel) : q.in('channel', ['social', 'whatsapp']);
+  q = q.eq('channel', channel || 'social');
   const { data, error } = await q;
   if (error) {
     box.innerHTML = `<p class="empty">La difusión aún no está activada en esta base de datos (${esc(error.message)}).</p>`;
