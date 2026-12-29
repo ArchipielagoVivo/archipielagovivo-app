@@ -897,6 +897,7 @@ async function loadOutreach() {
       <div class="row">
         ${a.channel === 'social' ? `<label>Publicar el <input type="datetime-local" step="300" data-f="scheduled_for" value="${esc(toLocalInput(a.scheduled_for))}" ${editable ? '' : 'readonly'}></label>` : ''}
         <button data-act="copy">Copiar texto</button>
+        ${a.channel === 'social' ? '<button data-act="networks">Ver cómo queda en cada red</button>' : ''}
         ${a.channel !== 'newsletter' ? '<button data-act="mentions">Copiar menciones de Instagram</button>' : ''}
         ${editable ? '<button data-act="save">Guardar</button>' : ''}
         ${a.status === 'draft' ? '<button data-act="approve" class="primary">Aprobar</button>' : ''}
@@ -909,6 +910,7 @@ async function loadOutreach() {
       ${a.error ? `<p class="msg err">${esc(a.error)}</p>` : ''}
       ${a.published_at ? `<p class="hint">Publicada el ${esc(new Date(a.published_at).toLocaleString(cfg.locale || 'es'))}</p>` : ''}
       ${results}
+      <div class="networks" hidden></div>
       <div class="mentions" hidden></div>
     </article>`;
   }).join('');
@@ -933,6 +935,26 @@ function welcomePicture(item, id) {
       <img class="ann-pic" src="${esc(card)}" data-own="${esc(own)}" alt="Imagen que saldrá con la bienvenida" loading="lazy">
       <figcaption class="hint">${cfg.shareUrl ? 'Imagen que saldrá en las redes.' : 'Imagen de la ficha.'} ${esc(notes.join(' '))}</figcaption>
     </figure>`;
+}
+
+const NET_LABEL = { bsky: 'Bluesky', mastodon: 'Mastodon', pixelfed: 'Pixelfed', telegram: 'Telegram (canal)', telegram_welcome: 'Telegram (grupo Bienvenida)' };
+
+function renderNetworks(p) {
+  const rows = p.networks.map((n) => {
+    const notes = [];
+    if (!n.enabled) notes.push('sin conectar: no sale');
+    if (n.skipped) notes.push(`no sale: ${n.skipped}`);
+    if (!n.own) notes.push('la ficha no tiene ninguna red pública con la que nombrarla');
+    notes.push(n.no_mentions
+      ? 'sin comentarios con menciones a otras fichas'
+      : `${n.mentions} ficha(s) mencionada(s) en comentarios`);
+    notes.push(`${[...n.text].length} de ${n.limit} caracteres`);
+    return `<details ${n.enabled ? 'open' : ''}><summary><strong>${esc(NET_LABEL[n.network] || n.network)}</strong>
+      <span class="hint">${esc(notes.join(' · '))}</span></summary>
+      <pre>${esc(n.text)}</pre></details>`;
+  }).join('');
+  const card = p.card ? '' : '<p class="hint">La tarjeta con el mapa aún no está lista: el enlace va al mapa y la imagen será la de la ficha si llega a tiempo.</p>';
+  return card + rows;
 }
 
 function picFallback(img) {
@@ -1015,6 +1037,23 @@ $('#out-list').addEventListener('click', async (ev) => {
       if (body.trim() && !confirm('¿Rehacer el texto con la plantilla de Ajustes? Se pierden los retoques a mano.')) break;
       const { error } = await sb.rpc('rebuild_welcome', { announcement_id: a.id });
       if (error) alert(error.message); else loadOutreach();
+      break;
+    }
+    case 'networks': {
+      // Guarda el texto tal cual está y pide a la función que publica cómo
+      // quedaría en cada red (mismas reglas, sin publicar nada).
+      const box = card.querySelector('.networks');
+      btn.disabled = true; btn.textContent = 'Preparando…';
+      if (a.status === 'draft' || a.status === 'approved') {
+        const { error } = await sb.from('announcements').update(patch).eq('id', a.id);
+        if (error) { alert(error.message); btn.disabled = false; btn.textContent = 'Ver cómo queda en cada red'; return; }
+      }
+      const { data, error } = await sb.functions.invoke('announce', { body: { action: 'social_preview', id: a.id } });
+      btn.disabled = false; btn.textContent = 'Ver cómo queda en cada red';
+      const p = data?.preview;
+      if (error || !p || p.error) { alert('No se pudo preparar la vista: ' + (p?.error || error?.message || 'sin respuesta')); return; }
+      box.innerHTML = renderNetworks(p);
+      box.hidden = false;
       break;
     }
     case 'mentions': {
