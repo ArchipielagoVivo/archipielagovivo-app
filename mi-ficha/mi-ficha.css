@@ -58,3 +58,4 @@
 #ac-form [aria-invalid=true] { border-color: #b3261e !important; }
 .mf-note { white-space: pre-line; margin: .5rem 0; padding: .5rem .8rem; border-left: 3px solid currentColor; }
 .mf-login > p.mf-hint + button { margin-top: 1rem; }
+.mf-kept { margin: 1rem 0; } .mf-kept summary { cursor: pointer; font-weight: 650; }

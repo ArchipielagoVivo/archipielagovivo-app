@@ -171,9 +171,14 @@ const mailField = (id) => `<label for="${id}">Su correo de contacto</label>
 function showTeamChoice(it, message = '') {
   hideForm();
   const type = typeOf(it);
-  const rows = [['Lugar', String(it.location || '').split(' > ').reverse().join(', ')],
-    ...type.fields.map((f) => [f.label, [].concat(it.data[f.key] ?? []).join(', ').replace(f.type === 'select' ? /^\d+ - / : /^$/, '')])]
+  const hidden = new Set(it.private_fields);
+  const place = String(it.location || '').split(' > ');
+  const rows = [['Lugar', (hidden.has('location') ? place.slice(0, 1) : place).reverse().join(', '), hidden.has('island')],
+    ...type.fields.map((f) => [f.label, [].concat(it.data[f.key] ?? []).join(', ').replace(f.type === 'select' ? /^\d+ - / : /^$/, ''),
+      hidden.has(f.key) || f.public === false])]
     .filter(([, v]) => v);
+  const list = (some) => some.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+  const kept = rows.filter(([, , p]) => p);
   const source = /^https?:/i.test(it.source_reference || '')
     ? `<p>La información salió de <a href="${esc(it.source_reference)}" rel="noopener">${esc(it.source_reference)}</a>.</p>` : '';
   view.innerHTML = `${message ? `<div class="mf-card" id="mf-saved" tabindex="-1"><p><strong>${esc(message)}</strong></p></div>` : ''}
@@ -181,12 +186,14 @@ function showTeamChoice(it, message = '') {
       ${cfg.privacyUrl ? `<p><a href="${esc(cfg.privacyUrl)}">Cómo cuidamos los datos</a></p>` : ''}
       ${it.share ? `<p>Este enlace es solo para ustedes y vale hasta el ${esc(longDate(it.share))}.</p>` : ''}</div>
     ${askedNotes(it)}
-    <div class="mf-card"><h2>Su ficha</h2>
-      ${it.img ? `<img class="mf-logo" src="${esc(imageUrl(it.img))}" alt="Imagen de ${esc(it.name)}">` : ''}
-      <dl class="mf-data"><div><dt>Nombre</dt><dd>${esc(it.name)}</dd></div>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <div class="mf-card"><h2>${it.on_map === false ? 'Lo que se publicaría' : 'Lo que se ve en el mapa'}</h2>
+      ${it.img && !hidden.has('img') ? `<img class="mf-logo" src="${esc(imageUrl(it.img))}" alt="Imagen de ${esc(it.name)}">` : ''}
+      <dl class="mf-data"><div><dt>Nombre</dt><dd>${esc(it.name)}</dd></div>${list(rows.filter(([, , p]) => !p))}</dl>
+      ${kept.length ? `<details class="mf-kept"><summary>También tenemos guardado, sin publicar</summary><dl class="mf-data">${list(kept)}</dl>
+        <p>Sin su permiso no lo enseñamos. Si quieren que se vea, márquenlo en «Completar la ficha».</p></details>` : ''}
       ${source}</div>
     <div class="mf-card"><h2>Aceptarla</h2>
-      <p>La ficha pasa a ser suya, tal como está. ${esc(ACCEPT_TEXT)}</p>
+      <p>La ficha pasa a ser suya y se publica lo mismo que ven arriba. ${esc(ACCEPT_TEXT)}</p>
       ${it.share ? `<form class="mf-login" data-share="accept">${mailField('mf-accept-email')}
         <button class="button button-primary">Aceptar la ficha</button><p class="mf-msg err" role="status"></p></form>`
         : '<button type="button" class="button button-primary" data-act="accept">Aceptar la ficha</button><p class="mf-msg err" role="status"></p>'}</div>

@@ -524,13 +524,19 @@ function connectPoint(t) {
   toggle();
 }
 
+// Fichas de oficio sin respuesta: lo único que se puede publicar, y un solo
+// enlace. Lo aplica la base de datos (team_public_fields); aquí solo se explica.
+const TEAM_LINKS = ['url', 'instagram', 'facebook', 'mastodon', 'pixelfed', 'bsky', 'threads', 'tiktok', 'x', 'youtube', 'linkedin', 'github'];
+const TEAM_PUBLIC = ['island', 'location', 'img', 'category', 'description', ...TEAM_LINKS];
+const minimal = () => current?.team_state === 'unclaimed';
+
 function renderEditorFields() {
   const t = typeOf(current.type);
   const data = current.data || {};
   // Solo se publica lo marcado. Ficha nueva: todo marcado, y el equipo
   // desmarca lo que no deba salir.
-  const pubOptions = [['island', window.AVPlace.words().area], ['location', 'Municipio y punto en el mapa'], ['img', 'Imagen'],
-    ...t.fields.filter((f) => f.public !== false).map((f) => [f.key, f.label])];
+  const pubOptions = [['island', window.AVPlace.words().area], ['location', minimal() ? window.AVPlace.words().locality : 'Municipio y punto en el mapa'], ['img', 'Imagen'],
+    ...t.fields.filter((f) => f.public !== false).map((f) => [f.key, f.label])].filter(([k]) => !minimal() || TEAM_PUBLIC.includes(k));
   const pub = new Set(current.public_fields
     || (current.id ? pubOptions.map(([k]) => k).filter((k) => !(current.private_fields || []).includes(k)) : pubOptions.map(([k]) => k)));
 
@@ -554,12 +560,13 @@ function renderEditorFields() {
      <label>Longitud exacta (opcional)<input name="lon" inputmode="decimal" value="${esc(current.lon ?? '')}"></label>` +
     fieldsHtml +
     `<fieldset><legend>Datos que pueden publicarse en la ficha del mapa</legend>
-       <p class="hint">Lo que no esté marcado queda privado. El nombre y el tipo se publican siempre. Solo salen los datos que tiene la ficha: si rellenan otro, aparece aquí sin marcar.</p>${pubOptions.map(([k, l]) =>
+       <p class="hint">${minimal() ? 'La entidad aún no ha aceptado la ficha: sin su permiso solo se publican estos datos, y un solo enlace. Lo demás se guarda como privado, y la entidad decidirá qué enseñar. ' : ''}Lo que no esté marcado queda privado. El nombre y el tipo se publican siempre. Solo salen los datos que tiene la ficha: si rellenan otro, aparece aquí${minimal() ? '' : ' sin marcar'}.</p>${pubOptions.map(([k, l]) =>
       `<label data-pub="${esc(k)}"><input type="checkbox" name="public" value="${esc(k)}" ${pub.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
+       <p class="hint" id="ed-pub-kept" hidden></p>
        <p class="hint" id="ed-pub-none" hidden>La ficha aún no tiene datos que publicar aparte del nombre y el tipo.</p></fieldset>
      <h3 class="wide sec">Quién lleva la ficha</h3>
      <label>Nombre de contacto <small>(solo equipo)</small><input name="contributor_name" value="${esc(current.contributor_name ?? '')}"></label>
-     <label>Correo para entrar en Mi ficha <small>(solo equipo)</small><input type="email" name="contributor_email" value="${esc(current.contributor_email ?? '')}"></label>
+     <label>${noAnswer(current) ? 'Correo de contacto de la entidad <small>(solo equipo: para escribirle y para que entre en Mi ficha)</small>' : 'Correo para entrar en Mi ficha <small>(solo equipo)</small>'}<input type="email" name="contributor_email" value="${esc(current.contributor_email ?? '')}"></label>
      <label class="wide">Notas internas de verificación<textarea name="verification_notes">${esc(current.verification_notes ?? '')}</textarea></label>`;
 
   t.fields.filter(usesPicker).forEach((f) =>
@@ -576,13 +583,14 @@ function renderEditorFields() {
     input: $('#ed-fields [name="location_id"]'), locations, valueOf: (l) => l.id, placeholder: '—'
   });
   connectPoint(t);
-  syncPublishable();
+  syncPublishable(false);
 }
 
 // «Datos que pueden publicarse»: solo los que tiene la ficha. Un dato vacío
 // no se ofrece y se desmarca, para que al rellenarlo luego no se publique
 // sin que nadie lo decida: aparece sin marcar.
-function syncPublishable() {
+const LINK_ON = TEAM_LINKS.map((k) => `[name="public"][value="${k}"]:checked`).join();
+function syncPublishable(ready = true) {
   const box = $('#ed-fields');
   if (!box?.querySelector('[data-pub]')) return;
   const r = readForm();
@@ -594,16 +602,27 @@ function syncPublishable() {
   box.querySelectorAll('[data-pub]').forEach((label) => {
     const input = label.querySelector('input');
     const filled = has(label.dataset.pub);
+    // De oficio, los datos mínimos sí nacen marcados; de los enlaces, solo uno.
+    if (filled && label.hidden && minimal() && ready) {
+      input.checked = !TEAM_LINKS.includes(label.dataset.pub) || !box.querySelector(LINK_ON);
+    }
     if (!filled) input.checked = false;
     label.hidden = !filled;
     input.disabled = !filled;
     shown += filled;
   });
   $('#ed-pub-none').hidden = shown > 0;
+  const kept = minimal() ? typeOf(r.type).fields.filter((f) => f.public !== false && !TEAM_PUBLIC.includes(f.key) && r.data[f.key] !== undefined) : [];
+  $('#ed-pub-kept').hidden = !kept.length;
+  $('#ed-pub-kept').textContent = kept.length ? `Guardados sin publicar: ${kept.map((f) => f.label).join(', ')}.` : '';
 }
-$('#ed-fields').addEventListener('input', syncPublishable);
-$('#ed-fields').addEventListener('change', (ev) => { if (ev.target.name !== 'public') syncPublishable(); });
-$('#ed-file')?.addEventListener('change', syncPublishable);
+$('#ed-fields').addEventListener('input', () => syncPublishable());
+$('#ed-fields').addEventListener('change', (ev) => {
+  if (ev.target.name !== 'public') { syncPublishable(); return; }
+  if (!minimal() || !ev.target.checked || !TEAM_LINKS.includes(ev.target.value)) return;
+  $$('#ed-fields [name="public"]:checked').forEach((i) => { if (i !== ev.target && TEAM_LINKS.includes(i.value)) i.checked = false; });
+});
+$('#ed-file')?.addEventListener('change', () => syncPublishable());
 
 function openEditor(item) {
   current = item
@@ -751,7 +770,10 @@ function readForm() {
     lat: num(fd.get('lat')),
     lon: num(fd.get('lon')),
     data,
-    public_fields: fd.getAll('public'),
+    // De oficio, un dato mínimo que aún falta sigue siendo publicable: puede
+    // llegar después con el Excel, como el logo.
+    public_fields: [...fd.getAll('public'), ...(minimal()
+      ? $$('#ed-fields [name="public"]:disabled').map((i) => i.value).filter((k) => !TEAM_LINKS.includes(k)) : [])],
     contributor_name: String(fd.get('contributor_name') || '').trim() || null,
     contributor_email: String(fd.get('contributor_email') || '').trim() || null,
     verification_notes: String(fd.get('verification_notes') || '').trim() || null
@@ -837,6 +859,8 @@ async function adoptPendingImage(id, previous = null) {
 async function closeAndRefresh() {
   $('#editor').close();
   await loadEntities();
+  // Se abrió desde «Fichas de oficio»: su lista también cambia.
+  if (!$('#view-team-items').hidden) await teamItems.load();
 }
 
 $('#ed-close').onclick = () => $('#editor').close();
@@ -887,7 +911,6 @@ $('#ret-go').onclick = async () => {
         const text = result === 'sent' ? `Observaciones enviadas a ${to}.` : `El servicio de correo no ha respondido y no sabemos si salió el correo a ${to}. Queda apuntado como enviado.`;
         flash($($('#view-team-items').hidden ? '#list-msg' : '#ti-msg'), text, result === 'sent' ? 'ok' : 'err');
       }
-      if (!$('#view-team-items').hidden) await teamItems.load();
     } catch (err) { flash($('#ret-msg'), err.message, 'err'); }
     $('#ret-go').disabled = false;
     return;
