@@ -38,6 +38,7 @@ body { width: ${ANCHO}px; height: ${ALTO}px; display: grid; grid-template-column
 h1 { font-size: 68px; line-height: 1.04; font-weight: 750; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: break-word;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; padding-bottom: .12em; }
 .cuando { font-size: 32px; line-height: 1.2; font-weight: 650; margin-top: 10px; }
+.quien small { display: block; font-size: 21px; font-style: italic; }
 .quien { font-size: 26px; line-height: 1.25; color: #4a4c5e; margin-top: 10px; }
 </style></head><body>
 <div class="cartel">${imagen ? `<img class="fondo" src="${imagen}" alt=""><img src="${imagen}" alt="">`
@@ -48,7 +49,7 @@ h1 { font-size: 68px; line-height: 1.04; font-weight: 750; letter-spacing: -.02e
   <p class="donde">${esc(donde)}</p>
   <h1>${esc(a.title)}</h1>
   <p class="cuando">${esc(A.when(a))}</p>
-  <p class="quien">Organiza ${esc(a.item_name)}</p>
+  <p class="quien">Organiza ${esc(a.item_name)}${A.note(a) ? `<small>${esc(A.note(a))}</small>` : ''}</p>
 </div>
 </body></html>`;
 }
@@ -60,7 +61,7 @@ h1 { font-size: 68px; line-height: 1.04; font-weight: 750; letter-spacing: -.02e
 export function paginaActividad(a, { cfg, A, imagen, plantilla }) {
   const url = A.pageUrl(a);
   const titulo = (a.cancelled ? 'Cancelada: ' : '') + a.title;
-  const resumen = [A.when(a), A.where(a), a.kind, `Organiza ${a.item_name}`].filter(Boolean).join(' · ');
+  const resumen = [A.when(a), A.where(a), a.kind, `Organiza ${a.item_name}`, A.note(a)].filter(Boolean).join(' · ');
   const etiquetas = `<title>${esc(titulo)} | ${esc(cfg.name)}</title>
   <meta name="description" content="${esc(resumen)}">
   <link rel="canonical" href="${esc(url)}">

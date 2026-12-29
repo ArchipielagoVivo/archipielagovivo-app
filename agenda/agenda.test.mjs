@@ -5,10 +5,10 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { ics } from './ics.js';
 
-const window = { MAPA_CONFIG: { locale: 'es', agenda: { publicUrl: 'https://e.org/agenda.html', timeZone: 'Atlantic/Canary' } } };
+const window = { MAPA_CONFIG: { name: 'Vivo', locale: 'es', agenda: { publicUrl: 'https://e.org/agenda.html', timeZone: 'Atlantic/Canary' } } };
 vm.runInNewContext(await readFile(new URL('./comun.js', import.meta.url), 'utf8'), { window, Intl, Date, URL });
 const A = window.AVAgenda;
-const base = { id: 7, path: 'canarias/lanzarote/2027-02-01/taller-de-semillas-1', title: 'Taller; de semillas, 1', item_name: 'La Huerta', mode: 'in_person', cost: 'free', address: 'Plaza 1', locality: 'Teguise', area: 'Lanzarote' };
+const base = { id: 7, item_id: 'AAAAAAAA', path: 'canarias/lanzarote/2027-02-01/taller-de-semillas-1', title: 'Taller; de semillas, 1', item_name: 'La Huerta', mode: 'in_person', cost: 'free', address: 'Plaza 1', locality: 'Teguise', area: 'Lanzarote' };
 
 test('las fechas se leen bien', () => {
   const y = Number(A.today().slice(0, 4)) + 1;
@@ -51,4 +51,11 @@ test('sin fecha de fin', () => {
   assert.equal(A.several(a), false);
   assert.ok(A.lastDay({ ...a, ends_on: null }) > A.today());
   assert.match(ics(a, A), new RegExp(`DTSTART;VALUE=DATE:${y}0101\r\nDTEND;VALUE=DATE:${y}0102`));
+});
+
+test('la de quien no tiene ficha dice que la añadió el equipo', () => {
+  const a = { ...base, starts_on: '2027-02-03', ends_on: '2027-02-03' };
+  assert.equal(A.note(a), '');
+  assert.doesNotMatch(ics(a, A), /Añadido/);
+  assert.match(ics({ ...a, item_id: null }, A).replace(/\r\n /g, ''), /Organiza La Huerta.*Añadido por el equipo de Vivo/);
 });

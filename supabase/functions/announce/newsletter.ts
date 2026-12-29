@@ -14,6 +14,9 @@ export function altText(e: Record<string, any>, typeLabel?: string | null): stri
 
 // Las imágenes que sube el equipo o el formulario se guardan como ruta del
 // bucket («ID/logo.png»); las importadas, como dirección completa.
+// La puso el equipo a nombre de quien no está en el mapa.
+export const BY_TEAM = 'Añadido por el equipo de Archipiélago Vivo';
+
 export function imageUrl(img: string | null | undefined, supabaseUrl: string, bucket = 'item-images'): string | null {
   if (!img) return null;
   if (/^https?:\/\//i.test(img)) return img;
@@ -102,7 +105,7 @@ function agenda(n: NewsletterInput, first: boolean): string {
 ${n.activities.map((a) => {
     const place = a.mode === 'online' ? 'Online' : [a.locality, a.area].filter(Boolean).join(', ');
     return `<p style="margin:0 0 16px"><a href="${escapeHtml(activityUrl(n.agendaUrl!, a.path))}" style="${LINK}">${escapeHtml(a.title)}</a><br>
-${escapeHtml(activityWhen(a))}<br><span style="color:#5f665f;font-size:14px">${escapeHtml([place, a.item_name].filter(Boolean).join(' · '))}</span></p>`;
+${escapeHtml(activityWhen(a))}<br><span style="color:#5f665f;font-size:14px">${escapeHtml([place, a.item_name, !a.item_id && BY_TEAM].filter(Boolean).join(' · '))}</span></p>`;
   }).join('\n')}
 <p style="margin:0 0 20px"><a href="${escapeHtml(n.agendaUrl)}" style="${LINK}">Ver toda la agenda</a></p>`;
 }

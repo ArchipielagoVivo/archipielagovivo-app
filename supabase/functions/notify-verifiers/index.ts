@@ -336,7 +336,10 @@ async function notifyActivity(a: Activity): Promise<void> {
   const owner = env('OWNER_URL');
   const hello = a.contributor_name ? `Hola, ${a.contributor_name}:` : 'Hola:';
   const hidden = a.action === 'hidden';
-  const result = hidden ? `Hemos retirado «${title}» de la agenda.` : `El equipo ha cambiado «${title}» en la agenda.`;
+  const added = a.action === 'added';
+  const result = hidden ? `Hemos retirado «${title}» de la agenda.`
+    : added ? `El equipo ha publicado en la agenda «${title}», organizada por ${name}.`
+    : `El equipo ha cambiado «${title}» en la agenda.`;
   const agenda = !hidden && site ? `${site}/agenda.html` : '';
   const text = [
     hello, '', result,
@@ -351,7 +354,7 @@ async function notifyActivity(a: Activity): Promise<void> {
     ${a.review_note ? `<p>Nota del equipo:</p><blockquote>${escapeHtml(a.review_note)}</blockquote>` : ''}
     ${owner ? `<p>Puedes verla y cambiarla en <a href="${escapeHtml(owner)}">Mi ficha</a>.</p>` : ''}
     <p>${escapeHtml(SITE_NAME)}</p>`;
-  await sendMail([a.contributor_email], `${SITE_NAME}: ${hidden ? 'actividad retirada' : 'cambios en una actividad'}`, html, text);
+  await sendMail([a.contributor_email], `${SITE_NAME}: ${hidden ? 'actividad retirada' : added ? 'actividad nueva en la agenda' : 'cambios en una actividad'}`, html, text);
 }
 
 Deno.serve(async (req) => {

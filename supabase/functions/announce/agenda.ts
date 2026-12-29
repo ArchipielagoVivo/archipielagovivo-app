@@ -1,7 +1,7 @@
 // La agenda en el grupo de Telegram: cada actividad es un mensaje que se
 // corrige cuando la actividad cambia, para que nunca quede un dato viejo.
 import { TelegramError, type TelegramCall } from '../_shared/telegram.ts';
-import { activityUrl, activityWhen, escapeHtml, imageUrl } from './newsletter.ts';
+import { BY_TEAM, activityUrl, activityWhen, escapeHtml, imageUrl } from './newsletter.ts';
 
 // deno-lint-ignore no-explicit-any
 export type Activity = Record<string, any>;     // fila de public_activities
@@ -52,6 +52,7 @@ export function message(a: Activity, agendaUrl: string): string {
     a.mode !== 'in_person' && `💻 ${a.mode === 'hybrid' ? 'También online' : 'Online'}${join}`,
     `🎟 ${escapeHtml(cost)}`,
     `Organiza: ${escapeHtml(a.item_name)}`,
+    !a.item_id && `<i>${BY_TEAM}</i>`,
     short && `\n${escapeHtml(short)}`,
     `\n<a href="${escapeHtml(activityUrl(agendaUrl, a.path))}">Ver en la agenda</a>`
   ].filter(Boolean).join('\n');

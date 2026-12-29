@@ -71,7 +71,8 @@ const subscribers = initSubscribers({ sb, esc, norm, flash, locale: cfg.locale |
   const e = entities.find((x) => x.id === id);
   if (e) openEditor(e);
 } });
-const agenda = initAgenda({ sb, cfg, esc, flash, bucket: BUCKET, open: async (id) => {
+const onlyAgenda = () => me?.role === 'agenda';
+const agenda = initAgenda({ sb, cfg, esc, flash, bucket: BUCKET, canOpen: () => !onlyAgenda(), open: async (id) => {
   await loadEntities();
   const e = entities.find((x) => x.id === id);
   if (e) openEditor(e);
@@ -127,7 +128,10 @@ async function route() {
   }
 
   $('#ad-nav').hidden = false;
-  $$('#ad-nav [data-admin]').forEach((b) => { b.hidden = me.role !== 'admin'; });
+  // El rol «agenda» solo entra a la agenda; la base de datos no le da nada más.
+  const only = onlyAgenda();
+  $$('#ad-nav button').forEach((b) => { b.hidden = only ? b.dataset.view !== 'agenda' : 'admin' in b.dataset && me.role !== 'admin'; });
+  if (only) { await openView('agenda'); return; }
   await Promise.all([loadLocations(), loadTypes()]);
   loadOutreachCount();
   if (me.role === 'admin') teamItems.loadClaims();
@@ -137,6 +141,7 @@ async function route() {
 
 // Enlace directo (aviso por correo, «cerca»): …/admin/#/item/<id>
 function openFromHash() {
+  if (onlyAgenda()) return;
   // Aviso por correo de una actividad: …/admin/#/agenda
   if (location.hash === '#/agenda') { openView('agenda'); return; }
   const m = location.hash.match(/^#\/(?:item|entity)\/([A-Za-z0-9-]+)/);
@@ -822,7 +827,7 @@ $('#loc-form').addEventListener('submit', async (ev) => {
 async function loadTeam() {
   const { data, error } = await sb.rpc('list_staff');
   if (error) { $('#team-body').innerHTML = `<tr><td colspan="3">${esc(error.message)}</td></tr>`; return; }
-  const roles = { admin: 'Administración', verifier: 'Verificador/a' };
+  const roles = { admin: 'Administración', verifier: 'Verificador/a', agenda: 'Agenda' };
   $('#team-body').innerHTML = data.map((s) => `<tr><td>${esc(s.email)}</td><td>${esc(roles[s.role])}</td>
     <td>${esc(new Date(s.created_at).toLocaleDateString(cfg.locale || 'es'))}</td></tr>`).join('');
   $('#team-form').hidden = me?.role !== 'admin';
