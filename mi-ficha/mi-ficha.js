@@ -48,10 +48,10 @@ function showLogin(message = '') {
   view.innerHTML = `<form class="mf-card mf-login">
     <h2>Entra con tu correo</h2>
     <p>Usa el correo que pusiste como persona de contacto al inscribir la ficha. No se publica y puede ser distinto del que se ve en el mapa.</p>
-    <p>Te enviamos un enlace para entrar, sin contraseña.</p>
     <label for="mf-email">Tu correo de contacto (el privado)</label>
     <input id="mf-email" type="email" name="email" required autocomplete="email">
     <button class="button button-primary">Enviarme el enlace</button>
+    <p class="mf-hint">El enlace te deja entrar sin contraseña.</p>
     <p class="mf-msg err" role="status">${esc(message)}</p>
   </form>`;
   view.querySelector('form').addEventListener('submit', async (ev) => {
