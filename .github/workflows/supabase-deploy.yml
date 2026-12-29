@@ -9,7 +9,7 @@ name: Desplegar Supabase
 #     SUPABASE_ACCESS_TOKEN   token personal (supabase.com → Account → Access Tokens)
 #     SUPABASE_PROJECT_REF    las 20 letras de https://<ref>.supabase.co
 #     SUPABASE_DB_PASSWORD    contraseña de la base de datos del proyecto
-#     NOTIFY_SECRET           texto aleatorio largo; protege notify-verifiers y announce
+#     NOTIFY_SECRET           texto aleatorio largo; protege notify-verifiers, announce y event-follow
 #   Correo (uno de los dos)
 #     BREVO_API_KEY | RESEND_API_KEY
 #     MAIL_FROM               "Archipiélago Vivo <remitente-validado@dominio>"
@@ -139,5 +139,14 @@ jobs:
       - name: Edge Functions
         if: steps.check.outputs.ready == 'true'
         run: |
-          npx --yes supabase@3 functions deploy notify-verifiers announce newsletter blog-feed maintenance team-items event-draft \
+          npx --yes supabase@3 functions deploy notify-verifiers announce newsletter blog-feed maintenance team-items event-draft event-follow \
             --remote="$PROJECT_REF" --use-api --no-verify-jwt --yes
+
+      # Para que el bot conteste a quien sigue una actividad. Si falla, el resto
+      # queda desplegado y la web no ofrece seguir por Telegram.
+      - name: Conectar el bot de Telegram
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          curl -sS --max-time 60 --fail-with-body -X POST "https://$PROJECT_REF.supabase.co/functions/v1/event-follow" \
+            -H "x-notify-secret: $NOTIFY_SECRET" -H 'content-type: application/json' -d '{"action":"setup"}' \
+            || echo "::warning::No se ha podido conectar el bot. Seguir por Telegram queda apagado."
