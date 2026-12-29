@@ -1,0 +1,27 @@
+name: Comprobar migraciones
+
+# Avisa en el PR si dos migraciones llevan el mismo número: Supabase solo
+# admite una por número y el despliegue fallaría al fusionar.
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+
+permissions:
+  contents: read
+
+jobs:
+  numeros:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Números de migración sin repetir
+        run: |
+          # En un pull_request, checkout trae main con el PR ya fusionado.
+          dup=$(ls supabase/migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\1#' | sort | uniq -d)
+          if [ -n "$dup" ]; then
+            echo "::error::Dos migraciones con el mismo número: $dup. Renombren la de este PR con un número mayor."
+            exit 1
+          fi
+          echo "Sin números repetidos."

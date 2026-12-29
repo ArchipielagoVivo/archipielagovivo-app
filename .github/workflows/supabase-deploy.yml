@@ -66,6 +66,14 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Comprobar que no se repite el número de ninguna migración
+        run: |
+          dup=$(ls supabase/migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\1#' | sort | uniq -d)
+          if [ -n "$dup" ]; then
+            echo "::error::Dos migraciones con el mismo número: $dup. Renombren la más nueva."
+            exit 1
+          fi
+
       - name: Base de datos (migraciones y datos iniciales)
         if: steps.check.outputs.ready == 'true'
         env:
