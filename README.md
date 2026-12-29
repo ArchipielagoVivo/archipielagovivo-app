@@ -1,517 +1,144 @@
-# Archipiélago Vivo — App
+# Archipiélago Vivo
 
-Repositorio técnico del proyecto **Archipiélago Vivo**.
+Código de [archipielagovivo.org](https://archipielagovivo.org/), el mapa vivo de las personas, colectivos y proyectos que cuidan, transforman y sostienen Canarias.
 
-Este repositorio contiene el código, configuraciones, esquemas de datos, documentación técnica y otros recursos necesarios para desarrollar y mantener las herramientas digitales del proyecto.
+Aquí están la web, el mapa, la inscripción, la agenda, el blog, el panel del equipo y la base de datos.
 
-> **Este repositorio contiene el sistema. No contiene los datos privados de las personas o entidades registradas.**
+> Este repositorio es público. Contiene el sistema, **no los datos privados** de las personas y entidades inscritas.
 
+## Qué hay en la web
 
-> **Migración en curso a Supabase:** la Google Sheet y Apps Script se sustituyen por una base de datos Supabase y páginas estáticas propias.
->
-> | Carpeta | Contenido |
-> |---|---|
-> | `supabase/` | Esquema, seguridad (RLS), alta pública, avisos, difusión y datos iniciales (`seed/`) |
-> | `config/site.js` | Configuración del sitio: Supabase, colores, mapa e islas, textos |
-> | `web/` | Portada, agenda, blog, textos legales, estilos y medición de archipielagovivo.org. Se publica en la raíz del sitio |
-> | `sitio/` | Cabecera, menú, pie y colores comunes a toda la web. Se cambian solo aquí: `scripts/sitio/montar.mjs` los pone en cada página al publicar. Para ver la web entera en el ordenador: `cp -r . /tmp/web && cp -a /tmp/web/web/. /tmp/web/ && node scripts/sitio/montar.mjs /tmp/web --agenda si` y abrir esa carpeta con un servidor local |
-> | `map/` | Mapa Leaflet con ficha lateral, filtros por tipo, necesidades, ofrecimientos, etiquetas e isla, y marca de *pendiente de verificación*. Al abrir una ficha de barrio, municipio, comarca o isla se dibuja su zona (`ambito.js`, `municipios.geojson`). Al acercarse van sumadas por isla, comarca y municipio (`map.steps`) y después cada una con su marcador: las que comparten sitio se reparten alrededor (`reparto.js`). Cada filtro ofrece solo las opciones con fichas según lo elegido en los demás |
-> | `agenda/` | Agenda de actividades: lista, calendario, filtros por isla y tema, y archivo para el calendario propio. Las publican las entidades verificadas desde `mi-ficha/`; el equipo puede cambiarlas u ocultarlas en el panel |
-> | `inscripcion/` | Formulario de alta |
-> | `boletin/` | Suscripción sin ficha al boletín y a la comunidad de Telegram, con confirmación por correo |
-> | `admin/` | Panel del equipo: verificar, editar, imágenes, tipos y campos, ubicaciones, equipo, difusión y ajustes |
-> | `scripts/` | Importación CSV y exportación de datos estáticos. `municipios/` genera los límites de municipios, comarcas e islas; `fichas/`, la página y la imagen para compartir cada ficha |
-> | `apps-script/` | Sistema anterior (se mantiene hasta completar la migración) |
->
-> Puesta en marcha (Supabase, secretos, despliegue y páginas): [`docs/puesta-en-marcha.md`](docs/puesta-en-marcha.md). Avisos y difusión: [`docs/inscripcion-y-verificacion.md`](docs/inscripcion-y-verificacion.md).
+| Página | Para qué sirve | Código |
+|---|---|---|
+| [Portada](https://archipielagovivo.org/) y textos legales | Presentar el proyecto | `web/` |
+| [Mapa](https://archipielagovivo.org/map/) | Encontrar fichas por lugar, tipo, necesidades, ofrecimientos y etiquetas | `map/` |
+| [Inscripción](https://archipielagovivo.org/inscripcion/) | Darse de alta como persona o entidad | `inscripcion/` |
+| [Mi ficha](https://archipielagovivo.org/mi-ficha/) | Cambiar la ficha propia y publicar actividades | `mi-ficha/` |
+| [Agenda](https://archipielagovivo.org/agenda.html) | Ver las actividades en lista o calendario | `web/agenda.html`, `agenda/` |
+| [Blog](https://archipielagovivo.org/blog.html) | Leer las entradas que escribe el equipo | `web/blog.html`, `blog/` |
+| [Boletín y comunidad](https://archipielagovivo.org/boletin/) | Suscribirse sin tener ficha | `boletin/` |
+| [Panel](https://archipielagovivo.org/admin/) | Verificar, editar y difundir. Solo para el equipo | `admin/` |
 
----
+## Cómo funciona
 
-## Índice
-
-* [Descripción](#descripción)
-* [Arquitectura](#arquitectura)
-* [Estructura del repositorio](#estructura-del-repositorio)
-* [Apps Script](#apps-script)
-* [Datos](#datos)
-* [Imágenes](#imágenes)
-* [Configuración](#configuración)
-* [Versionado](#versionado)
-* [Changelog](#changelog)
-* [Seguridad](#seguridad)
-* [Documentación](#documentación)
-* [Estado del proyecto](#estado-del-proyecto)
-
----
-
-## Descripción
-
-**Archipiélago Vivo** es un proyecto de mapeo y documentación de iniciativas, personas, colectivos, proyectos y otros agentes vinculados al territorio de Canarias.
-
-Este repositorio centraliza la parte técnica que permite gestionar y publicar esa información.
-
-El sistema se desarrolla de forma progresiva y puede incorporar diferentes servicios y herramientas, entre ellos:
-
-* Google Sheets como fuente de datos.
-* Google Apps Script para automatización y procesamiento.
-* uMap para la visualización cartográfica.
-* GitHub para control de versiones y almacenamiento de recursos técnicos.
-* GitHub Pages y otros servicios web para publicación.
-* Un repositorio independiente para las imágenes de las entidades.
-
----
-
-## Arquitectura
-
-La arquitectura actual se basa en la siguiente relación:
+Las páginas son HTML, CSS y JavaScript sin compilar, publicadas en GitHub Pages. Los datos están en [Supabase](https://supabase.com): base de datos, acceso por correo, imágenes y funciones.
 
 ```text
-                         ┌─────────────────────┐
-                         │    Google Sheets    │
-                         │       DATA          │
-                         └──────────┬──────────┘
-                                    │
-                                    ▼
-                         ┌─────────────────────┐
-                         │    Google Apps      │
-                         │       Script       │
-                         └──────────┬──────────┘
-                                    │
-                  ┌─────────────────┼─────────────────┐
-                  │                 │                 │
-                  ▼                 ▼                 ▼
-          ┌──────────────┐  ┌──────────────┐  ┌──────────────┐
-          │     uMap     │  │  GitHub IMG  │  │ Otros datos  │
-          │     MAP      │  │   imágenes   │  │   públicos   │
-          └──────────────┘  └──────────────┘  └──────────────┘
+ Inscripción · Mi ficha · Panel
+              │
+              ▼
+ Supabase: base de datos, imágenes y funciones
+              │
+              ├─► Mapa, agenda y blog, que leen lo público en el momento
+              ├─► Una página con imagen para compartir cada ficha verificada
+              ├─► Bienvenidas en redes y Telegram, y borrador del boletín
+              └─► Vídeos de presentación para la TV
 ```
 
-Esta arquitectura puede cambiar a medida que evolucione el proyecto.
+El recorrido de una ficha:
 
-La documentación de la arquitectura se encuentra en:
+1. Alguien rellena la inscripción. La ficha sale en el mapa al momento, con la marca de *pendiente de verificación*, y el equipo recibe un aviso por correo.
+2. El equipo la revisa en el panel y la verifica. La marca desaparece y queda preparada su bienvenida en redes, que se publica cuando el equipo la aprueba.
+3. Su responsable puede cambiarla desde Mi ficha. Si ya estaba verificada, el equipo revisa los cambios antes de publicarlos. Borrar un dato o hacerlo privado se aplica al momento.
 
-```text
-docs/architecture.md
+El equipo también puede añadir entidades que no se han inscrito. Son las *fichas de oficio*: la entidad puede hacerse cargo de la suya o pedir que se quite.
+
+## Carpetas
+
+| Carpeta | Contenido |
+|---|---|
+| `web/` | Portada, agenda, blog, textos legales, estilos y medición. Va en la raíz del sitio |
+| `sitio/` | Cabecera, menú, pie y colores comunes. Se cambian solo aquí |
+| `map/` | Mapa con Leaflet, ficha lateral, filtros y límites de municipios, comarcas e islas |
+| `inscripcion/`, `mi-ficha/`, `boletin/`, `admin/` | Las páginas de la tabla anterior |
+| `agenda/`, `blog/` | Código que comparten la agenda y el blog con Mi ficha y el panel |
+| `mantenimiento/` | Página que abre el correo de aviso cuando hay que renovar una clave |
+| `config/site.js` | Configuración pública: dirección de Supabase, islas, filtros, colores y textos |
+| `supabase/` | Migraciones, datos iniciales (`seed/`) y funciones (`functions/`) |
+| `scripts/` | Montaje de la web, páginas para compartir, límites municipales, importación y exportación |
+| `docs/` | Documentación técnica |
+| `apps-script/` | Código de la hoja de Google anterior. Ver [Sistema anterior](#sistema-anterior) |
+
+## Hacer un cambio
+
+1. Crear una rama y abrir un *pull request* hacia `main`.
+2. Al fusionarlo, la web se publica sola en unos minutos. Si cambia algo en `supabase/`, también se despliega la base de datos.
+
+Para publicar sin esperar: **Actions → Publicar la web → Run workflow**.
+
+Los textos de las fichas, las entradas del blog, las actividades, los tipos de ficha y los ajustes de difusión no están en el código: se cambian en el panel.
+
+### Ver la web en el ordenador
+
+Hacen falta Node 22 y Python 3. Desde la raíz del repositorio:
+
+```sh
+rm -rf /tmp/web && cp -r . /tmp/web && cp -a /tmp/web/web/. /tmp/web/
+node scripts/sitio/montar.mjs /tmp/web --agenda si
+python3 -m http.server 8000 --directory /tmp/web
 ```
 
----
+La web queda en `http://localhost:8000/`. **Se conecta a la base de datos real**: una inscripción de prueba sale en el mapa público.
 
-## Estructura del repositorio
+### Pruebas
 
-```text
-archipielagovivo-app/
-│
-├── README.md
-├── LICENSE
-├── .gitignore
-│
-├── apps-script/
-│   └── src/
-│       ├── Code.gs
-│       ├── config.gs
-│       ├── data.gs
-│       ├── validation.gs
-│       └── utils.gs
-│
-├── data/
-│   ├── README.md
-│   ├── schemas/
-│   ├── lists/
-│   └── reference/
-│
-├── config/
-│   ├── fields/
-│   ├── categories/
-│   └── environments/
-│
-└── docs/
-    ├── architecture.md
-    ├── data-model.md
-    ├── apps-script.md
-    └── changelog.md
+```sh
+npm ci --prefix scripts/fichas
+npm ci --prefix scripts/municipios
+node --test agenda/*.test.mjs scripts/*/*.test.mjs supabase/functions/*/*.test.mjs
 ```
 
-La estructura puede ampliarse cuando aparezcan nuevos componentes del sistema.
-
----
-
-# Apps Script
-
-El código de **Google Apps Script** se almacena en `apps-script/src/`.
-Los módulos están organizados por responsabilidad. Archivos clave presentes:
-
-- `00_Config.gs`                : configuración global y constantes (incluye referencia a la hoja maestra)
-- `01_Menu.gs`                  : menú del proyecto en la hoja
-- `05_Admin_Reset.gs`           : utilidades administrativas
-- `10_Formulario.gs`            : ingestión y procesamiento de respuestas de Forms
-- `15_Reprocesar.gs`            : re-procesado y reindexado
-- `20_Data.gs`                  : generación y ensamblado de la hoja `data`
-- `30_Manual.gs`                : herramientas manuales de mantenimiento
-- `40_Privacidad.gs`            : lógica de privacidad y control de export
-- `45_Data_Consent_Booleans.gs` : normalización y corrección de booleanos
-- `50_Localizaciones.gs`        : tablas y helpers de `_locations`
-- `60_Consentimientos.gs`       : definición y gestión de `_consents`
-- `65_SourceReferences.gs`      : gestión de referencias y fuentes
-- `70_FormSync.gs`              : sincronización de ediciones de formularios
-- `80_GDPR.gs`                  : endpoints y helpers GDPR
-- `90_Utils.gs`                 : utilidades generales
-- `100_Publicacion.gs`          : construcción de vistas públicas y `doGet`
-- `105_PointSpread.gs`          : dispersión determinista de puntos coincidentes
-- `110_Export_uMap.gs`          : generación de GeoJSON para uMap
-- `120_Export_TV.gs`            : export específico para cliente TV
-- `130_Export_API.gs`           : endpoints JSON/manifest
-- `140_TV_YouTube_Metadata.gs`  : normalización y metadatos YouTube/TV
+### Migraciones de la base de datos
 
-Flujo básico de configuración y despliegue
-----------------------------------------
-1. Registrar la hoja maestra en la configuración (vincular la hoja principal al script).
-2. Crear/pegar cada `.gs` en el proyecto de Apps Script correspondiente.
-3. Evitar mantener simultáneamente el antiguo monolito y los módulos.
-4. Guardar y recargar Google Sheets.
-5. Ejecutar desde el menú: `Archipiélago Vivo > Instalar / actualizar activadores`.
-6. Autorizar permisos cuando Google lo solicite.
-7. Implementar (Deploy) como *Web App* si procede y dar acceso público de lectura; copiar la URL `/exec`.
-8. Comprobar y verificar los exports desde `Archipiélago Vivo > Exports · Ver URLs`.
+Cada cambio es un archivo nuevo en `supabase/migrations/`; los ya desplegados no se modifican. El número del nombre tiene que ser mayor que el último de `main` y no repetirse en otro *pull request* abierto. Si se repite, el despliegue falla.
 
-Endpoints y formatos de export
------------------------------
-- `?export=manifest`
-- `?export=umap&layer=<isla|canarias>` → GeoJSON `FeatureCollection`
-- `?export=tv` → JSON con `videos`, `entities` y `conflicts`
+## Tareas automáticas
 
-Condiciones y precauciones
---------------------------
-- Una entidad se publica si `consent_publication` = Sí, `status` = Activo y `verified` = Sí.
-- No exponer directamente hojas sensibles: `data`, `_consents`, `_gdpr`, `form_responses`.
-- `doGet` debe servir únicamente vistas derivadas generadas por `100_Publicacion.gs`.
-- `105_PointSpread.gs` solo altera coordenadas de presentación; no modifica datos originales.
+Están en `.github/workflows/`.
 
-Ver más detalles y pasos de instalación en `apps-script/src/README.txt`.
+| Tarea | Cuándo | Qué hace |
+|---|---|---|
+| Publicar la web | Al cambiar `main`, por horario y tras cada difusión | Monta las páginas, genera las de compartir y publica |
+| Desplegar Supabase | Al cambiar `supabase/` en `main` | Aplica migraciones, guarda secretos y despliega funciones |
+| Difusión de fichas verificadas | Cada 15 minutos | Publica las bienvenidas aprobadas y, cada dos semanas, deja el borrador del boletín en Brevo |
+| Mantenimiento | Cada día | Avisa por correo de las claves por renovar |
+| Supabase keepalive | Lunes y jueves | Evita que el proyecto gratuito de Supabase se pause |
+| Comprobar migraciones | En cada *pull request* con migraciones | Avisa si hay números repetidos |
 
----
+GitHub se salta a veces las tareas con horario. Por eso la base de datos lanza además, cada 5 minutos, las bienvenidas y los avisos de la agenda en Telegram.
 
-# Datos
+El boletín nunca se envía solo: alguien del equipo lo revisa y lo envía desde Brevo.
 
-Los datos de referencia utilizados por el sistema se almacenan en:
+## Datos y privacidad
 
-```text
-data/
-```
+- Las páginas públicas leen vistas, como `public_items`, que dejan fuera lo privado, lo oculto y lo rechazado. Las reglas de acceso (RLS) están en las migraciones.
+- La clave de `config/site.js` es pública. La `service_role`, la contraseña de la base de datos y las claves de Brevo, redes y Telegram van en los secretos de GitHub, nunca en el código.
+- No se suben al repositorio hojas exportadas, listas de correos ni otros datos personales. Lo que se sube queda en el historial aunque después se borre.
 
-Esta carpeta puede contener:
+## Otros repositorios
 
-* esquemas de datos;
-* listas de valores permitidos;
-* categorías;
-* etiquetas;
-* configuraciones de referencia;
-* ejemplos de datos públicos;
-* documentación relacionada con la estructura de `data`.
+| Repositorio | Qué hace hoy |
+|---|---|
+| [`tv`](https://github.com/ArchipielagoVivo/tv) | [Archipiélago Vivo TV](https://tv.archipielagovivo.org/) |
+| [`data`](https://github.com/ArchipielagoVivo/data) | Prepara cada hora la programación de la TV. Sus archivos `map/` son del mapa anterior |
+| [`img`](https://github.com/ArchipielagoVivo/img) | Imágenes de las fichas que vienen de la hoja de Google. Las nuevas se guardan en Supabase |
+| [`inscripcion`](https://github.com/ArchipielagoVivo/inscripcion) | Lleva los enlaces y códigos QR antiguos a la inscripción actual |
+| [`www`](https://github.com/ArchipielagoVivo/www) | Copia de la web anterior y servidor de la medición de visitas |
 
-### Datos privados
+## Sistema anterior
 
-Los datos privados introducidos en el sistema **no deben almacenarse en este repositorio**.
+Las fichas estaban en una hoja de Google con Apps Script y el mapa, en uMap. Las fichas y el mapa ya no dependen de ellos.
 
-El repositorio puede contener únicamente:
+**La TV sí**: sus canales, programas y catálogo siguen en la hoja y llegan por Apps Script. No hay que apagarlos mientras sea así. El código de `apps-script/src/` se copia a mano en el editor de Google y puede no coincidir con el que está en uso.
 
-* esquemas;
-* nombres de campos;
-* valores de referencia;
-* ejemplos anonimizados;
-* documentación técnica.
+## Documentación
 
-Nunca deben incluirse:
+- [Puesta en marcha](docs/puesta-en-marcha.md): Supabase, secretos, despliegue, dominio y acceso al panel.
+- [Inscripción y verificación](docs/inscripcion-y-verificacion.md): formulario, avisos, moderación, agenda, fichas de oficio, difusión y boletín.
+- [Compartir una ficha](docs/compartir-fichas.md): páginas e imágenes para redes.
+- [Blog](docs/blog.md).
+- [Renovar la clave de Pixelfed](docs/renovar-pixelfed.md).
 
-* contraseñas;
-* tokens;
-* API keys;
-* credenciales;
-* datos privados de contacto;
-* información personal que no sea necesaria para el funcionamiento público del proyecto.
+## Contacto
 
----
-
-# Imágenes
-
-Las imágenes de las entidades no se almacenan en este repositorio.
-
-Existe un repositorio independiente destinado a las imágenes:
-
-```text
-ArchipielagoVivo/img
-```
-
-La relación entre los datos y las imágenes se realiza mediante el **ID de la entidad**.
-
-La estructura prevista para las imágenes es:
-
-```text
-<ID>/
-└── logo.webp
-```
-
-Por ejemplo:
-
-```text
-123456789/
-└── logo.webp
-```
-
-El sistema puede utilizar el ID de la entidad para construir la URL correspondiente.
-
-Si `logo.webp` no existe, el sistema podrá determinar que la entidad no dispone de una imagen de perfil válida.
-
-La especificación completa de este sistema se documentará en:
-
-```text
-docs/data-model.md
-```
-
----
-
-# Configuración
-
-La configuración reutilizable del proyecto se almacena en:
-
-```text
-config/
-```
-
-Aquí pueden mantenerse configuraciones que no deberían estar mezcladas directamente con la lógica del código.
-
-Ejemplos:
-
-```text
-config/
-├── fields/
-├── categories/
-└── environments/
-```
-
-No deben almacenarse aquí secretos ni credenciales.
-
-Los valores sensibles deberán gestionarse mediante los mecanismos de configuración correspondientes de cada plataforma.
-
----
-
-# Versionado
-
-Este proyecto utiliza **Git** para controlar las versiones del código y de los recursos técnicos.
-
-No se crearán copias independientes del código para cada versión.
-
-Por ejemplo, no se utilizará:
-
-```text
-versions/
-├── v1/
-├── v2/
-└── v3/
-```
-
-Git mantiene el historial de cambios.
-
-Las versiones estables se identificarán mediante **tags**:
-
-```text
-v0.1.0
-v0.2.0
-v0.3.0
-v1.0.0
-```
-
-## Convención
-
-Se utilizará una numeración basada en:
-
-```text
-MAJOR.MINOR.PATCH
-```
-
-### MAJOR
-
-Cambios incompatibles con versiones anteriores.
-
-Ejemplo:
-
-```text
-v1.0.0 → v2.0.0
-```
-
-### MINOR
-
-Nuevas funcionalidades compatibles con el sistema existente.
-
-Ejemplo:
-
-```text
-v0.2.0 → v0.3.0
-```
-
-### PATCH
-
-Correcciones o cambios menores.
-
-Ejemplo:
-
-```text
-v0.3.0 → v0.3.1
-```
-
-Mientras el sistema se encuentre en desarrollo inicial, las versiones `0.x.x` se considerarán versiones de desarrollo.
-
----
-
-# Changelog
-
-Los cambios importantes se registrarán en:
-
-```text
-docs/changelog.md
-```
-
-Cada versión deberá indicar, cuando corresponda:
-
-* funcionalidades añadidas;
-* funcionalidades modificadas;
-* funcionalidades eliminadas;
-* correcciones;
-* cambios en la estructura de datos;
-* cambios que puedan afectar a otros componentes del sistema.
-
-Ejemplo:
-
-```markdown
-## v0.3.0
-
-### Añadido
-
-- Sistema de imágenes de perfil.
-
-### Modificado
-
-- Generación de la URL de imagen a partir del ID.
-
-### Corregido
-
-- Validación de registros sin imagen.
-
-### Pendiente
-
-- Sistema de imágenes adicionales.
-```
-
----
-
-# Seguridad
-
-Este repositorio puede ser público o privado según las necesidades del proyecto, pero en ambos casos se aplican las mismas reglas de seguridad.
-
-## Nunca subir
-
-```text
-API keys
-Tokens
-Contraseñas
-Credenciales
-Cookies
-Claves privadas
-Datos personales privados
-Copias completas de Google Sheets con información privada
-```
-
-Antes de hacer un commit se debe comprobar que ningún secreto o dato privado haya sido incluido accidentalmente.
-
-### `.gitignore`
-
-El repositorio deberá excluir archivos locales, temporales y configuraciones sensibles mediante:
-
-```text
-.gitignore
-```
-
----
-
-# Documentación
-
-La documentación técnica se encuentra en:
-
-```text
-docs/
-```
-
-### Documentos previstos
-
-| Documento         | Contenido                        |
-| ----------------- | -------------------------------- |
-| `architecture.md` | Arquitectura general del sistema |
-| `data-model.md`   | Modelo y estructura de datos     |
-| `apps-script.md`  | Funcionamiento del Apps Script   |
-| `changelog.md`    | Historial de versiones           |
-
-La documentación se actualizará junto con los cambios relevantes del sistema.
-
----
-
-# Flujo de desarrollo
-
-El flujo básico de trabajo será:
-
-```text
-1. Modificar
-      ↓
-2. Probar
-      ↓
-3. Revisar
-      ↓
-4. Commit
-      ↓
-5. Push
-      ↓
-6. Tag de versión
-```
-
-Los cambios importantes deberán quedar registrados en Git para poder:
-
-* identificar cuándo se introdujo un cambio;
-* comparar versiones;
-* recuperar una versión anterior;
-* localizar errores;
-* documentar la evolución del sistema.
-
----
-
-# Estado del proyecto
-
-**Estado:** desarrollo inicial.
-
-La arquitectura y la estructura del repositorio están sujetas a cambios mientras se desarrolla el sistema.
-
----
-
-## Principio del repositorio
-
-> **El código explica cómo funciona el sistema.
-> Los datos explican qué contiene.
-> La documentación explica por qué funciona así.
-> Git conserva cómo ha evolucionado.**
-
----
-
-## Proyecto
-
-**Archipiélago Vivo**
-
-Proyecto de mapeo y documentación del ecosistema vivo de Canarias.
-
-Repositorio técnico:
-
-```text
-archipielagovivo-app
-```
-
-Repositorio de imágenes:
-
-```text
-archipielagovivo-img
-```
+[hola@archipielagovivo.org](mailto:hola@archipielagovivo.org)
