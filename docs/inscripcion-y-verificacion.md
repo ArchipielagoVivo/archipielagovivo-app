@@ -372,7 +372,8 @@ y solo con información que ellas mismas tengan publicada.
    un solo correo tipo por entidad. El texto se cambia en la misma pestaña.
 5. Si no hay correo pero sí Instagram u otra red, **Enlace** (en la lista) o
    **Enlace para la entidad…** (en la ficha) da un enlace y un mensaje para
-   copiar. Sirve también si la ficha está oculta.
+   copiar. Sirve también si la ficha está oculta. El mensaje se cambia en la
+   misma pestaña, debajo del correo tipo.
 6. **Devolver para corregir…**, en la ficha, manda observaciones a la entidad.
 
 Para corregir o completar fichas ya subidas, se cambia el Excel y se vuelve a
