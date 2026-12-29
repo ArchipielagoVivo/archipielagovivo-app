@@ -844,9 +844,12 @@ const ANN_STATUS = { draft: 'Por revisar', approved: 'Aprobada', published: 'Pub
 let announcements = [];
 let settings = null;
 
+// Los selectores de hora van de 5 en 5 minutos (step=300). Una hora guardada
+// que no cae en múltiplo de 5 se muestra redondeada hacia atrás, para que el
+// navegador no impida guardar.
 const toLocalInput = (iso) => {
   if (!iso) return '';
-  const d = new Date(iso);
+  const d = new Date(Math.floor(new Date(iso).getTime() / 300000) * 300000);
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
@@ -886,7 +889,7 @@ async function loadOutreach() {
       </header>
       <textarea data-f="body" rows="6" ${editable ? '' : 'readonly'}>${esc(a.body)}</textarea>
       <div class="row">
-        ${a.channel === 'social' ? `<label>Publicar el <input type="datetime-local" data-f="scheduled_for" value="${esc(toLocalInput(a.scheduled_for))}" ${editable ? '' : 'readonly'}></label>` : ''}
+        ${a.channel === 'social' ? `<label>Publicar el <input type="datetime-local" step="300" data-f="scheduled_for" value="${esc(toLocalInput(a.scheduled_for))}" ${editable ? '' : 'readonly'}></label>` : ''}
         <button data-act="copy">Copiar texto</button>
         ${a.channel !== 'newsletter' ? '<button data-act="mentions">Copiar menciones de Instagram</button>' : ''}
         ${editable ? '<button data-act="save">Guardar</button>' : ''}

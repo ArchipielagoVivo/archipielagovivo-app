@@ -350,34 +350,23 @@ const NO_MENTIONS = new Set(
 const MIN_GAP_MIN = Number(env('SOCIAL_MIN_GAP_MINUTES', '15')) || 15;
 
 async function publishSocial() {
-  const { data: last } = await db
-    .from('announcements')
-    .select('published_at')
-    .eq('channel', 'social')
-    .not('published_at', 'is', null)
-    .order('published_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (last?.published_at && Date.now() - Date.parse(last.published_at) < MIN_GAP_MIN * 60_000) {
-    return [{ waiting: `última bienvenida hace menos de ${MIN_GAP_MIN} min` }];
-  }
-
-  const { data: due, error } = await db
-    .from('announcements')
-    .select('id, item_id, body, results')
-    .eq('channel', 'social')
-    .eq('status', 'approved')
-    .lte('scheduled_for', new Date().toISOString())
-    .order('scheduled_for')
-    .limit(1);
+  // Aparta una bienvenida bajo candado (ver claim_social_announcement): así
+  // no sale dos veces aunque coincidan el cron, GitHub y «Publicar ahora».
+  const { data: due, error } = await db.rpc('claim_social_announcement', { min_gap_minutes: MIN_GAP_MIN });
   if (error) throw error;
+  if (!due?.length) {
+    const { data: pending } = await db.from('announcements').select('id', { count: 'exact', head: false })
+      .eq('channel', 'social').eq('status', 'approved')
+      .lte('scheduled_for', new Date().toISOString()).limit(1);
+    return pending?.length ? [{ waiting: `última bienvenida hace menos de ${MIN_GAP_MIN} min` }] : [];
+  }
 
   const report: unknown[] = [];
 
   for (const a of due ?? []) {
     const { data: e } = await db.from('public_items').select('*').eq('id', a.item_id).maybeSingle();
     if (!e) {
-      await db.from('announcements').update({ status: 'skipped', error: 'La ficha ya no es pública' }).eq('id', a.id);
+      await db.from('announcements').update({ status: 'skipped', published_at: null, error: 'La ficha ya no es pública' }).eq('id', a.id);
       continue;
     }
 
@@ -416,7 +405,9 @@ async function publishSocial() {
       }
     }
 
-    if (!DRY) {
+    if (DRY) {
+      await db.from('announcements').update({ published_at: null }).eq('id', a.id);
+    } else {
       await db.from('announcements').update({
         results,
         status: errors.length ? 'failed' : 'published',
