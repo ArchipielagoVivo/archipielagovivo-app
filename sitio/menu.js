@@ -36,4 +36,23 @@
     toggle(false);
     button.focus();
   }, true);
+
+  // La Agenda está oculta si no había actividades al publicar la web. Se mira si
+  // ya hay alguna publicada (misma regla que scripts/sitio/agenda.mjs).
+  const agenda = document.querySelectorAll('[data-agenda]');
+  if (!agenda.length) return;
+  const show = function () {
+    const cfg = window.MAPA_CONFIG;
+    if (!cfg) return;
+    fetch(cfg.supabaseUrl + '/rest/v1/public_activities?select=id&limit=1', {
+      headers: { apikey: cfg.supabaseAnonKey }
+    }).then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+      if (rows.length) agenda.forEach(function (el) { el.hidden = false; });
+    }).catch(function () {});
+  };
+  if (window.MAPA_CONFIG) { show(); return; }
+  const config = document.createElement('script');
+  config.src = '/config/site.js';
+  config.onload = show;
+  document.head.append(config);
 })();
