@@ -355,7 +355,11 @@ y solo con información que ellas mismas tengan publicada.
 3. Las fichas salen en el mapa con su logo y el icono pequeño de Archipiélago
    Vivo, sin necesidades ni ofrecimientos. No se avisa a nadie.
 4. Cuando el equipo quiera, marca a quién escribir, ve el correo y lo envía. Es
-   un solo correo por entidad. El texto se cambia en la misma pestaña.
+   un solo correo tipo por entidad. El texto se cambia en la misma pestaña.
+5. Si no hay correo pero sí Instagram u otra red, **Enlace** (en la lista) o
+   **Enlace para la entidad…** (en la ficha) da un enlace y un mensaje para
+   copiar. Sirve también si la ficha está oculta.
+6. **Devolver para corregir…**, en la ficha, manda observaciones a la entidad.
 
 Para corregir o completar fichas ya subidas, se cambia el Excel y se vuelve a
 subir. El ensayo enseña qué cambia, dato a dato, y se puede desmarcar:
@@ -377,6 +381,16 @@ cada logo y dice por qué falla el que no se puede traer.
 | Eliminarla | Se borran la ficha y su imagen. Queda solo una huella (sha256) de su nombre, correo, web y redes para que otra importación no la vuelva a traer. |
 | Nada | La ficha sigue como está. |
 
+- El enlace para copiar vale 15 días y se puede anular o alargar. Es distinto
+  del que va en el correo. Pide un correo de contacto al aceptar o completar;
+  después deja de servir y se entra en «Mi ficha». Con él no se borra: se pide,
+  la ficha se oculta y decide el equipo.
+- Las observaciones van al correo de la entidad con su enlace, y también salen
+  al abrirlo. Si es el primer correo, es el correo tipo con ellas dentro. La
+  ficha queda «Pendiente de corregir» hasta que responda. No se manda dos veces
+  el mismo texto ni más de uno al día. Sin correo de contacto, van en el mensaje
+  para copiar.
+- Una ficha oculta que la entidad acepta vuelve a estar activa, «Por verificar».
 - Quien llega desde el mapa, sin enlace, puede pedirlo. Se envía solo al correo
   de contacto de la ficha, una vez al día y tres en total.
 - Si la ficha no tiene correo de contacto, o ya no es suyo, dejan otro y lo
@@ -405,8 +419,9 @@ cada logo y dice por qué falla el que no se puede traer.
 - El Excel se genera con `python3 scripts/plantilla-entidades.py`. Si cambian
   las opciones de los tipos o los municipios, hay que generarlo otra vez.
 - El código está en `admin/team-items.js`, `admin/team-map.js`, `mi-ficha/`,
-  `supabase/functions/team-items/` y la migración
-  `20261228210000_entidades_del_equipo.sql`.
+  `supabase/functions/team-items/` y las migraciones
+  `20261228210000_entidades_del_equipo.sql` y
+  `20261229223000_enlace_y_observaciones_de_oficio.sql`.
 
 ## Difusión al verificar
 

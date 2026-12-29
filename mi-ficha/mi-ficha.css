@@ -57,3 +57,4 @@
 #ac-form .av-field input:is([type=date], [type=time]) { box-sizing: border-box; width: 100%; min-width: 0; padding: .65rem .6rem; font: inherit; border: 1px solid var(--color-border); border-radius: .6rem; background: #fff; }
 #ac-form [aria-invalid=true] { border-color: #b3261e !important; }
 .mf-note { white-space: pre-line; margin: .5rem 0; padding: .5rem .8rem; border-left: 3px solid currentColor; }
+.mf-login > p.mf-hint + button { margin-top: 1rem; }

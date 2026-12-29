@@ -29,6 +29,7 @@ export function publishedData(item: TeamItem, fields: Field[]): string {
 export type MailInput = {
   site: string; siteUrl: string; mapUrl: string; privacyUrl: string; link: string;
   subject: string; body: string; item: TeamItem; fields: Field[];
+  notes?: string | null; // lo que el equipo pide corregir
 };
 
 export function buildMail(m: MailInput): { subject: string; html: string; text: string } {
@@ -38,10 +39,19 @@ export function buildMail(m: MailInput): { subject: string; html: string; text: 
     source: oneLine(m.item.source_reference ?? ''),
     link: m.link,
     map_url: m.mapUrl ? `${m.mapUrl.replace(/\/+$/, '')}/?item=${encodeURIComponent(m.item.id)}` : m.siteUrl,
-    privacy_url: m.privacyUrl
+    privacy_url: m.privacyUrl,
+    notes: m.notes?.trim() ?? ''
   };
   // Sin el enlace no podrían corregirla ni borrarla: va siempre.
-  const body = m.body.includes('{link}') ? m.body : `${m.body}\n\n[Ver, corregir o borrar la ficha]({link})`;
+  let body = m.body.includes('{link}') ? m.body : `${m.body}\n\n[Ver, corregir o borrar la ficha]({link})`;
+  if (values.notes && !body.includes('{notes}')) {
+    // Antes del apartado que lleva el enlace o, si no hay apartados, de su párrafo.
+    const upTo = body.slice(0, body.indexOf('{link}'));
+    const heading = upTo.lastIndexOf('\n## ');
+    const at = heading >= 0 ? heading + 1 : upTo.lastIndexOf('\n\n') + 2;
+    const cut = heading < 0 && !upTo.includes('\n\n') ? 0 : at;
+    body = `${body.slice(0, cut)}## Qué les pedimos que corrijan\n{notes}\n\n${body.slice(cut)}`;
+  }
   const fill = (s: string) => s.replace(/\{([a-z_]+)\}/g, (all, k) => values[k] ?? all);
   return {
     subject: fill(m.subject).replace(/\s+/g, ' ').trim(),
@@ -62,7 +72,7 @@ ${letterHtml(body, values)}
 type Mail = { subject: string; html: string; text: string };
 
 function shortMail(site: string, subject: string, paragraphs: string[], button?: { label: string; link: string }, end: string[] = []): Mail {
-  const p = (t: string) => `<p>${escapeHtml(t)}</p>`;
+  const p = (t: string) => `<p>${escapeHtml(t).replace(/\n/g, '<br>')}</p>`;
   return {
     subject,
     text: ['Hola:', ...paragraphs, ...(button ? [button.link] : []), ...end, site].join('\n\n'),
@@ -81,6 +91,22 @@ export function buildLinkMail(m: { site: string; name: string; link: string }): 
     `Alguien ha pedido, desde el mapa de ${m.site}, el enlace para gestionar la ficha de ${name}.`,
     'Con este enlace pueden aceptarla, completarla o eliminarla:'
   ], { label: 'Ver nuestra ficha', link: m.link }, [`${NOT_YOU} ${KEEP}`]);
+}
+
+// Observaciones del equipo. first: la entidad aún no sabe nada y la ficha está
+// oculta, así que el correo tipo, que habla del mapa, no sirve.
+export function buildNotesMail(m: { site: string; name: string; link: string; notes: string; first: boolean; hidden: boolean; source?: string | null; privacyUrl: string }): Mail {
+  const name = oneLine(m.name);
+  const why = m.first
+    ? [`Les escribimos de ${m.site}, un mapa colaborativo de las personas, los colectivos y los proyectos que cuidan, transforman y sostienen Canarias.`,
+      `Hemos preparado una ficha de ${name} de oficio, es decir, sin que ustedes se hayan inscrito, con información que ya era pública${m.source ? ` (${oneLine(m.source)})` : ''}. Consideramos que lo que hacen es tan importante y representativo que este mapa no podría funcionar sin ustedes. Ahora mismo no está publicada.`]
+    : [`Hemos revisado la ficha de ${name}, que añadimos de oficio a ${m.site}, y les pedimos que corrijan o completen algunas cosas. ${m.hidden ? 'Ahora no se ve en el mapa.' : 'Sigue en el mapa.'}`];
+  return shortMail(m.site, m.first ? `Hemos preparado la ficha de ${name} para el mapa` : `La ficha de ${name} está pendiente de corregir`, [
+    ...why, 'Qué les pedimos que corrijan:', m.notes.trim(),
+    'Con este enlace pueden completarla y aceptarla o, si prefieren no estar, eliminarla. No hace falta crear una cuenta:'
+  ], { label: 'Ver nuestra ficha', link: m.link }, [KEEP,
+    `Su dirección de correo no se muestra en el mapa. Cómo cuidamos los datos: ${m.privacyUrl}`,
+    'Para cualquier duda, respondan a este correo.']);
 }
 
 // Quien reclama una ficha o pide quitarla confirma primero su correo.

@@ -37,7 +37,7 @@ async function toWebp(raw) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge }) {
+export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, find, merge }) {
   const $ = (sel) => document.querySelector(sel);
   const dialog = $('#ti-dialog'), mailForm = $('#ti-mail');
   let rows = [], saved = {}, chosen = [], previewed = 0;
@@ -156,6 +156,7 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge })
   function state(r) {
     if (r.team_state === 'claimed') return 'Aceptada' + (r.verification_status === 'verified' ? ' y verificada' : ', falta verificarla');
     if (r.team_state === 'declined') return 'Respondieron sin dar permiso: no sale en el mapa';
+    if (r.returned_at) return `Pendiente de corregir desde el ${date(r.returned_at)}${r.status === 'active' ? '' : ' · oculta'}`;
     if (r.status !== 'active') return 'Oculta';
     return 'En el mapa, sin respuesta';
   }
@@ -212,16 +213,18 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge })
 
   async function load() {
     await loadClaims();
-    const [items, links, settings] = await Promise.all([
-      sb.from('items').select('id, name, area, locality, img, status, verification_status, team_state, contributor_email, created_at')
+    const [items, links, shares, settings] = await Promise.all([
+      sb.from('items').select('id, name, area, locality, img, status, verification_status, team_state, contributor_email, returned_at, created_at')
         .not('team_state', 'is', null).order('created_at', { ascending: false }),
-      sb.from('team_item_links').select('item_id, sent_at, sent_to'),
+      sb.from('team_item_links').select('item_id, sent_at, sent_to, notes_sent_at'),
+      sb.from('team_item_shares').select('item_id, expires_at'),
       sb.from('settings').select('team_mail_subject, team_mail_body').single()
     ]);
-    const error = items.error || links.error || settings.error;
+    const error = items.error || links.error || shares.error || settings.error;
     if (error) { $('#ti-list').innerHTML = `<p class="empty">Error: ${esc(error.message)}</p>`; return; }
     const byId = new Map(links.data.map((l) => [l.item_id, l]));
-    rows = items.data.map((r) => ({ ...r, link: byId.get(r.id) }));
+    rows = items.data.map((r) => ({ ...r, link: byId.get(r.id),
+      until: shares.data.find((s) => s.item_id === r.id && new Date(s.expires_at) > new Date())?.expires_at }));
     // No se pisa lo que alguien esté escribiendo.
     const dirty = Object.keys(saved).some((k) => mailForm.elements[k].value !== (saved[k] ?? ''));
     if (!dirty) for (const [k, v] of Object.entries(settings.data)) mailForm.elements[k].value = v ?? '';
@@ -257,10 +260,10 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge })
       ${seen.map((r) => `<tr>
         <td><input type="checkbox" value="${esc(r.id)}" aria-label="Escribir a ${esc(r.name)}" ${canWrite(r) ? (on.has(r.id) ? 'checked' : '') : 'disabled'}></td>
         <td><button type="button" class="linklike" data-open="${esc(r.id)}">${esc(r.name)}</button><br><small>${esc([r.locality, r.area].filter(Boolean).join(', '))}${r.img ? '' : ' · sin logo'}</small></td>
-        <td>${esc(state(r))}</td>
+        <td>${esc(state(r))}${r.until && r.team_state === 'unclaimed' ? `<br><small>Enlace hasta el ${esc(lastDay(r.until))}</small>` : ''}</td>
         <td>${r.link?.sent_at ? `Escrito el ${esc(date(r.link.sent_at))}<br><small>${esc(r.link.sent_to)}</small>`
           : r.contributor_email ? `Sin escribir<br><small>${esc(r.contributor_email)}</small>` : 'Falta el correo'}</td>
-        <td><button type="button" data-merge="${esc(r.id)}">Fusionar</button> <button type="button" class="danger" data-delete="${esc(r.id)}">Borrar</button></td></tr>`).join('')}
+        <td>${r.team_state === 'unclaimed' && r.verification_status === 'pending' ? `<button type="button" data-share="${esc(r.id)}">Enlace</button> ` : ''}<button type="button" data-merge="${esc(r.id)}">Fusionar</button> <button type="button" class="danger" data-delete="${esc(r.id)}">Borrar</button></td></tr>`).join('')}
       </tbody></table></div>` : '<p class="hint">Todavía no hay ninguna.</p>';
     count();
   }
@@ -274,6 +277,7 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge })
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.open) { open(b.dataset.open); return; }
+    if (b.dataset.share) { openShare(await find(b.dataset.share)); return; }
     if (b.dataset.merge) { merge(b.dataset.merge); return; }
     const r = rows.find((x) => x.id === b.dataset.delete);
     if (!r || !confirm(`¿Borrar la ficha de «${r.name}» y su imagen? No se puede deshacer, y no volverá a entrar con otro Excel.`)) return;
@@ -284,6 +288,111 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge })
     } catch (err) { flash($('#ti-msg'), err.message, 'err'); }
     await load();
   });
+
+  // ---------- Enlace para copiar ----------
+  const shareDialog = $('#sh-dialog');
+  let shared = null; // { item, token, expires_at }
+  // Caduca a medianoche: el último día que vale es el anterior.
+  const lastDay = (d) => new Date(new Date(d) - 6e4).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Atlantic/Canary' });
+  const site = window.MAPA_CONFIG?.name || 'el mapa';
+
+  function message() {
+    const { item, expires_at } = shared;
+    const notes = item.returned_at && item.return_note ? `\n\nLes pedimos que corrijan o completen esto:\n${item.return_note}` : '';
+    return `Hola: les escribimos de ${site}, un mapa colaborativo de las personas, los colectivos y los proyectos que cuidan, transforman y sostienen Canarias.
+
+Hemos preparado de oficio una ficha de «${item.name}» con información que ya era pública, porque este mapa no podría funcionar sin ustedes. Aquí pueden verla, completarla y aceptarla o, si prefieren no estar, pedir que la eliminemos:
+
+${link()}${notes}
+
+El enlace es solo para ustedes y vale hasta el ${lastDay(expires_at)}. Si caduca, pídannos otro.`;
+  }
+  const link = () => `${new URL('../mi-ficha/', location.href).href}#ficha=${shared.token}`;
+
+  function showShare() {
+    const on = !!shared.token;
+    $('#sh-link').value = on ? link() : '';
+    $('#sh-text').value = on ? message() : '';
+    $('#sh-until').textContent = on ? `Vale hasta el ${lastDay(shared.expires_at)}, ese día incluido. Quien tenga el enlace puede responder por la entidad: mándenlo solo a su cuenta.` : 'Anulado: el enlace que mandaron ya no abre la ficha.';
+    $('#sh-notes').hidden = !on || !shared.item.returned_at;
+    for (const s of ['#sh-revoke', '#sh-copy-link', '#sh-copy-text']) $(s).disabled = !on;
+    $('#sh-renew').textContent = on ? 'Alargar a 15 días' : 'Crear otro enlace';
+  }
+  async function getShare(renew = false) {
+    const { data, error } = await sb.rpc('share_team_item', { p_item: shared.item.id, p_renew: renew });
+    if (error) throw error;
+    Object.assign(shared, data);
+    showShare();
+  }
+  async function openShare(item) {
+    if (!item) return;
+    shared = { item };
+    $('#sh-title').textContent = `Enlace para ${item.name}`;
+    const links = places(item).map(([name, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`).join(' · ');
+    $('#sh-places').innerHTML = links ? `Dónde escribirles: ${links}` : 'La ficha no tiene web ni redes a las que escribir.';
+    showShare();
+    $('#sh-until').textContent = '';
+    flash($('#sh-msg'), '');
+    shareDialog.showModal();
+    await act(() => getShare());
+  }
+  async function act(fn, done = '') {
+    try { await fn(); flash($('#sh-msg'), done, 'ok'); } catch (err) { flash($('#sh-msg'), err.message, 'err'); }
+  }
+  async function copy(field, done) {
+    try { await navigator.clipboard.writeText(field.value); flash($('#sh-msg'), done, 'ok'); } catch {
+      // Sin permiso para el portapapeles, queda seleccionado para copiarlo a mano.
+      field.focus();
+      field.select();
+      flash($('#sh-msg'), 'El navegador no deja copiar. Está seleccionado: cópienlo a mano.', 'err');
+    }
+  }
+  $('#sh-copy-link').addEventListener('click', () => copy($('#sh-link'), 'Enlace copiado.'));
+  $('#sh-copy-text').addEventListener('click', () => copy($('#sh-text'), 'Mensaje copiado.'));
+  $('#sh-renew').addEventListener('click', () => {
+    const had = !!shared.token;
+    act(() => getShare(had), had ? 'Es el mismo enlace, con otra fecha. Copien otra vez el mensaje si la quieren al día.' : 'Enlace nuevo creado.');
+  });
+  $('#sh-revoke').addEventListener('click', () => {
+    if (!confirm('¿Anular el enlace? Si ya lo mandaron, dejará de abrir la ficha.')) return;
+    act(async () => {
+      const { error } = await sb.rpc('revoke_team_item_share', { p_item: shared.item.id });
+      if (error) throw error;
+      shared.token = null;
+      showShare();
+    }, 'Enlace anulado.');
+  });
+  $('#sh-clear').addEventListener('click', () => {
+    if (!confirm('¿Quitar las observaciones? La ficha deja de estar «Pendiente de corregir».')) return;
+    act(async () => {
+      const { data, error } = await sb.from('items').update({ returned_at: null }).eq('id', shared.item.id).select('id');
+      if (error || !data.length) throw new Error(error?.message || 'No se han podido quitar.');
+      shared.item = { ...shared.item, returned_at: null };
+      showShare();
+    }, 'Observaciones quitadas.');
+  });
+  shareDialog.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]')) shareDialog.close(); });
+  shareDialog.addEventListener('close', () => { if (!$('#view-team-items').hidden) load(); });
+
+  // ---------- Devolver con observaciones ----------
+  // Qué va a pasar, antes de enviarlo.
+  async function aboutReturn(item) {
+    if (!item.contributor_email) {
+      return 'Esta ficha no tiene correo. Las observaciones quedan guardadas y salen en el mensaje para copiar y al abrir el enlace. La ficha queda «Pendiente de corregir».';
+    }
+    const { data } = await sb.from('team_item_links').select('sent_at, sent_to, notes_sent_at').eq('item_id', item.id).single();
+    const last = data?.notes_sent_at || data?.sent_at;
+    return `Le llegará un correo a <strong>${esc(item.contributor_email)}</strong>, el de la entidad, con estas observaciones y su enlace para completar la ficha. ${last
+      ? `Ya se les escribió el ${esc(date(last))}.`
+      : 'Es el primer correo que reciben: también explica por qué añadimos la ficha y cómo eliminarla. Cuenta como el correo tipo, que ya no hará falta enviar.'} La ficha queda «Pendiente de corregir» hasta que respondan.`;
+  }
+  async function sendBack(item, note) {
+    const r = await call({ action: 'return', id: item.id, note });
+    if (r.result === 'same') throw new Error(`Esas mismas observaciones ya se enviaron el ${date(r.at)}.`);
+    if (r.result === 'soon') throw new Error('Ya se les escribieron observaciones en las últimas 24 horas. Esperen un día para mandar otras.');
+    if (r.result === 'gone') throw new Error('La entidad ya respondió o la ficha está rechazada. Recarguen la página.');
+    return r;
+  }
 
   // ---------- Correo ----------
   async function saveMail() {
@@ -350,5 +459,5 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, merge })
     }
   });
 
-  return { load, loadClaims };
+  return { load, loadClaims, openShare, aboutReturn, sendBack };
 }

@@ -14,7 +14,8 @@ const cfg = window.MAPA_CONFIG;
 const linkFailed = /[#&?]error(_code)?=/.test(location.hash + location.search);
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 // Fichas de oficio (las añadió el equipo). Con su enlace propio, que llega por
-// correo: #ficha=<token>. Desde el mapa, sin él: ?oficio=<id>, y con
+// correo o por una red: #ficha=<token>. El que llega por una red caduca y no
+// dice qué correo tiene la ficha: se pide (it.share). Desde el mapa, sin él: ?oficio=<id>, y con
 // &para=eliminar si lo que quieren es quitarla.
 const teamToken = (location.hash.match(/^#ficha=([0-9a-f-]{36})$/i) || [])[1] || null;
 const teamId = (new URLSearchParams(location.search).get('oficio') || '').toUpperCase();
@@ -95,8 +96,8 @@ const sessionBar = () => `<p class="mf-session"><span>Has entrado como ${esc(ses
 
 // ---------- Mis fichas ----------
 function stateText(it) {
-  if (unclaimed(it)) return 'En el mapa, añadida de oficio';
   if (it.returned) return 'Pendiente de corregir';
+  if (it.team_state === 'unclaimed') return it.on_map === false || it.status !== 'active' ? 'Añadida de oficio, sin publicar' : 'En el mapa, añadida de oficio';
   if (it.pending) return 'Cambios pendientes de verificar';
   if (it.verification_status === 'rejected') return 'No se muestra en el mapa';
   if (it.status !== 'active' || !published(it)) return 'No se ve en el mapa';
@@ -140,8 +141,8 @@ async function loadTeamItem(message = '') {
   }
   if (!one.data) {
     view.innerHTML = `<div class="mf-card"><h2>Este enlace ya no sirve</h2>
-      <p>Puede que la ficha se haya borrado o que ya esté verificada. Si está verificada, <a href="./">entren con su correo de contacto</a> para cambiarla.</p>
-      <p>Si necesitan ayuda, escríbannos${contact}.</p></div>`;
+      <p>Puede que haya caducado, que la ficha se haya borrado o que ya tenga respuesta. Si ya la aceptaron, <a href="./">entren con su correo de contacto</a> para cambiarla.</p>
+      <p>Si necesitan otro enlace o ayuda, escríbannos${contact}.</p></div>`;
     return;
   }
   items = [one.data];
@@ -150,12 +151,22 @@ async function loadTeamItem(message = '') {
 }
 
 // Lo que se lee al llegar sin haberse inscrito.
-const whyHere = (name) => `<h2>¿Han llegado aquí sin haberse registrado?</h2>
-  <p>Hemos añadido ${name ? `<strong>${esc(name)}</strong>` : 'su ficha'} al mapa de oficio, con información que ya era pública. Consideramos que su entidad o proyecto es tan importante y representativo que este mapa no podría funcionar sin ustedes.</p>
+const whyHere = (name, onMap = true) => `<h2>¿Han llegado aquí sin haberse registrado?</h2>
+  <p>${onMap ? `Hemos añadido <strong>${esc(name)}</strong> al mapa de oficio, con información que ya era pública.`
+    : `Hemos preparado de oficio la ficha de <strong>${esc(name)}</strong> para el mapa, con información que ya era pública. Ahora mismo no está publicada.`} Consideramos que su entidad o proyecto es tan importante y representativo que este mapa no podría funcionar sin ustedes.</p>
   <p>Pueden aceptar la ficha, completarla o eliminarla.</p>`;
 
 // Se guarda como texto del permiso.
 const ACCEPT_TEXT = 'Confirmamos que la información es correcta y que pueden publicarla en el mapa.';
+
+// Lo que pide el equipo.
+const askedNotes = (it) => (it.returned ? `<div class="mf-card mf-notice"><h2>Qué les pedimos que corrijan</h2>
+  <blockquote class="mf-note">${esc(it.returned.note || '')}</blockquote>
+  <p>Pueden cambiarlo en «Completar la ficha». Cuando guarden, la revisaremos.</p></div>` : '');
+const longDate = (d) => new Date(new Date(d) - 6e4).toLocaleDateString(cfg.locale || 'es', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Atlantic/Canary' });
+const mailField = (id) => `<label for="${id}">Su correo de contacto</label>
+  <input id="${id}" type="email" name="email" required maxlength="200" autocomplete="email">
+  <p class="mf-hint">No se publica. Con él podrán entrar después a cambiar la ficha.</p>`;
 function showTeamChoice(it, message = '') {
   hideForm();
   const type = typeOf(it);
@@ -165,23 +176,32 @@ function showTeamChoice(it, message = '') {
   const source = /^https?:/i.test(it.source_reference || '')
     ? `<p>La información salió de <a href="${esc(it.source_reference)}" rel="noopener">${esc(it.source_reference)}</a>.</p>` : '';
   view.innerHTML = `${message ? `<div class="mf-card" id="mf-saved" tabindex="-1"><p><strong>${esc(message)}</strong></p></div>` : ''}
-    <div class="mf-card">${unclaimed(it) ? whyHere(it.name) : `<h2>${esc(it.name)}</h2><p>Ahora mismo la ficha no sale en el mapa.</p>`}
-      ${cfg.privacyUrl ? `<p><a href="${esc(cfg.privacyUrl)}">Cómo cuidamos los datos</a></p>` : ''}</div>
+    <div class="mf-card">${it.team_state === 'unclaimed' ? whyHere(it.name, it.on_map !== false) : `<h2>${esc(it.name)}</h2><p>Ahora mismo la ficha no sale en el mapa.</p>`}
+      ${cfg.privacyUrl ? `<p><a href="${esc(cfg.privacyUrl)}">Cómo cuidamos los datos</a></p>` : ''}
+      ${it.share ? `<p>Este enlace es solo para ustedes y vale hasta el ${esc(longDate(it.share))}.</p>` : ''}</div>
+    ${askedNotes(it)}
     <div class="mf-card"><h2>Su ficha</h2>
       ${it.img ? `<img class="mf-logo" src="${esc(imageUrl(it.img))}" alt="Imagen de ${esc(it.name)}">` : ''}
       <dl class="mf-data"><div><dt>Nombre</dt><dd>${esc(it.name)}</dd></div>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${source}</div>
     <div class="mf-card"><h2>Aceptarla</h2>
       <p>La ficha pasa a ser suya, tal como está. ${esc(ACCEPT_TEXT)}</p>
-      <button type="button" class="button button-primary" data-act="accept">Aceptar la ficha</button>
-      <p class="mf-msg err" role="status"></p></div>
+      ${it.share ? `<form class="mf-login" data-share="accept">${mailField('mf-accept-email')}
+        <button class="button button-primary">Aceptar la ficha</button><p class="mf-msg err" role="status"></p></form>`
+        : '<button type="button" class="button button-primary" data-act="accept">Aceptar la ficha</button><p class="mf-msg err" role="status"></p>'}</div>
     <div class="mf-card"><h2>Completarla</h2>
       <p>Corrijan lo que haga falta y añadan lo que quieran, como lo que necesitan u ofrecen. Al guardar con el permiso de publicación, la ficha pasa a ser suya.</p>
       <button type="button" class="button button-secondary" data-act="complete">Completar la ficha</button></div>
-    <details class="mf-card mf-delete"><summary>Eliminarla</summary>
+    ${it.share ? `<details class="mf-card mf-delete"><summary>Pedir que la eliminen</summary>
+      <p>${it.on_map === false ? 'No la publicaremos' : 'La ocultamos en cuanto lo pidan'}. Después el equipo lo revisa, la borra y les responde. Una vez borrada, no volveremos a añadirla.</p>
+      <form class="mf-login" data-share="remove"><label for="mf-remove-email">Su correo</label>
+        <input id="mf-remove-email" type="email" name="email" required maxlength="200" autocomplete="email">
+        <p class="mf-hint">Solo para responderles.</p>
+        <button class="button mf-danger">Pedir que la eliminen</button><p class="mf-msg err" role="status"></p></form></details>`
+    : `<details class="mf-card mf-delete"><summary>Eliminarla</summary>
       <p>Se borran la ficha y su imagen, y no volveremos a añadirla. No se puede deshacer.</p>
       <button type="button" class="button mf-danger" data-act="delete">Sí, eliminar la ficha</button>
-      <p class="mf-msg err" role="status"></p></details>`;
+      <p class="mf-msg err" role="status"></p></details>`}`;
   if (message) document.getElementById('mf-saved').focus();
 }
 
@@ -283,6 +303,24 @@ async function showClaim() {
   }
 }
 
+// Con un enlace llegado por una red: aceptar o pedir que se elimine.
+view.addEventListener('submit', async (ev) => {
+  const form = ev.target.closest('[data-share]');
+  if (!form) return;
+  ev.preventDefault();
+  const button = form.querySelector('button');
+  const email = form.email.value.trim();
+  button.disabled = true;
+  try {
+    if (form.dataset.share === 'accept') { await save(items[0], { ...asIs(items[0]), contributor_email: email }); return; }
+    const { hidden } = await callClaim({ action: 'share_remove', token: teamToken, email });
+    showDone('Hemos recibido su petición', `${hidden ? 'La ficha no se ve en el mapa.' : 'La ficha sigue en el mapa hasta que se decida.'} El equipo lo revisará y les escribirá a <strong>${esc(email)}</strong>.`);
+  } catch (err) {
+    button.disabled = false;
+    form.querySelector('.mf-msg').textContent = err.message;
+  }
+});
+
 view.addEventListener('submit', async (ev) => {
   const form = ev.target.closest('[data-claim], [data-place]');
   if (!form) return;
@@ -366,7 +404,8 @@ async function openItem(it, message = '') {
   const cards = [teamToken ? teamNotice(it) : ''];
   if (message) cards.push(`<div class="mf-card" id="mf-saved" tabindex="-1"><p><strong>${esc(message)}</strong></p></div>`);
 
-  if (it.returned && !message) {
+  if (it.returned && !message && teamToken) cards.push(askedNotes(it));
+  else if (it.returned && !message) {
     cards.push(`<div class="mf-card mf-notice"><h2>Te pedimos que corrijas tu ficha</h2>
       <p>No está rechazada: sigue en el mapa como pendiente de verificación. Antes de verificarla, el equipo te pide esto:</p>
       <blockquote class="mf-note">${esc(it.returned.note || '')}</blockquote>
@@ -396,7 +435,7 @@ async function openItem(it, message = '') {
     ${cards.join('')}`;
 
   try {
-    await window.AVForm.edit({ item: withPending(it), onSave: (payload) => save(it, payload) });
+    await window.AVForm.edit({ item: withPending(it), onSave: (payload) => save(it, payload), askEmail: !!it.share });
   } catch (err) {
     hideForm();
     view.insertAdjacentHTML('beforeend', `<div class="mf-card"><p>${esc(err.message)}</p></div>`);
@@ -404,11 +443,24 @@ async function openItem(it, message = '') {
   if (message) document.getElementById('mf-saved')?.focus();
 }
 
+// Tal como está, para aceptarla sin cambios.
+const asIs = (it) => ({
+  updated_at: it.updated_at, name: it.name, location: it.location, data: it.data, private_fields: it.private_fields,
+  consents: { accuracy: true, publication: true }, consent_texts: { accuracy: ACCEPT_TEXT, publication: ACCEPT_TEXT }
+});
+
+function showDone(title, html) {
+  hideForm();
+  history.replaceState(null, '', location.pathname);
+  view.innerHTML = `<div class="mf-card" tabindex="-1"><h2>${title}</h2><p>${html}</p></div>`;
+  view.firstElementChild.focus();
+}
+
 async function save(it, payload) {
   // Si no se toca la imagen propuesta, sigue propuesta.
   if (!('img' in payload) && it.pending?.changes.img) payload.img = it.pending.changes.img.to;
-  const willHide = unclaimed(it) && payload.consents?.publication !== true;
-  if (willHide && !confirm('No han encendido el permiso de publicación: la ficha dejará de salir en el mapa. ¿Guardar así?')) {
+  const willHide = it.team_state === 'unclaimed' && payload.consents?.publication !== true;
+  if (willHide && !confirm(`No han encendido el permiso de publicación: la ficha ${it.on_map === false ? 'no saldrá' : 'dejará de salir'} en el mapa. ¿Guardar así?`)) {
     throw new Error('No se ha guardado nada. El permiso de publicación está en este mismo paso.');
   }
   const { data, error } = teamToken
@@ -425,6 +477,13 @@ async function save(it, payload) {
     text = 'Gracias. La ficha ya es suya: sale en el mapa como pendiente hasta que el equipo la verifique.';
   }
   completing = false;
+  if (it.share) {
+    // El enlace llegado por una red ya no abre la ficha: ahora se entra con el correo.
+    showDone(willHide ? 'Guardado' : 'Gracias. La ficha ya es suya', `${willHide ? 'La ficha no sale en el mapa.' : 'Sale en el mapa como pendiente hasta que el equipo la verifique.'}
+      Para volver a cambiarla, <a href="./">entren en «Mi ficha»</a> con <strong>${esc(payload.contributor_email)}</strong>. Este enlace ya no sirve.`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   await load(it.id, text);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -445,10 +504,7 @@ view.addEventListener('click', async (ev) => {
     const it = items[0];
     b.disabled = true;
     try {
-      await save(it, {
-        updated_at: it.updated_at, name: it.name, location: it.location, data: it.data, private_fields: it.private_fields,
-        consents: { accuracy: true, publication: true }, consent_texts: { accuracy: ACCEPT_TEXT, publication: ACCEPT_TEXT }
-      });
+      await save(it, asIs(it));
     } catch (err) {
       b.disabled = false;
       b.parentElement.querySelector('.mf-msg').textContent = err.message;
