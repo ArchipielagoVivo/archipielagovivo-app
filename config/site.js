@@ -36,27 +36,27 @@ window.MAPA_CONFIG = {
     // Vista al abrir el mapa: todo el archipiélago, sin acercarse más de boundsZoom.
     bounds: [[27.6, -18.2], [29.45, -13.35]],
     boundsZoom: 8,
-    // Al acercarse, las fichas van sumadas por isla, por comarca, por municipio y
-    // después sueltas. Cada número: a cuántos niveles de la vista inicial empieza
-    // el paso. Entre `item` y `all`, los municipios donde no caben siguen sumados.
-    // Sin `steps`, salen siempre sueltas.
-    steps: { comarca: 1, municipality: 2, item: 3, all: 4 },
+    // Cómo se suman las fichas según el zoom. Cada número es el zoom en que empieza
+    // el paso; antes de `province`, un solo número con todas. Entre `item` y `all`,
+    // los municipios donde no caben siguen sumados. En pantallas pequeñas, que abren
+    // con menos zoom, las islas salen ya en la vista inicial. Sin `steps`, van sueltas.
+    steps: { province: 5, island: 8, comarca: 9, municipality: 10, item: 11, all: 12 },
     maxZoom: 18,
     tiles: {
       url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
       attribution: '&copy; colaboradores de OpenStreetMap'
     },
     layers: [
-      { slug: 'el-hierro', label: 'El Hierro' },
-      { slug: 'la-gomera', label: 'La Gomera' },
-      { slug: 'la-palma', label: 'La Palma' },
-      { slug: 'tenerife', label: 'Tenerife' },
-      { slug: 'gran-canaria', label: 'Gran Canaria' },
-      { slug: 'fuerteventura', label: 'Fuerteventura' },
-      { slug: 'lanzarote', label: 'Lanzarote' },
-      { slug: 'la-graciosa', label: 'La Graciosa' },
-      // `everywhere`: no es un sitio del mapa; sus fichas van en un botón fijo.
-      { slug: 'canarias', label: 'Toda Canarias', everywhere: true }
+      { slug: 'el-hierro', label: 'El Hierro', province: 'Santa Cruz de Tenerife' },
+      { slug: 'la-gomera', label: 'La Gomera', province: 'Santa Cruz de Tenerife' },
+      { slug: 'la-palma', label: 'La Palma', province: 'Santa Cruz de Tenerife' },
+      { slug: 'tenerife', label: 'Tenerife', province: 'Santa Cruz de Tenerife' },
+      { slug: 'gran-canaria', label: 'Gran Canaria', province: 'Las Palmas' },
+      { slug: 'fuerteventura', label: 'Fuerteventura', province: 'Las Palmas' },
+      { slug: 'lanzarote', label: 'Lanzarote', province: 'Las Palmas' },
+      { slug: 'la-graciosa', label: 'La Graciosa', province: 'Las Palmas' },
+      // `everywhere`: no es un sitio del mapa. Su círculo va en `at`; si no se ve, sale un botón fijo.
+      { slug: 'canarias', label: 'Toda Canarias', everywhere: true, at: [29.05, -15.57] }
     ],
     // Filtros del mapa por campos de la ficha, además de «Qué» y «Dónde».
     filters: [
