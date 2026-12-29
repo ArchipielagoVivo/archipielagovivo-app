@@ -37,25 +37,28 @@
     const s = map.getSize();
     return s.x > 960 ? [s.x * 0.44, 40] : [16, Math.max(0, s.y - 260)];
   };
-  // Pasos del mapa al acercarse: 1 por isla, 2 por comarca, 3 por municipio, 4 cada
-  // ficha suelta salvo donde no quepan y 5 todas sueltas. Se cuentan desde la vista
-  // inicial, que depende de la pantalla; map.steps dice a cuántos niveles empieza cada uno.
+  // Pasos del mapa según el zoom (map.steps): -1 todas en un número, 0 por provincia,
+  // 1 por isla, 2 por comarca, 3 por municipio, 4 cada ficha suelta salvo donde no
+  // quepan y 5 todas sueltas. La vista inicial va siempre por islas, aunque en una
+  // pantalla pequeña abra con menos zoom.
   const steps = mapCfg.steps;
   let firstZoom = 0;
   const setFirstZoom = function () {
-    let z = mapCfg.zoom || 3;
-    if (mapCfg.bounds) {
-      map.options.zoomSnap = 0.25;
-      z = Math.min(mapCfg.boundsZoom || Infinity, map.getBoundsZoom(mapCfg.bounds, false, L.point(28, 28)));
-      map.options.zoomSnap = 1;
-    }
-    firstZoom = Math.round(z);
+    firstZoom = mapCfg.zoom || 3;
+    if (!mapCfg.bounds) return;
+    map.options.zoomSnap = 0.25;
+    firstZoom = Math.min(mapCfg.boundsZoom || Infinity, map.getBoundsZoom(mapCfg.bounds, false, L.point(28, 28)));
+    map.options.zoomSnap = 1;
   };
   const stepAt = function (zoom) {
     if (!steps) return 5;
     if (embedded) return 1;
-    const closer = zoom - firstZoom;
-    return closer >= steps.all ? 5 : closer >= steps.item ? 4 : closer >= steps.municipality ? 3 : closer >= steps.comarca ? 2 : 1;
+    if (zoom >= steps.all) return 5;
+    if (zoom >= steps.item) return 4;
+    if (zoom >= steps.municipality) return 3;
+    if (zoom >= steps.comarca) return 2;
+    if (zoom >= Math.min(steps.island, firstZoom)) return 1;
+    return zoom >= steps.province ? 0 : -1;
   };
   const showAll = function () {
     if (!mapCfg.bounds) return map.setView(mapCfg.center || [0, 0], mapCfg.zoom || 3);
@@ -650,8 +653,23 @@
     return zone && zone.feature;
   };
 
-  // Las de toda Canarias no están en un sitio: van en un botón fijo, no en el mapa.
+  // Las de toda Canarias no están en un sitio: van siempre juntas en su círculo.
   const onMap = function () { return shown.filter(function (i) { return !i.everywhere; }); };
+
+  // El círculo de la provincia va en el centro de sus islas, tengan o no fichas.
+  const provinces = {};
+  const provinceOf = function (def) {
+    if (!provinces[def.province]) {
+      const box = L.latLngBounds([]);
+      layerDefs.forEach(function (l) {
+        const f = l.province === def.province && featureOf({ area: l.label }, 'island');
+        if (f) box.extend(L.geoJSON(f).getBounds());
+      });
+      provinces[def.province] = { id: 'p|' + def.province, name: def.province, at: box.isValid() ? box.getCenter() : null, named: true };
+    }
+    return provinces[def.province];
+  };
+  const EVERYTHING = { id: 'todas', name: 'Todas', at: null };
 
   // A qué isla, comarca y municipio pertenece. Si solo dice la isla, se queda en
   // un círculo de su isla: no se cuenta en ningún municipio.
@@ -663,7 +681,13 @@
       return { id: id, name: name, at: feature ? L.geoJSON(feature).getBounds().getCenter() : null };
     };
     item.everywhere = !!def.everywhere;
+    if (item.everywhere) {
+      item.province = item.island = item.region = item.town =
+        { id: slug, name: def.label, at: def.at ? L.latLng(def.at) : null, named: true, everywhere: true };
+      return;
+    }
     item.island = group(slug, def.label, featureOf(e, 'island'));
+    item.province = def.province ? provinceOf(def) : item.island;
     const rest = Object.assign(group(slug + '|', (cfg.placeLabels || {}).wholeArea || def.label), { named: true });
     const town = e.location_level === 'region' || !e.locality ? null : featureOf(e, 'municipality');
     const region = town && featureOf(e, 'comarca');
@@ -677,16 +701,11 @@
 
   const groupsAt = function (step) {
     const list = {};
-    const add = function (g, item) { (list[g.id] = list[g.id] || { place: g, items: [] }).items.push(item); };
-    const here = onMap();
-    if (step === 1) here.forEach(function (i) { add(i.island, i); });
-    else if (step >= 3) here.forEach(function (i) { add(i.town, i); });
-    else {
-      // Una isla con todas sus fichas en la misma comarca pasa ya a los municipios.
-      const regions = {};
-      here.forEach(function (i) { (regions[i.island.id] = regions[i.island.id] || new Set()).add(i.region.id); });
-      here.forEach(function (i) { add(regions[i.island.id].size > 1 ? i.region : i.town, i); });
-    }
+    const level = step === 0 ? 'province' : step === 1 ? 'island' : step === 2 ? 'region' : 'town';
+    shown.forEach(function (i) {
+      const g = step < 0 ? EVERYTHING : i[level];
+      (list[g.id] = list[g.id] || { place: g, items: [] }).items.push(i);
+    });
     return Object.keys(list).map(function (id) { return list[id]; });
   };
 
@@ -757,21 +776,25 @@
         inTown: scaled(item.inTown), inIsland: scaled(item.inIsland)
       };
     };
+    // Una sola ficha no es una suma: sale con su marcador.
+    const point = function (g) {
+      if (g.items.length > 1) return groupPoint(g, zoom);
+      const p = itemPoint(g.items[0]);
+      const at = g.place.everywhere && g.place.at && map.project(g.place.at, zoom);
+      return at ? Object.assign(p, { x: at.x, y: at.y, key: g.place.id }) : p;
+    };
+    const loose = function () {
+      return onMap().map(itemPoint).concat(groupsAt(1).filter(function (g) { return g.place.everywhere; }).map(point));
+    };
     let res;
-    if (step === 4) {
-      res = placedWhereFits(zoom, onMap().map(itemPoint));
-      nameSlots(res);
-    }
+    if (step === 4) res = placedWhereFits(zoom, loose());
     else if (step < 4) {
-      // Una sola ficha no es una suma: sale con su marcador.
-      res = window.AVPlace.place(groupsAt(step).map(function (g) {
-        return g.items.length > 1 ? groupPoint(g, zoom) : itemPoint(g.items[0]);
-      }), { sizes: map.getSize().x < 640 ? GROUP_SIZES.slice(2) : GROUP_SIZES, gap: 2, far: 2000, reach: 0.35 });
-      nameSlots(res);
+      res = window.AVPlace.place(groupsAt(step).map(point), { sizes: map.getSize().x < 640 ? GROUP_SIZES.slice(2) : GROUP_SIZES, gap: 2, far: 2000, reach: 0.35 });
     } else {
       // En el último nivel ya no se puede acercar más: se reparten todas, por lejos que queden.
-      res = window.AVPlace.place(onMap().map(itemPoint), { sizes: SIZES, gap: 3, far: zoom >= map.getMaxZoom() ? 2000 : 160 });
+      res = window.AVPlace.place(loose(), { sizes: SIZES, gap: 3, far: zoom >= map.getMaxZoom() ? 2000 : 160 });
     }
+    nameSlots(res);
     res.alone = new Set();
     res.slots.forEach(function (s) { if (s.points.length === 1 && s.points[0].item) res.alone.add(s.points[0].item); });
     return (cache[zoom] = res);
@@ -783,6 +806,8 @@
       window.top.location.href = new URL('?isla=' + encodeURIComponent(g.place.id), location.href).href;
       return;
     }
+    // Las de toda Canarias no se reparten por el mapa: se ven en el listado.
+    if (g.place.everywhere) { openGroupList(wideGroup(g.place)); return; }
     const whole = function (z) {
       return placed(z).slots.some(function (s) {
         const other = s.points[0].group;
@@ -824,28 +849,30 @@
     return marker;
   };
 
-  // Botones fijos: las fichas de toda Canarias y, si se ha acercado tanto el mapa
+  // Botones fijos, cuando no se ven en el mapa: las fichas de toda Canarias y, si se ha acercado tanto el mapa
   // que ya no se ven, las que solo dicen la isla en la que se está.
   const wideBox = document.getElementById('mv-wide');
   let wideGroups = [];
+  const wideGroup = function (place) {
+    return { id: place.id, name: place.name, has: function (i) { return i.town.id === place.id; } };
+  };
   const paintWide = function () {
     wideGroups = [];
-    layerDefs.filter(function (l) { return l.everywhere; }).forEach(function (l) {
-      wideGroups.push({ id: l.slug, name: l.label, has: function (i) { return i.everywhere && (i.e.layer || '') === l.slug; } });
+    const view = map.getBounds();
+    const inView = new Set();
+    placed(map.getZoom()).slots.forEach(function (s) {
+      if (!view.contains(map.unproject([s.x, s.y]))) return;
+      s.points.forEach(function (p) { (p.group ? p.group.items : [p.item]).forEach(function (i) { inView.add(i); }); });
     });
+    const away = shown.find(function (i) { return i.everywhere && !inView.has(i); });
+    if (away) wideGroups.push(wideGroup(away.town));
     if (stepAt(map.getZoom()) > 1) {
-      const view = map.getBounds();
-      const inView = new Set();
-      placed(map.getZoom()).slots.forEach(function (s) {
-        if (!view.contains(map.unproject([s.x, s.y]))) return;
-        s.points.forEach(function (p) { (p.group ? p.group.items : [p.item]).forEach(function (i) { inView.add(i); }); });
-      });
       const center = map.project(map.getCenter(), 0);
       const lost = onMap().find(function (i) {
         return i.town.id === i.island.id + '|' && !inView.has(i) && i.inIsland && i.inIsland(center.x, center.y);
       });
       if (lost) {
-        wideGroups.push({ id: lost.town.id, over: lost.island.name, name: lost.town.name, has: function (i) { return i.town.id === lost.town.id; } });
+        wideGroups.push(Object.assign(wideGroup(lost.town), { over: lost.island.name }));
       }
     }
     wideGroups = wideGroups.filter(function (g) { return (g.n = shown.filter(g.has).length); });
@@ -1235,9 +1262,7 @@
     // ?isla=…: desde el círculo de una isla en la portada.
     const isla = new URLSearchParams(location.search).get('isla');
     const chosen = isla && !embedded && groupsAt(1).find(function (g) { return g.place.id === isla; });
-    if (chosen) openGroup(chosen, firstZoom, true);
-    const wideChosen = isla && !embedded && wideGroups.find(function (g) { return g.id === isla; });
-    if (wideChosen) openGroupList(wideChosen);
+    if (chosen) openGroup(chosen, steps ? steps.island : firstZoom, true);
 
     // ?id=… (y los antiguos ?entity= / ?feature=) abren la ficha.
     const params = new URLSearchParams(location.search);
