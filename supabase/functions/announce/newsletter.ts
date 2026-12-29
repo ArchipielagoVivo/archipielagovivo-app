@@ -78,24 +78,30 @@ export type NewsletterInput = {
 // Las fechas son días de Canarias: en UTC no cambian.
 const DAY = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const SHORT = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const time = (t: string) => t.slice(0, 5);
+// deno-lint-ignore no-explicit-any
+const hours = (a: Record<string, any>) =>
+  !a.starts_at ? '' : a.ends_at ? `, de ${time(a.starts_at)} a ${time(a.ends_at)}` : `, a las ${time(a.starts_at)}`;
 // deno-lint-ignore no-explicit-any
 export function activityWhen(a: Record<string, any>, year = false): string {
   const date = (d: string) => new Date(d + 'T00:00:00Z');
-  const time = (t: string) => t.slice(0, 5);
+  if (a.open_ended) return `Desde el ${SHORT.format(date(a.starts_on))}${year ? ` de ${a.starts_on.slice(0, 4)}` : ''}${hours(a)}`;
   const next = (date(a.ends_on).getTime() - date(a.starts_on).getTime()) / 86400000;
   // De noche a la madrugada siguiente es un solo día.
   const one = next === 0 || (next === 1 && a.starts_at && a.ends_at && time(a.ends_at) <= time(a.starts_at));
   const day = one ? DAY.format(date(a.starts_on)) : `del ${SHORT.format(date(a.starts_on))} al ${SHORT.format(date(a.ends_on))}`;
-  const hours = !a.starts_at ? '' : a.ends_at ? `, de ${time(a.starts_at)} a ${time(a.ends_at)}` : `, a las ${time(a.starts_at)}`;
-  return day.charAt(0).toUpperCase() + day.slice(1) + (year ? ` de ${(one ? a.starts_on : a.ends_on).slice(0, 4)}` : '') + hours;
+  return day.charAt(0).toUpperCase() + day.slice(1) + (year ? ` de ${(one ? a.starts_on : a.ends_on).slice(0, 4)}` : '') + hours(a);
 }
+
+// agenda.html → agenda/<ruta>/, la página de cada actividad.
+export const activityUrl = (agendaUrl: string, path: string) => `${agendaUrl.replace(/\.html$/, '')}/${path}/`;
 
 function agenda(n: NewsletterInput, first: boolean): string {
   if (!n.activities?.length || !n.agendaUrl) return '';
   return `<h2 style="margin:${first ? '0' : '32px'} 0 16px;font-size:19px;line-height:1.3">Próximas actividades</h2>
 ${n.activities.map((a) => {
     const place = a.mode === 'online' ? 'Online' : [a.locality, a.area].filter(Boolean).join(', ');
-    return `<p style="margin:0 0 16px"><a href="${escapeHtml(n.agendaUrl)}#actividad-${escapeHtml(a.id)}" style="${LINK}">${escapeHtml(a.title)}</a><br>
+    return `<p style="margin:0 0 16px"><a href="${escapeHtml(activityUrl(n.agendaUrl!, a.path))}" style="${LINK}">${escapeHtml(a.title)}</a><br>
 ${escapeHtml(activityWhen(a))}<br><span style="color:#5f665f;font-size:14px">${escapeHtml([place, a.item_name].filter(Boolean).join(' · '))}</span></p>`;
   }).join('\n')}
 <p style="margin:0 0 20px"><a href="${escapeHtml(n.agendaUrl)}" style="${LINK}">Ver toda la agenda</a></p>`;

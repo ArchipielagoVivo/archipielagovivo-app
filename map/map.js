@@ -926,7 +926,7 @@
   };
 
   if (!mapCfg.dataUrl && !embedded && window.AVAgenda) {
-    rest('public_activities?select=id,item_id,title,starts_on,starts_at,ends_on,ends_at,cancelled&ends_on=gte.' +
+    rest('public_activities?select=id,item_id,title,starts_on,starts_at,ends_on,ends_at,open_ended,cancelled&ends_on=gte.' +
       window.AVAgenda.today() + '&order=starts_on,starts_at.nullsfirst').then(function (rows) {
       rows.forEach(function (a) { activities.set(a.item_id, (activities.get(a.item_id) || []).concat(a)); });
       if (selected && activities.has(selected.e.id)) paintCard();

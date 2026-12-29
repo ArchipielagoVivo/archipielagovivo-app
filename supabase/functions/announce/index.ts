@@ -33,6 +33,8 @@
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
  *   TELEGRAM_AGENDA_CHAT_ID             opcional · grupo de la agenda, con el mismo bot: @nombre, id o
  *                                       enlace de uno de sus mensajes (https://t.me/c/…)
+ *   PUBLISH_TOKEN, PUBLISH_REPO         opcional · clave de GitHub que solo puede lanzar workflows, para
+ *                                       publicar la web en cuanto cambia la agenda
  *   BREVO_API_KEY, MAIL_FROM            para el borrador del correo
  *   SITE_NAME, SITE_URL                 nombre y web que aparecen en el correo
  *   SIGNUP_URL, FORM_URL                páginas boletin/ e inscripcion/
@@ -46,7 +48,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { brevo, removeWithdrawn, syncItemContacts, syncSignups } from '../_shared/brevo.ts';
 import { chatId, telegram } from '../_shared/telegram.ts';
-import { type Activity, canaryNow, type Post, syncAgenda } from './agenda.ts';
+import { type Activity, canaryNow, outdated, type Post, syncAgenda } from './agenda.ts';
 import { altText, imageUrl, newsletterHtml } from './newsletter.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
@@ -503,6 +505,7 @@ async function buildNewsletter(
   const until = new Date(Date.now() + (intervalDays + 14) * 86400000).toISOString().slice(0, 10);
   const { data: activities, error: ace } = await db.from('public_activities').select('*')
     .eq('cancelled', false).gte('ends_on', today).lte('starts_on', until)
+    .or(`open_ended.is.false,starts_on.gte.${today}`) // las que no tienen fin, solo hasta que empiezan
     .order('starts_on').order('starts_at', { nullsFirst: true }).limit(12);
   if (ace) throw ace;
   if (!rows.length && !activities?.length) return { skipped: 'No hay fichas ni actividades nuevas' };
@@ -627,6 +630,37 @@ async function publishAgenda() {
   return report;
 }
 
+// La vista previa de cada actividad es una página fija, que se crea al publicar
+// la web. El horario de GitHub se retrasa horas, así que se pide al cambiar algo.
+async function requestSite() {
+  const token = env('PUBLISH_TOKEN');
+  const repo = env('PUBLISH_REPO');
+  if (!token || !repo) return { skipped: 'sin PUBLISH_TOKEN' };
+  const site = env('SITE_URL', 'https://archipielagovivo.org').replace(/\/+$/, '');
+  const res = await fetch(`${site}/agenda/estado.json?t=${Date.now()}`, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok && res.status !== 404) throw new Error(`agenda/estado.json: ${res.status}`);
+  const built = res.ok ? await res.json() as Record<string, string> : {};
+  const { data, error } = await db.from('public_activities').select('id, updated_at');
+  if (error) throw new Error(error.message);
+  if (!outdated(data ?? [], built)) return { up_to_date: true };
+
+  // Publicar tarda unos minutos: no se vuelve a pedir hasta pasados 15.
+  const now = Date.now();
+  const { data: claimed, error: e } = await db.from('settings').update({ site_requested_at: new Date(now).toISOString() })
+    .eq('id', true).or(`site_requested_at.is.null,site_requested_at.lt.${new Date(now - 15 * 60_000).toISOString()}`).select('id');
+  if (e) throw new Error(e.message);
+  if (!claimed?.length) return { waiting: true };
+  if (DRY) return { dry_run: true };
+  const run = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/publicar.yml/dispatches`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'announce' },
+    body: JSON.stringify({ ref: 'main' }),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!run.ok) throw new Error(`GitHub ${run.status} al pedir la publicación`);
+  return { requested: true };
+}
+
 /* ------------------------------------------------------------------ */
 
 const CORS = {
@@ -676,7 +710,9 @@ if (import.meta.main) {
       const only = url.searchParams.get('only'); // 'social' | 'newsletter' | 'agenda'
       if (only === 'agenda') {
         // Solo a petición: dos pasadas a la vez podrían avisar dos veces.
-        out.agenda = await publishAgenda();
+        // Que falle una cosa no impide la otra.
+        out.agenda = await publishAgenda().catch((e) => ({ error: (e as Error).message }));
+        out.web = await requestSite().catch((e) => ({ error: (e as Error).message }));
         return Response.json(out, { headers: CORS });
       }
       if (only !== 'newsletter') out.social = await publishSocial();

@@ -96,7 +96,8 @@ window.MAPA_CONFIG = {
     imagesBucket: 'blog-images'
   },
 
-  // Agenda: la entidad elige un tema por actividad y la agenda filtra por él.
+  // Agenda: la entidad elige qué es cada actividad (tipo) y de qué trata
+  // (tema), y la agenda filtra por tipo.
   // Está en el menú, el pie y la portada desde que haya una publicada,
   // futura o pasada
   // (scripts/sitio/agenda.mjs y sitio/menu.js).
@@ -104,8 +105,10 @@ window.MAPA_CONFIG = {
     publicUrl: 'https://archipielagovivo.org/agenda.html',
     timeZone: 'Atlantic/Canary',
     topics: ['Arte y cultura', 'Música y escena', 'Cine y audiovisual', 'Medioambiente', 'Defensa del territorio',
-      'Huerta y alimentación', 'Talleres y formación', 'Charlas y encuentros', 'Asambleas y vecindad',
-      'Infancia y familias', 'Salud y cuidados', 'Deporte y caminatas', 'Ferias y mercados', 'Voluntariado', 'Otros']
+      'Huerta y alimentación', 'Vecindad y participación', 'Comunidad y redes',
+      'Infancia y familias', 'Salud y cuidados', 'Deporte', 'Comunicación y tecnología', 'Otros'],
+    kinds: ['Taller o curso', 'Charla o encuentro', 'Espectáculo o concierto', 'Exposición', 'Mercado o feria',
+      'Ruta o salida', 'Trabajo colectivo', 'Convocatoria', 'Lanzamiento o presentación', 'Herramienta o recurso', 'Otro']
   },
 
   // Redes con publicación automática (por API): el formulario las pide primero.

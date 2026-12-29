@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Página no encontrada | Archipiélago Vivo</title>
+  <meta name="robots" content="noindex" />
+  <script>
+    // La página de una actividad recién anunciada tarda en publicarse: mientras, la abre la agenda.
+    if (/^\/agenda\/canarias(\/|$)/.test(location.pathname)) {
+      location.replace('/agenda.html?ruta=' + encodeURIComponent(location.pathname));
+    }
+  </script>
+
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#ffffff" />
+  <script src="/analytics.js" defer></script>
+
+  <link rel="stylesheet" href="/sitio/sitio.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+
+<body>
+  <!-- sitio:cabecera -->
+
+  <main>
+    <section class="section">
+      <div class="container">
+        <h1>No encontramos esta página</h1>
+        <p>Puede que haya cambiado de sitio o que ya no esté. Prueben desde el <a href="/map/">mapa</a>, la <a href="/">portada</a> o el <a href="/blog.html">blog</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- sitio:pie -->
+</body>
+</html>

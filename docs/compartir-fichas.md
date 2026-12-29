@@ -55,6 +55,39 @@ historial: al retirar una ficha, su página y su imagen desaparecen en la
 siguiente publicación. Lo que una red social ya haya copiado depende de esa
 red.
 
+## Actividades de la agenda
+
+Cada actividad publicada tiene también su página, con la isla u online, el día y
+el título: `agenda/canarias/la-palma/2027-01-15/taller-de-semillas/`. Lleva su
+título, fecha, lugar y quién organiza, y una imagen con el cartel entero. Sin
+cartel, sale el día en grande. La página es la propia agenda con la actividad abierta.
+El diseño está en `scripts/fichas/actividad.mjs`.
+
+«Copiar el enlace», Telegram y el boletín usan esta dirección. Mientras la
+página no se ha publicado, `web/404.html` lleva a la actividad en la agenda: el
+enlace funciona desde el primer momento, aunque sin vista previa. Las que ya
+pasaron conservan la suya, y los enlaces `agenda.html#actividad-<id>` siguen
+valiendo.
+
+La dirección la pone la base de datos (`set_activity_path`). Las híbridas llevan
+su isla y las de toda Canarias, `todas-las-islas`; si dos coinciden, la segunda
+acaba en `-2`. Al cambiar el título, el día o la isla cambia la dirección, y la
+anterior (`activity_paths`) lleva a la nueva. Los tramos intermedios, como
+`agenda/canarias/la-palma/`, abren la agenda ya filtrada.
+
+Para que se cree y se corrija en unos minutos, sin esperar al horario, la
+función `announce` puede pedir la publicación al ver un cambio en la agenda:
+
+1. En GitHub, *Settings → Developer settings → Fine-grained tokens*, una clave
+   de la organización, solo para este repositorio y con un único permiso:
+   **Actions: Read and write**.
+2. Guardarla como secreto `PUBLISH_TOKEN` del repositorio.
+3. **Actions → Desplegar Supabase → Run workflow**.
+
+La clave caduca: al renovarla se repiten los pasos 2 y 3. Sin ella todo
+funciona, pero la vista previa puede tardar horas. Las redes guardan durante un
+tiempo la que ya han leído.
+
 ## Direcciones
 
 - `shareUrl` y `mapUrl` en `config/site.js`.
