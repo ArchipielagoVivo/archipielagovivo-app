@@ -41,7 +41,7 @@ export function initActivityForm({ sb, cfg, esc }) {
     const v = a ? { ...a } : { mode: 'in_person', cost: 'free' };
     if (at) Object.assign(v, { lat: at[0], lon: at[1], location: (await placeAt(at[0], at[1], locations))?.label });
     const past = Boolean(a) && !copy && (a.ends_on || a.starts_on) < A.today();
-    const locked = past && !team;
+    const locked = past && !team && a.notice !== 'postponed';    // a una aplazada se le pone la fecha nueva
     const from = team || past ? '' : a && !copy && a.starts_on < A.today() ? a.starts_on : A.today();
     const words = window.AVPlace.words();
     const topics = [...new Set([...(cfg.agenda.topics || []), ...(v.topic ? [v.topic] : [])])];
@@ -52,6 +52,7 @@ export function initActivityForm({ sb, cfg, esc }) {
         ${organizers ? '<p class="av-help">Si la han copiado, también se puede pegar.</p>' : ''}
         <div id="ac-image"></div><input type="file" id="ac-file" accept="image/png,image/jpeg,image/webp">
         ${organizers && navigator.clipboard?.read ? '<button type="button" class="av-link-button" id="ac-paste">Pegar la imagen copiada</button>' : ''}${reads ? posterBox : ''}</div>`;
+    if (a && !copy && a.notice === 'postponed') bar += '<p class="mf-card">Está aplazada. Al poner otro día u otra hora, el aviso se quita solo.</p>';
     view.innerHTML = `${bar}<form class="mf-card" id="ac-form" novalidate>
       <h2 tabindex="-1">${a && !copy ? 'Cambiar la actividad' : 'Nueva actividad'}</h2>
       ${reads ? linkBox : ''}${organizers ? poster + field('organizer', 'Organiza', `<select id="ac-organizer" name="item_id" required aria-describedby="ac-organizer-help"><option value="">Elige una opción…</option>
@@ -237,6 +238,9 @@ export function initActivityForm({ sb, cfg, esc }) {
         if (error) throw new Error(error.message || 'No se ha podido guardar.');
         uploaded = null;
         if (a && !copy && a.img && a.img !== payload.img) await removeImages([a.img]);
+        // Con otra fecha ya no está aplazada, y con otro cartel la banda iba sobre el anterior.
+        if (a && !copy && a.notice_img && (a.img !== payload.img || (a.notice === 'postponed'
+          && (a.starts_on !== payload.starts_on || A.time(a.starts_at) !== payload.starts_at)))) await removeImages([a.notice_img]);
         await onSaved(data);
       } catch (err) {
         if (uploaded) await removeImages([uploaded]);

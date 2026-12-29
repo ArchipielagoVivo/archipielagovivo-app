@@ -310,7 +310,7 @@
     const page = '../agenda.html';
     return '<h4>Próximas actividades</h4><ul class="mv-agenda">' + own.slice(0, 3).map(function (a) {
       return '<li><a href="' + page + '#actividad-' + a.id + '">' + esc(a.title) + '</a>' +
-        (a.cancelled ? ' <strong>(cancelada)</strong>' : '') + '<br>' + esc(window.AVAgenda.when(a)) + '</li>';
+        (a.cancelled ? ' <strong>(' + window.AVAgenda.NOTICES[window.AVAgenda.notice(a)].toLowerCase() + ')</strong>' : '') + '<br>' + esc(window.AVAgenda.when(a)) + '</li>';
     }).join('') + '</ul>' +
       (own.length > 3 ? '<p><a href="' + page + '">Y ' + (own.length - 3) + ' más en la agenda</a></p>' : '');
   };
@@ -953,7 +953,7 @@
   };
 
   if (!mapCfg.dataUrl && !embedded && window.AVAgenda) {
-    rest('public_activities?select=id,item_id,title,starts_on,starts_at,ends_on,ends_at,open_ended,cancelled&ends_on=gte.' +
+    rest('public_activities?select=*&ends_on=gte.' +
       window.AVAgenda.today() + '&order=starts_on,starts_at.nullsfirst').then(function (rows) {
       rows.forEach(function (a) { activities.set(a.item_id, (activities.get(a.item_id) || []).concat(a)); });
       if (selected && activities.has(selected.e.id)) paintCard();

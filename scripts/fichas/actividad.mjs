@@ -27,6 +27,7 @@ body { width: ${ANCHO}px; height: ${ALTO}px; display: grid; grid-template-column
 .cartel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* El cartel se ve entero; lo que sobra se rellena con él mismo, desenfocado. */
 .cartel img.fondo { inset: -40px; width: 640px; height: 710px; object-fit: cover; filter: blur(24px) brightness(.85); }
+.av-band { position: absolute; inset: 0 0 auto; width: 100%; height: auto; }
 .dia { height: 100%; display: grid; align-content: center; justify-items: center; background: #0f5c6e; color: #fff; font-size: 52px; font-weight: 600; line-height: 1.1; }
 .dia strong { font-size: 290px; line-height: .95; font-weight: 750; letter-spacing: -.04em; }
 .texto { height: ${ALTO}px; padding: 34px 50px 42px; display: flex; flex-direction: column; }
@@ -42,10 +43,10 @@ h1 { font-size: 68px; line-height: 1.04; font-weight: 750; letter-spacing: -.02e
 .quien { font-size: 26px; line-height: 1.25; color: #4a4c5e; margin-top: 10px; }
 </style></head><body>
 <div class="cartel">${imagen ? `<img class="fondo" src="${imagen}" alt=""><img src="${imagen}" alt="">`
-    : `<div class="dia"><span>${a.open_ended ? 'desde el' : esc(A.fmt({ weekday: 'long' }).format(dia))}</span><strong>${dia.getUTCDate()}</strong><span>${esc(A.fmt({ month: 'long' }).format(dia))}</span></div>`}</div>
+    : `<div class="dia"><span>${a.open_ended ? 'desde el' : esc(A.fmt({ weekday: 'long' }).format(dia))}</span><strong>${dia.getUTCDate()}</strong><span>${esc(A.fmt({ month: 'long' }).format(dia))}</span></div>`}${A.band(a)}</div>
 <div class="texto">
   <img class="logo" src="${logo}" alt="">
-  <p class="chips">${a.cancelled ? '<span class="off">Cancelada</span>' : ''}${a.kind ? `<span>${esc(a.kind)}</span>` : ''}</p>
+  <p class="chips">${A.notice(a) ? `<span class="off">${A.NOTICES[A.notice(a)]}</span>` : ''}${a.kind ? `<span>${esc(a.kind)}</span>` : ''}</p>
   <p class="donde">${esc(donde)}</p>
   <h1>${esc(a.title)}</h1>
   <p class="cuando">${esc(A.when(a))}</p>
@@ -60,8 +61,8 @@ h1 { font-size: 68px; line-height: 1.04; font-weight: 750; letter-spacing: -.02e
  */
 export function paginaActividad(a, { cfg, A, imagen, plantilla }) {
   const url = A.pageUrl(a);
-  const titulo = (a.cancelled ? 'Cancelada: ' : '') + a.title;
-  const resumen = [A.when(a), A.where(a), a.kind, `Organiza ${a.item_name}`, A.note(a)].filter(Boolean).join(' · ');
+  const titulo = (A.notice(a) ? `${A.NOTICES[A.notice(a)]}: ` : '') + a.title;
+  const resumen = [a.notice_text, A.when(a), A.where(a), a.kind, `Organiza ${a.item_name}`, A.note(a)].filter(Boolean).join(' · ');
   const etiquetas = `<title>${esc(titulo)} | ${esc(cfg.name)}</title>
   <meta name="description" content="${esc(resumen)}">
   <link rel="canonical" href="${esc(url)}">

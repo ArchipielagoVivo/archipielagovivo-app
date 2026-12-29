@@ -39,7 +39,8 @@ const isPast = (a) => a.ends_on < today;
 const matches = (a) => inPlace(a, state.isla) && (!state.tipos.length || state.tipos.includes(a.kind));
 
 // ---------- Una actividad ----------
-const badges = (a) => `${isPast(a) ? '<span class="ag-done">Ya pasó</span> ' : ''}${a.cancelled ? '<span class="ag-off">Cancelada</span> ' : ''}`;
+const badges = (a) => `${isPast(a) ? '<span class="ag-done">Ya pasó</span> ' : ''}${A.notice(a) ? `<span class="ag-off is-${A.notice(a)}">${A.NOTICES[A.notice(a)]}</span> ` : ''}`;
+const why = (a) => (!A.notice(a) || (!a.notice_text && a.notice !== 'postponed') ? '' : `<p class="ag-why">${esc([a.notice_text, a.notice === 'postponed' && 'Fecha nueva por confirmar.'].filter(Boolean).map((t) => t.replace(/([^.!?…])$/, '$1.')).join(' '))}</p>`);
 // Modalidad / isla / municipio y, debajo, la hora.
 function whereWhen(a) {
   const time = A.hours(a).replace(/^./, (c) => c.toUpperCase());
@@ -59,13 +60,13 @@ const ZOOM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 
 function card(a) {
   const first = a.starts_on;
   const img = a.img || a.item_img;
-  return `<article class="ag-card${a.cancelled ? ' is-cancelled' : ''}${isPast(a) ? ' is-past' : ''}" id="actividad-${a.id}" data-card="${a.id}" tabindex="-1">
+  return `<article class="ag-card${A.notice(a) ? ` is-${A.notice(a)}` : ''}${isPast(a) ? ' is-past' : ''}" id="actividad-${a.id}" data-card="${a.id}" tabindex="-1">
     <p class="ag-day" aria-hidden="true"><span>${esc(A.fmt({ weekday: 'short' }).format(A.date(first)))}</span><strong>${A.date(first).getUTCDate()}</strong><span>${esc(A.fmt({ month: 'short' }).format(A.date(first)))}</span></p>
     ${whereWhen(a)}
-    ${img ? `<div class="ag-img${a.img ? '' : ' is-logo'}"><img src="${esc(imageUrl(img))}" alt="" loading="lazy">${ZOOM}</div>` : ''}
+    ${img ? `<div class="ag-img${a.img ? '' : ' is-logo'}"><img src="${esc(imageUrl(img))}" alt="" loading="lazy">${A.band(a)}${ZOOM}</div>` : ''}
     <div class="ag-body">
       <h3>${badges(a)}<span class="ag-title">${esc(a.title)}</span></h3>
-      ${organizer(a)}${address(a)}
+      ${why(a)}${organizer(a)}${address(a)}
       ${a.description ? `<p class="ag-text">${esc(a.description.replace(/\s+/g, ' '))}</p>` : ''}
       ${joining(a)}${contact(a)}
       <p class="ag-links"><button type="button" class="ag-open" data-open="${a.id}" aria-haspopup="dialog" aria-label="Ver ficha completa: ${esc(a.title)}">Ver ficha completa</button>${mainLinks(a)}</p>
@@ -79,12 +80,12 @@ dialog.setAttribute('aria-labelledby', 'ag-dialog-title');
 document.body.append(dialog);
 
 function openCard(a) {
-  dialog.innerHTML = `<div class="ag-full${a.cancelled ? ' is-cancelled' : ''}">
+  dialog.innerHTML = `<div class="ag-full${A.notice(a) ? ` is-${A.notice(a)}` : ''}">
     <button type="button" class="ag-close" data-close aria-label="Cerrar">×</button>
-    ${a.img ? `<img src="${esc(imageUrl(a.img))}" alt="Cartel o imagen de ${esc(a.title)}">` : ''}
+    ${a.img ? `<div class="ag-poster"><img src="${esc(imageUrl(a.img))}" alt="Cartel o imagen de ${esc(a.title)}">${A.band(a)}</div>` : ''}
     <div class="ag-body">
       <h2 id="ag-dialog-title">${badges(a)}<span class="ag-title">${esc(a.title)}</span></h2>
-      <p class="ag-when">${esc(A.when(a))}</p>
+      <p class="ag-when">${esc(A.when(a))}</p>${why(a)}
       <p>${esc([A.MODES[a.mode], a.mode === 'online' ? '' : A.town(a)].filter(Boolean).join(' · '))}</p>
       ${address(a)}${organizer(a)}
       ${a.description ? `<p class="ag-text">${esc(a.description)}</p>` : ''}

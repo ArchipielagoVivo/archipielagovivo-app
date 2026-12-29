@@ -5,6 +5,7 @@
  * lo decide la base de datos (my_activities y save_activity), no esta página.
  */
 import { initActivityForm } from '../agenda/formulario.js';
+import { clearNotice, setNotice } from '../agenda/aviso.js';
 
 const A = window.AVAgenda;
 
@@ -35,7 +36,7 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
   // ---------- Lista ----------
   function state(a) {
     if (a.status === 'hidden') return 'Retirada de la agenda por el equipo';
-    if (a.cancelled) return 'Cancelada';
+    if (A.notice(a)) return [A.NOTICES[A.notice(a)], a.notice_text].filter(Boolean).join(': ') + (a.notice === 'postponed' ? '. Cuando sepas la fecha nueva, ponla en «Cambiar»' : '');
     return a.past ? 'Ya pasó. Sigue en el calendario de la agenda' : 'En la agenda';
   }
   function row(a) {
@@ -46,7 +47,7 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
       ${a.review_note ? `<p>Nota del equipo: ${esc(a.review_note)}</p>` : ''}
       <p class="mf-actions">${button('editar', 'Cambiar')}
         ${button('repetir', 'Copiar en otra fecha')}
-        ${a.status === 'published' && !a.past ? button(a.cancelled ? 'reanudar' : 'cancelar', a.cancelled ? 'Quitar la cancelación' : 'Marcar como cancelada') : ''}
+        ${a.status === 'published' && !a.past ? button('avisar', a.cancelled ? 'Cambiar el aviso' : 'Cancelar o aplazar') + (a.cancelled ? button('reanudar', 'Quitar el aviso') : '') : ''}
         ${a.status === 'published' ? `<a href="/agenda.html#actividad-${a.id}">Ver en la agenda</a>` : ''}
         ${button('borrar', 'Borrar')}</p></li>`;
   }
@@ -86,16 +87,20 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
     if (act === 'nueva') form();
     else if (act === 'editar') form(a);
     else if (act === 'repetir') form(a, true);
-    else {
-      if (act === 'cancelar' && !confirm(`¿Marcar «${a.title}» como cancelada? Se verá así en la agenda desde ahora.`)) return;
-      if (act === 'borrar' && !confirm(`¿Borrar «${a.title}»? No se puede deshacer.`)) return;
+    else if (act === 'avisar' || act === 'reanudar') {
       b.disabled = true;
-      const { data, error } = act === 'borrar' ? await sb.rpc('delete_activity', { p_id: a.id })
-        : await sb.rpc('cancel_activity', { p_id: a.id, p_cancelled: act === 'cancelar' });
-      if (!error && data && act === 'borrar') await editor.removeImages([a.img]);
+      const got = await (act === 'avisar' ? setNotice : clearNotice)({ sb, cfg, esc, a, remove: editor.removeImages });
+      b.disabled = false;
+      if (!got) { b.focus(); return; }
       await load();
-      list(error || !data ? 'No se ha podido hacer. Vuelve a probar.'
-        : { borrar: 'Borrada.', cancelar: 'Marcada como cancelada.', reanudar: 'Ya no sale como cancelada.' }[act]);
+      list(got.error || `«${a.title}» ${got.text}`);
+    } else {
+      if (!confirm(`¿Borrar «${a.title}»? No se puede deshacer.`)) return;
+      b.disabled = true;
+      const { data, error } = await sb.rpc('delete_activity', { p_id: a.id });
+      if (!error && data) await editor.removeImages([a.img, a.notice_img]);
+      await load();
+      list(error || !data ? 'No se ha podido hacer. Vuelve a probar.' : 'Borrada.');
     }
   });
 

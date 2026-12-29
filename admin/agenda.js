@@ -2,11 +2,11 @@
  * ARCHIPIÉLAGO VIVO · PANEL · AGENDA
  * Las actividades salen sin aprobación previa. Aquí el equipo (también el rol
  * «agenda») crea las de una entidad verificada o las de quien no está en el
- * mapa, las cambia, las cancela,
- * las oculta o las borra. Quién puede lo deciden team_agenda(),
+ * mapa, las cambia, las cancela o aplaza, las oculta o las borra. Quién puede lo deciden team_agenda(),
  * team_add_activity() y team_activity().
  */
 import { initActivityForm } from '../agenda/formulario.js';
+import { clearNotice, setNotice } from '../agenda/aviso.js';
 
 const A = window.AVAgenda;
 
@@ -14,7 +14,7 @@ const FIELDS = [['when', 'Cuándo'], ['mode', 'Modalidad'], ['place', 'Lugar'], 
   ['cost', 'Coste'], ['kind', 'Tipo'], ['topic', 'Tema'], ['url', 'Información o inscripción'], ['contact', 'Contacto público'], ['description', 'Descripción']];
 const DONE = {
   save: 'ya se ve con los cambios.', hide: 'ya no sale en la agenda.', show: 'vuelve a estar en la agenda.',
-  cancel: 'sale como cancelada.', resume: 'ya no sale como cancelada.', delete: 'se ha borrado.'
+  delete: 'se ha borrado.'
 };
 
 export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
@@ -54,17 +54,18 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
     const button = (act, text, cls = '') => `<button type="button"${cls && ` class="${cls}"`} data-act="${act}">${text}</button>`;
     const who = esc(a.item_name || 'una ficha que ya no se ve en el mapa');
     return `<article class="ann" data-id="${a.id}">
-      <header><strong>${esc(a.title)}</strong>${a.cancelled ? '<span class="badge b-rejected">Cancelada</span>' : ''}${isPast(a) ? '<span class="badge">Ya pasó</span>' : ''}
+      <header><strong>${esc(a.title)}</strong>${A.notice(a) ? `<span class="badge b-rejected">${A.NOTICES[A.notice(a)]}</span>` : ''}${isPast(a) ? '<span class="badge">Ya pasó</span>' : ''}
         ${a.status === 'hidden' ? '<span class="badge b-rejected">Oculta</span>' : '<span class="badge b-verified">En la agenda</span>'}</header>
       <div>Organiza ${canOpen() && a.item_id ? `<button type="button" class="linklike" data-act="open">${who}</button>` : who}${a.item_id ? '' : ' (no está en el mapa)'}</div>
       ${a.by_team ? `<p class="hint">Creado desde el panel${a.mine ? ' por ti' : a.creator ? ` por ${esc(a.creator)}` : ''}</p>` : ''}
       ${off ? '<p class="msg err">La ficha no está verificada o no se ve en el mapa, así que esta actividad no sale en la agenda.</p>' : ''}
       ${facts(a)}
+      ${a.notice_text ? `<p class="hint">Motivo del aviso: ${esc(a.notice_text)}</p>` : ''}
       ${a.review_note ? `<p class="hint">Nota enviada: ${esc(a.review_note)}</p>` : ''}
       ${a.status === 'hidden' || !a.item_id ? '' : '<label>Nota para la entidad, si la ocultan (opcional) <input data-f="note" maxlength="500"></label>'}
       <div class="row">${button('edit', 'Cambiar', 'primary')}
         ${button('copy', 'Añadir otra fecha')}
-        ${isPast(a) ? '' : a.cancelled ? button('resume', 'Quitar la cancelación') : button('cancel', 'Marcar como cancelada')}
+        ${isPast(a) && a.notice !== 'postponed' ? '' : button('notice', a.cancelled ? 'Cambiar el aviso' : 'Cancelar o aplazar') + (a.cancelled ? button('resume', 'Quitar el aviso') : '')}
         ${a.status === 'hidden' ? button('show', 'Volver a publicar') : button('hide', 'Ocultar')}
         ${button('delete', 'Borrar', 'danger')}</div>
     </article>`;
@@ -145,6 +146,16 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
       });
       return;
     }
+    if (action === 'notice' || action === 'resume') {
+      b.disabled = true;
+      const got = await (action === 'notice' ? setNotice : clearNotice)({ sb, cfg, esc, a, remove: editor.removeImages });
+      b.disabled = false;
+      if (!got) { b.focus(); return; }
+      if (got.error) { flash(msg, got.error, 'err'); msg.scrollIntoView({ block: 'center' }); return; }
+      await load();
+      flash(msg, `«${a.title}» ${got.text}`, 'ok');
+      return;
+    }
     if (action === 'delete' && !confirm(`¿Borrar «${a.title}»? No se puede deshacer. Para que solo deje de verse, usen «Ocultar».`)) return;
     card.querySelectorAll('.row button').forEach((x) => { x.disabled = true; });
     const { error } = await act(a, action, action === 'hide' ? { p_note: card.querySelector('[data-f="note"]')?.value.trim() || null } : {});
@@ -154,7 +165,7 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
       msg.scrollIntoView({ block: 'center' });
       return;
     }
-    if (action === 'delete') await editor.removeImages([a.img]);
+    if (action === 'delete') await editor.removeImages([a.img, a.notice_img]);
     await done(a, action);
   });
 

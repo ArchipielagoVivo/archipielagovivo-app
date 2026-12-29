@@ -217,9 +217,10 @@ div.item-pick { display: grid; gap: .3rem; align-content: start; }
 @media (max-width: 720px) { .ag-facts { flex-direction: column; } .ag-facts dl > div { grid-template-columns: 1fr; gap: 0; } }
 
 /* Formulario de una actividad (agenda/formulario.js), con la letra y los botones del panel */
-#ag-form { max-width: 46rem; --color-primary-dark: #0f5c6e; }
-#ag-form label { font-size: 1rem; color: inherit; }
+#ag-form { max-width: 46rem; }
+#ag-form, .ac-notice { --color-primary-dark: #0f5c6e; }
+#ag-form label, .ac-notice label { font-size: 1rem; color: inherit; }
 #ag-form .av-option input { width: auto; margin-bottom: 0; }
 #ag-form .av-option { display: flex; width: auto; }
-#ag-form .button-primary { background: var(--color-primary-dark); border-color: var(--color-primary-dark); color: #fff; }
-#ag-form .button-secondary { background: #fff; border: 1px solid #ccc; }
+#ag-form .button-primary, .ac-notice .button-primary { background: var(--color-primary-dark); border-color: var(--color-primary-dark); color: #fff; }
+#ag-form .button-secondary, .ac-notice .button-secondary { background: #fff; border: 1px solid #ccc; }
