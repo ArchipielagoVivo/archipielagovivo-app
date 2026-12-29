@@ -188,3 +188,25 @@ test('sin fecha de fin sale como «Desde el» y al ponerle fin se avisa', async 
   await s.run();
   assert.match(s.calls[1][1].text, /Nueva fecha u hora: Del 1 de enero al 20 de enero de 2027/);
 });
+
+test('al cambiar la fecha y el cartel, se cambian los dos en el mismo mensaje y se responde', async () => {
+  const s = setup([activity({ img: 'actividades/A/1.webp' })]);
+  await s.run();
+  s.methods();
+  s.rows = [activity({ img: 'actividades/A/2.webp', starts_on: '2027-01-20', ends_on: '9999-12-31', open_ended: true })];
+  assert.equal((await s.run()).edited, 1);
+  assert.match(s.calls[0][1].media.media, /2\.webp$/);
+  assert.match(s.calls[0][1].media.caption, /Desde el 20 de enero/);
+  assert.match(s.calls[1][1].text, /Nueva fecha u hora/);
+  assert.deepEqual(s.methods(), ['editMessageMedia', 'sendMessage']);
+});
+
+test('si Telegram no admite el cartel nuevo, no se queda el viejo', async () => {
+  const s = setup([activity({ img: 'actividades/A/1.webp' })], (m, b) =>
+    JSON.stringify(b ?? '').includes('2.webp') ? 'Bad Request: wrong type' : null);
+  await s.run();
+  s.methods();
+  s.rows = [activity({ img: 'actividades/A/2.webp' })];
+  assert.deepEqual((await s.run()).errors, []);
+  assert.deepEqual(s.methods(), ['editMessageMedia', 'deleteMessage', 'sendPhoto', 'sendMessage']);
+});

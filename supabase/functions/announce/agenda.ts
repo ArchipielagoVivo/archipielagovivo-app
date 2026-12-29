@@ -111,7 +111,8 @@ export async function syncAgenda(o: {
     try { await f(); } catch (e) { report.errors.push(`actividad ${id}: ${(e as Error).message}`); }
   };
 
-  async function edit(p: Post, a: Activity | null, body: string) {
+  /** false si el mensaje se ha borrado para que salga otra vez. */
+  async function edit(p: Post, a: Activity | null, body: string): Promise<boolean> {
     const at = { chat_id: p.chat_id, message_id: p.message_id };
     const img = a?.img ?? null;
     const picture = img ? img !== p.img && imageUrl(img, supabaseUrl) : !a && p.photo && blankImage;
@@ -122,7 +123,9 @@ export async function syncAgenda(o: {
         await call('editMessageMedia', { ...at, media: { type: 'photo', media: picture, caption: body, ...html } });
         photo = done = true;
       } catch (e) {
-        if (!refused(e) || missing(e)) throw e; // si no admite la imagen, se corrige al menos el texto
+        if (!refused(e) || missing(e)) throw e;
+        // No admite la imagen nueva: con la vieja no puede quedarse, así que sale otra vez.
+        if (a && p.photo && !a.cancelled && !isOver(a, local) && await erase(p)) { known.delete(p.activity_id); return false; }
       }
     }
     if (!done) {
@@ -134,6 +137,7 @@ export async function syncAgenda(o: {
     }
     await store.update(p.activity_id, { body, img, photo, ...(a ? { ends_on: a.ends_on } : {}) });
     report.edited++;
+    return true;
   }
 
   // Un bot solo puede borrar mensajes de menos de 48 horas.
@@ -172,7 +176,7 @@ export async function syncAgenda(o: {
           known.delete(p.activity_id);
           return;
         }
-        if (body !== p.body || (a.img ?? null) !== p.img) await edit(p, a, body);
+        if ((body !== p.body || (a.img ?? null) !== p.img) && !await edit(p, a, body)) return;
         if (!same(p.facts, next)) {
           const text = isOver(a, local) ? null : changes(p.facts, next, a.title);
           if (text) {

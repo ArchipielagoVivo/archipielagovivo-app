@@ -53,6 +53,8 @@ const joining = (a) => (a.call_link === 'later' && !isPast(a) ? '<p class="ag-me
 const contact = (a) => (a.contact ? `<p>Contacto: ${A.contactHtml(a.contact)}</p>` : '');
 const mainLinks = (a) => (a.cancelled ? '' : link(a.url, 'Web del evento', 'ag-main') + (isPast(a) ? '' : link(a.join_url, 'Entrar en la videoconferencia')));
 
+const ZOOM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
+// Se pulsa en cualquier parte; con el teclado, en «Ver ficha completa».
 // Sin imagen propia, el logo de quien organiza; si tampoco hay, la fila va sin hueco.
 function card(a) {
   const first = a.starts_on;
@@ -60,13 +62,13 @@ function card(a) {
   return `<article class="ag-card${a.cancelled ? ' is-cancelled' : ''}${isPast(a) ? ' is-past' : ''}" id="actividad-${a.id}" data-card="${a.id}" tabindex="-1">
     <p class="ag-day" aria-hidden="true"><span>${esc(A.fmt({ weekday: 'short' }).format(A.date(first)))}</span><strong>${A.date(first).getUTCDate()}</strong><span>${esc(A.fmt({ month: 'short' }).format(A.date(first)))}</span></p>
     ${whereWhen(a)}
-    ${img ? `<div class="ag-img${a.img ? '' : ' is-logo'}"><img src="${esc(imageUrl(img))}" alt="" loading="lazy"></div>` : ''}
+    ${img ? `<div class="ag-img${a.img ? '' : ' is-logo'}"><img src="${esc(imageUrl(img))}" alt="" loading="lazy">${ZOOM}</div>` : ''}
     <div class="ag-body">
-      <h3>${badges(a)}<button type="button" class="ag-title" data-open="${a.id}" aria-haspopup="dialog">${esc(a.title)}</button></h3>
+      <h3>${badges(a)}<span class="ag-title">${esc(a.title)}</span></h3>
       ${organizer(a)}${address(a)}
-      ${a.description ? `<p class="ag-text">${esc(a.description)}</p>` : ''}
+      ${a.description ? `<p class="ag-text">${esc(a.description.replace(/\s+/g, ' '))}</p>` : ''}
       ${joining(a)}${contact(a)}
-      <p class="ag-links">${mainLinks(a)}<button type="button" data-open="${a.id}" aria-hidden="true" tabindex="-1">Ver más</button></p>
+      <p class="ag-links"><button type="button" class="ag-open" data-open="${a.id}" aria-haspopup="dialog" aria-label="Ver ficha completa: ${esc(a.title)}">Ver ficha completa</button>${mainLinks(a)}</p>
     </div></article>`;
 }
 
