@@ -16,7 +16,7 @@ for (const f of await readdir(path.join(RAIZ, 'sitio'))) {
 
 const CON_PIE = {
   '/': 'web/index.html', '/agenda.html': 'web/agenda.html', '/blog.html': 'web/blog.html',
-  '/aviso-legal.html': 'web/aviso-legal.html', '/privacidad.html': 'web/privacidad.html', '/cookies.html': 'web/cookies.html',
+  '/aviso-legal.html': 'web/aviso-legal.html', '/privacidad.html': 'web/privacidad.html', '/cookies.html': 'web/cookies.html', '/normas.html': 'web/normas.html',
   '/inscripcion/': 'inscripcion/index.html', '/mi-ficha/': 'mi-ficha/index.html', '/boletin/': 'boletin/index.html',
   '/404.html': '404.html'
 };
