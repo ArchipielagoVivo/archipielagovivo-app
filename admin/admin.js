@@ -62,7 +62,6 @@ const imageUrl = (img) => {
 // YouTube y TV solo con vídeo y WhatsApp solo si lo dio en su día.
 const PERMIT_SAYS = {
   publication: { yes: 'Se puede publicar en el mapa.', no: 'No marcó el permiso para salir en el mapa: no se puede publicar.', withdrawn: 'Retiró el permiso para salir en el mapa.', none: 'No consta permiso para publicarla en el mapa.' },
-  contact: { yes: 'Se le puede escribir si hay dudas.', no: 'No marcó que le escriban si hay dudas: sin permiso para escribirle.', withdrawn: 'Ya no quiere que le escriban con dudas.' },
   newsletter: { yes: 'Recibe las novedades por correo.', no: 'No marcó recibir las novedades por correo: no se le mandan.', withdrawn: 'Se dio de baja de las novedades.' },
   telegram: { yes: 'Pidió entrar en la comunidad de Telegram.', no: 'No marcó entrar en la comunidad de Telegram: no se le invita.', withdrawn: 'Ya no quiere estar en Telegram.' },
   whatsapp: { yes: 'Pidió entrar en la comunidad de WhatsApp (la antigua).', withdrawn: 'Retiró el permiso para WhatsApp.' },
@@ -76,7 +75,8 @@ function permitFacts(item) {
   if (!consents) return `<dt>${title}</dt><dd>No se han podido leer: recarguen la página.</dd>`;
   const rows = consents.get(item.id) || [];
   const video = !!String(item.data?.video || '').trim();
-  const lines = PERMITS.filter((p) => video || !['youtube', 'tv'].includes(p.key)).map((p) => {
+  // Escribir por dudas sobre la ficha va con estar en el mapa: no se enseña.
+  const lines = PERMITS.filter((p) => p.key !== 'contact' && (video || !['youtube', 'tv'].includes(p.key))).map((p) => {
     const st = permit(rows, p);
     const text = PERMIT_SAYS[p.key]?.[st];
     return text ? `<li class="it-${st === 'yes' ? 'yes' : st === 'none' ? 'none' : 'no'}">${esc(text)}</li>` : '';
