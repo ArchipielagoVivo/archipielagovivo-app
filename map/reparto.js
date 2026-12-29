@@ -132,7 +132,7 @@
     });
     for (let i = 0; i < opts.sizes.length - 1; i++) {
       const s = opts.sizes[i];
-      const done = attempt(order, s, opts.gap, opts.far, Math.min(opts.far * 0.99, s * 2.4));
+      const done = attempt(order, s, opts.gap, opts.far, Math.min(opts.far * 0.99, s * (opts.reach || 2.4)));
       if (done) return done;
     }
     return attempt(order, opts.sizes[opts.sizes.length - 1], opts.gap, opts.far, opts.far);

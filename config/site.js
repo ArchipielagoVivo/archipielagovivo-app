@@ -36,6 +36,11 @@ window.MAPA_CONFIG = {
     // Vista al abrir el mapa: todo el archipiélago, sin acercarse más de boundsZoom.
     bounds: [[27.6, -18.2], [29.45, -13.35]],
     boundsZoom: 8,
+    // Al acercarse, las fichas van sumadas por isla, por comarca, por municipio y
+    // después sueltas. Cada número: a cuántos niveles de la vista inicial empieza
+    // el paso. Entre `item` y `all`, los municipios donde no caben siguen sumados.
+    // Sin `steps`, salen siempre sueltas.
+    steps: { comarca: 1, municipality: 2, item: 3, all: 4 },
     maxZoom: 18,
     tiles: {
       url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -50,7 +55,8 @@ window.MAPA_CONFIG = {
       { slug: 'fuerteventura', label: 'Fuerteventura' },
       { slug: 'lanzarote', label: 'Lanzarote' },
       { slug: 'la-graciosa', label: 'La Graciosa' },
-      { slug: 'canarias', label: 'Toda Canarias' }
+      // `at`: dónde va su círculo, porque no es una isla.
+      { slug: 'canarias', label: 'Toda Canarias', at: [29.2, -15.6] }
     ],
     // Filtros del mapa por campos de la ficha, además de «Qué» y «Dónde».
     filters: [
