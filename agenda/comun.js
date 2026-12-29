@@ -68,6 +68,20 @@ window.AVAgenda = (() => {
   // publicar la web (scripts/fichas/actividad.mjs); hasta entonces, 404.html lleva a la agenda.
   const pageUrl = (a) => new URL(a.path ? `/agenda/${a.path}/` : `/agenda.html#actividad-${a.id}`, (cfg.agenda || {}).publicUrl).href;
 
+  // El enlace de la actividad, salvo que lleve a la propia agenda o a esta misma
+  // actividad: quien lo pulsa ya está ahí.
+  function outside(a, value) {
+    let u, own;
+    try { u = new URL(value); own = new URL((cfg.agenda || {}).publicUrl); } catch { return value || ''; }
+    if (u.hostname.replace(/^www\./, '') !== own.hostname.replace(/^www\./, '')) return value;
+    const path = u.pathname.replace(/\/+$/, '');
+    if (path === own.pathname || path === '/agenda') return '';
+    if (!path.startsWith('/agenda/')) return value;
+    const route = path.slice(8);
+    // canarias/<isla>/<día>/<actividad>: solo se deja si es otra actividad.
+    return route.split('/').length < 4 || [a.path, ...(a.old_paths || [])].includes(route) ? '' : value;
+  }
+
   // Contacto público, en HTML: correo, teléfono, enlace o, si no se reconoce, texto.
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function contactHtml(value) {
@@ -78,5 +92,5 @@ window.AVAgenda = (() => {
     return esc(v);
   }
 
-  return { NOTICES, notice, band, contactHtml, mapUrl, pageUrl, note, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
+  return { NOTICES, notice, band, contactHtml, mapUrl, outside, pageUrl, note, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
 })();

@@ -52,7 +52,7 @@ const organizer = (a) => `<p class="ag-meta">Organiza ${a.item_id ? `<a href="/m
 const address = (a) => (a.mode === 'online' || !a.address ? '' : `<p>${esc(a.address)} · ${link(A.mapUrl(a), 'Ver dónde es')}</p>`);
 const joining = (a) => (a.call_link === 'later' && !isPast(a) ? '<p class="ag-meta">El enlace de videoconferencia se da al apuntarse.</p>' : '');
 const contact = (a) => (a.contact ? `<p>Contacto: ${A.contactHtml(a.contact)}</p>` : '');
-const mainLinks = (a) => (a.cancelled ? '' : link(a.url, 'Información o inscripción', 'ag-main') + (isPast(a) ? '' : link(a.join_url, 'Entrar en la videoconferencia')));
+const mainLinks = (a) => (a.cancelled ? '' : link(A.outside(a, a.url), 'Información o inscripción', 'ag-main') + (isPast(a) ? '' : link(A.outside(a, a.join_url), 'Entrar en la videoconferencia')));
 
 const ZOOM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
 // Se pulsa en cualquier parte; con el teclado, en «Ver ficha completa».

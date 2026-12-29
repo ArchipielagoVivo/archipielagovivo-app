@@ -59,3 +59,12 @@ test('la de quien no tiene ficha dice que la añadió el equipo', () => {
   assert.doesNotMatch(ics(a, A), /Añadido/);
   assert.match(ics({ ...a, item_id: null }, A).replace(/\r\n /g, ''), /Organiza La Huerta.*Añadido por el equipo de Vivo/);
 });
+
+test('no se enlaza lo que lleva a la propia agenda o a la misma actividad', () => {
+  const a = { ...base, old_paths: ['canarias/lanzarote/2027-01-30/taller'] };
+  for (const url of ['https://e.org/agenda.html', 'https://www.e.org/agenda.html#actividad-7', 'https://e.org/agenda/', 'https://e.org/agenda/canarias/online/',
+    `https://e.org/agenda/${a.path}/`, `https://e.org/agenda/${a.old_paths[0]}`]) assert.equal(A.outside(a, url), '', url);
+  for (const url of ['https://e.org/', 'https://e.org/blog.html', 'https://otra.org/agenda.html', 'https://e.org/agenda/canarias/lanzarote/2027-02-01/otra/']) assert.equal(A.outside(a, url), url);
+  assert.equal(A.outside(a, null), '');
+  assert.match(ics({ ...a, mode: 'online', url: 'https://e.org/agenda.html', starts_on: '2027-02-03', ends_on: '2027-02-03' }, A), /LOCATION:Online/);
+});
