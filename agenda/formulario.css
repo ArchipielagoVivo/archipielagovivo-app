@@ -31,3 +31,6 @@
 .ac-old li { margin: 0 0 1rem; }
 .ac-old p { margin: 0 0 .25rem; }
 .ac-old-text { white-space: pre-line; overflow-wrap: anywhere; }
+.ac-feedback p { margin: 0 0 .4rem; }
+.ac-feedback summary { cursor: pointer; }
+.ac-feedback li { margin: .4rem 0; white-space: pre-line; overflow-wrap: anywhere; }

@@ -15,7 +15,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { telegram, TelegramError } from '../_shared/telegram.ts';
-import { type Activity, ALLOWED_UPDATES, answer, COMMANDS, type Follows, isPast, sendEvent, type TelegramUpdate, unreachable, type Update, updateMessage } from './bot.ts';
+import { type Activity, ALLOWED_UPDATES, answer, askMessage, COMMANDS, type Follows, isPast, sendEvent, type TelegramUpdate, unreachable, type Update, updateMessage } from './bot.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
 
@@ -87,6 +87,20 @@ function botFollows(db: Db): Follows {
       const { data: rows, error: re } = await db.from('public_activities').select('*').in('id', data.map((r: Db) => r.activity_id));
       if (re) throw re;
       return rows;
+    },
+    async rate(id, chat, attended, stars) {
+      const { data, error } = await db.rpc('save_activity_feedback', { p_activity: id, p_chat: chat, p_attended: attended, p_stars: stars ?? null });
+      if (error) throw error;
+      return data;
+    },
+    async awaitComment(id, chat, message) {
+      const { error } = await table().update({ comment_message: message }).eq('activity_id', id).eq('chat_id', chat);
+      if (error) throw error;
+    },
+    async comment(chat, message, text) {
+      const { data, error } = await db.rpc('save_activity_comment', { p_chat: chat, p_message: message, p_comment: text });
+      if (error) throw error;
+      return data;
     }
   };
 }
@@ -146,6 +160,38 @@ async function deliver(db: Db, a: Activity, u: Update, until: number): Promise<{
   }
 }
 
+// A quienes seguían lo que terminó ayer: si fueron y qué tal. → cuántos.
+async function askHowItWent(db: Db, until: number): Promise<number> {
+  const call = telegram(env('TELEGRAM_BOT_TOKEN'));
+  const shownById = new Map<number, Activity | null>();
+  let total = 0;
+  while (Date.now() < until) {
+    const { data, error } = await db.rpc('claim_follow_asks', { p_limit: PER_SECOND });
+    if (error) throw error;
+    if (!data.length) break;
+    const pause = new Promise((r) => setTimeout(r, 1000));
+    for (const f of data) if (!shownById.has(f.activity_id)) shownById.set(f.activity_id, await shown(db, f.activity_id));
+    let stop: unknown = null;
+    await Promise.all(data.map(async (f: Db) => {
+      const a = shownById.get(f.activity_id);
+      if (!a) return;
+      const row = () => db.from('activity_follows');
+      try {
+        const message = await sendEvent(call, f.chat_id, askMessage(a, telegramSite()), f.last_message);
+        total++;
+        await row().update({ last_message: message }).eq('id', f.id);
+      } catch (err) {
+        if (unreachable(err)) { await row().delete().eq('id', f.id); return; }
+        await row().update({ asked_at: null }).eq('id', f.id);   // se le pregunta en la pasada siguiente
+        stop = err;
+      }
+    }));
+    if (stop) { console.error('event-follow preguntas', (stop as Error).message); break; }
+    await pause;
+  }
+  return total;
+}
+
 async function sendPending(db: Db): Promise<Response> {
   const out: Array<{ id: number; recipients: number }> = [];
   const until = Date.now() + RUN_MS;
@@ -164,7 +210,7 @@ async function sendPending(db: Db): Promise<Response> {
     if (!done) return json({ ok: true, sent: out, pending: u.id });
     out.push({ id: u.id, recipients });
   }
-  return json({ ok: true, sent: out });
+  return json({ ok: true, sent: out, asked: await askHowItWent(db, until) });
 }
 
 if (import.meta.main) {

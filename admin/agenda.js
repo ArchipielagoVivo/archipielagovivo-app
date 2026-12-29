@@ -7,7 +7,7 @@
  */
 import { initActivityForm } from '../agenda/formulario.js';
 import { clearNotice, setNotice } from '../agenda/aviso.js';
-import { afterSave, followInfo, followersText, sendNews } from '../agenda/novedades.js';
+import { afterSave, feedbackHtml, followInfo, followersText, sendNews } from '../agenda/novedades.js';
 
 const A = window.AVAgenda;
 
@@ -65,12 +65,13 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
       ${facts(a)}
       ${a.notice_text ? `<p class="hint">Motivo del aviso: ${esc(a.notice_text)}</p>` : ''}
       ${followers(a) ? `<p class="hint">${followersText(followers(a))}</p>` : ''}
+      ${feedbackHtml(esc, follows.get(a.id))}
       ${a.review_note ? `<p class="hint">Nota enviada: ${esc(a.review_note)}</p>` : ''}
       ${a.status === 'hidden' || !a.item_id ? '' : '<label>Nota para la entidad, si la ocultan (opcional) <input data-f="note" maxlength="500"></label>'}
       <div class="row">${button('edit', 'Cambiar', 'primary')}
         ${button('copy', 'Añadir otra fecha')}
         ${isPast(a) && a.notice !== 'postponed' ? '' : button('notice', a.cancelled ? 'Cambiar el aviso' : 'Cancelar o aplazar') + (a.cancelled ? button('resume', 'Quitar el aviso') : '')}
-        ${a.shown && follows.has(a.id) ? button('news', 'Mandar una novedad') : ''}
+        ${a.shown && follows.get(a.id)?.open ? button('news', 'Mandar una novedad') : ''}
         ${a.status === 'hidden' ? button('show', 'Volver a publicar') : button('hide', 'Ocultar')}
         ${button('delete', 'Borrar', 'danger')}</div>
     </article>`;

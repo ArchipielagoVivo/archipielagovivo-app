@@ -16,11 +16,15 @@ export type Follows = {
   sent(id: number, chat: number, message: number): Promise<void>;
   drop(chat: number, id?: number): Promise<void>;             // sin id, todas
   list(chat: number): Promise<Activity[]>;                    // las que siguen en la agenda
+  // Qué tal fue. false: ya no lo sigue o no se le preguntó.
+  rate(id: number, chat: number, attended: boolean, stars?: number): Promise<boolean>;
+  awaitComment(id: number, chat: number, message: number): Promise<void>;
+  comment(chat: number, message: number, text: string): Promise<boolean>;
 };
 export type Site = { agendaUrl: string; supabaseUrl: string };
 // Lo que se usa de https://core.telegram.org/bots/api#update
 export type TelegramUpdate = {
-  message?: { text?: string; chat: { id: number; type: string } };
+  message?: { text?: string; chat: { id: number; type: string }; reply_to_message?: { message_id: number } };
   callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number; type: string } } };
   my_chat_member?: { chat: { id: number; type: string }; new_chat_member: { status: string } };
 };
@@ -79,6 +83,15 @@ export function updateMessage(a: Activity, u: Update, site: Site): EventMessage 
   ], site);
 }
 
+const askRow = (id: number) => [button('Sí fui', `went:${id}`), button('No pude ir', `missed:${id}`)];
+const starRow = (id: number) => [1, 2, 3, 4, 5].map((n) => button(`${n} ⭐`, `star:${id}:${n}`));
+
+/** Al día siguiente: si fue y qué le pareció. */
+export function askMessage(a: Activity, site: Site): EventMessage {
+  const m = eventMessage(a, ['💬 <b>¿Qué tal fue?</b>\nTu respuesta es privada: la ven quien organiza y el equipo de Archipiélago Vivo, sin saber que es tuya.'], site);
+  return { ...m, ...keyboard([askRow(a.id)]) } as EventMessage;
+}
+
 // Lo que cuenta para el límite de Telegram: el texto sin las etiquetas.
 const visible = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&(?:lt|gt|amp|quot|#39);/g, '.').length;
 
@@ -119,7 +132,7 @@ export async function answer(u: TelegramUpdate, o: { call: TelegramCall; follows
     if (!a) return say('Ese evento ya no se puede seguir.', agenda);
     if (!await follows.add(a.id, chat!.id)) return say('Ya sigues muchos eventos. Deja alguno en /mis_eventos y vuelve a probar.');
     const message = await sendEvent(call, chat!.id, eventMessage(a, [
-      '🔔 <b>Ya sigues este evento</b>\nTe escribiré aquí si hay novedades, o si se cancela o se aplaza. Quien organiza ve cuántas personas lo siguen, no quiénes son.',
+      '🔔 <b>Ya sigues este evento</b>\nTe escribiré aquí si hay novedades, o si se cancela o se aplaza. Cuando termine, te preguntaré qué tal. Quien organiza ve cuántas personas lo siguen, no quiénes son.',
       'Todos los que sigues: /mis_eventos'
     ], site));
     // Las novedades responderán a este mensaje.
@@ -150,13 +163,33 @@ export async function answer(u: TelegramUpdate, o: { call: TelegramCall; follows
 
   const q = u.callback_query;
   if (q) {
-    const [what, arg] = (q.data ?? '').split(':');
+    const [what, arg, extra] = (q.data ?? '').split(':');
     const at = { chat_id: chat.id, message_id: q.message!.message_id };
     const id = Number(arg);
     const off = what === 'leave' || what === 'pick';
-    if (off && !Number.isSafeInteger(id)) return;
+    if ((off || what === 'follow') && !Number.isSafeInteger(id)) return;
     if (off) await follows.drop(chat.id, id);
     await call('answerCallbackQuery', { callback_query_id: q.id, ...(off ? { text: 'Ya no lo sigues.' } : {}) }).catch(() => { /* llegó tarde */ });
+    const buttons = (rows: unknown[][]) => call('editMessageReplyMarkup', { ...at, ...keyboard(rows) }).catch(() => { /* ya estaba así o es antiguo */ });
+    if (['went', 'missed', 'star', 'ask'].includes(what)) {
+      const stars = what === 'star' ? Number(extra) : undefined;
+      if (!Number.isSafeInteger(id) || (stars !== undefined && ![1, 2, 3, 4, 5].includes(stars))) return;
+      if (what === 'ask') { await buttons([askRow(id)]); return; }
+      if (!await follows.rate(id, chat.id, what !== 'missed', stars)) { await say('Ya no puedo guardar tu respuesta, porque no sigues ese evento.'); return; }
+      const change = button('Cambiar la respuesta', `ask:${id}`);
+      if (what === 'went') await buttons([starRow(id), [change]]);
+      else if (what === 'missed') await buttons([[button('No pude ir ✓ Cambiar', `ask:${id}`)]]);
+      else {
+        await buttons([[button(`${'★'.repeat(stars!)}${'☆'.repeat(5 - stars!)} Cambiar`, `ask:${id}`)]]);
+        const sent = await call('sendMessage', {
+          chat_id: chat.id, text: '¡Gracias! Si quieres añadir un comentario, responde a este mensaje. Lo leerán quien organiza y el equipo, sin tu nombre.',
+          reply_parameters: { message_id: at.message_id, allow_sending_without_reply: true },
+          reply_markup: { force_reply: true, input_field_placeholder: 'Comentario (opcional)' }
+        });
+        await follows.awaitComment(id, chat.id, sent.message_id);
+      }
+      return;
+    }
     if (what === 'follow') await follow(id);
     else if (what === 'leave') await call('editMessageReplyMarkup', { ...at, ...keyboard([[button('Volver a seguirlo', `follow:${id}`)]]) }).catch(() => { /* mensaje antiguo */ });
     else if (what === 'pick' || what === 'mine') {
@@ -172,6 +205,11 @@ export async function answer(u: TelegramUpdate, o: { call: TelegramCall; follows
   if (/^\/parar\b/.test(text)) {
     await follows.drop(chat.id);
     await say('Hecho: ya no sigues ningún evento y tu chat ya no está guardado.');
+    return;
+  }
+  const reply = u.message?.reply_to_message?.message_id;
+  if (reply && text && !text.startsWith('/') && await follows.comment(chat.id, reply, text)) {
+    await say('Guardado, gracias. Para cambiarlo, vuelve a responder al mismo mensaje.');
     return;
   }
   const m = await mine('next');
