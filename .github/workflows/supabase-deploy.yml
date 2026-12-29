@@ -19,7 +19,7 @@ name: Desplegar Supabase
 #     BSKY_HANDLE, BSKY_APP_PASSWORD
 #     MASTODON_URL, MASTODON_TOKEN
 #     PIXELFED_URL, PIXELFED_TOKEN
-#     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TELEGRAM_AGENDA_CHAT_ID
+#     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TELEGRAM_AGENDA_CHAT_ID, TELEGRAM_WELCOME_CHAT_ID
 #     PUBLISH_TOKEN           publica la web en cuanto cambia la agenda (docs/compartir-fichas.md)
 # Variables del repositorio (opcionales, pestaña Variables):
 #     SITE_BASE_URL           dirección donde se publican admin/, map/… (por defecto https://archipielagovivo.org)
@@ -100,6 +100,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_AGENDA_CHAT_ID: ${{ secrets.TELEGRAM_AGENDA_CHAT_ID }}
+          TELEGRAM_WELCOME_CHAT_ID: ${{ secrets.TELEGRAM_WELCOME_CHAT_ID }}
           PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           PUBLISH_REPO: ${{ github.repository }}
           SEND_CONFIRMATION: ${{ vars.SEND_CONFIRMATION }}
@@ -124,7 +125,7 @@ jobs:
             echo "NOTIFY_SECRET=$NOTIFY_SECRET"
             for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS MAINTENANCE_EMAIL SEND_CONFIRMATION \
                      BSKY_HANDLE BSKY_APP_PASSWORD MASTODON_URL MASTODON_TOKEN PIXELFED_URL PIXELFED_TOKEN \
-                     TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID TELEGRAM_AGENDA_CHAT_ID PUBLISH_TOKEN PUBLISH_REPO SOCIAL_NO_MENTIONS; do
+                     TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID TELEGRAM_AGENDA_CHAT_ID TELEGRAM_WELCOME_CHAT_ID PUBLISH_TOKEN PUBLISH_REPO SOCIAL_NO_MENTIONS; do
               if [ -n "${!v:-}" ]; then printf '%s=%s\n' "$v" "${!v}"; fi
             done
           } > "$f"

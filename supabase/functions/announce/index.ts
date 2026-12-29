@@ -31,6 +31,9 @@
  *                                       (solo fichas con imagen: Pixelfed exige foto)
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID opcional · bot (de @BotFather) administrador del canal o
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
+ *   TELEGRAM_WELCOME_CHAT_ID            opcional · grupo «Bienvenida»: las bienvenidas salen también allí,
+ *                                       con el mismo bot (@nombre, id o enlace de un mensaje del grupo).
+ *                                       En SOCIAL_NO_MENTIONS se llama telegram_welcome.
  *   TELEGRAM_AGENDA_CHAT_ID             opcional · grupo de la agenda, con el mismo bot: @nombre, id o
  *                                       enlace de uno de sus mensajes (https://t.me/c/…)
  *   PUBLISH_TOKEN, PUBLISH_REPO         opcional · clave de GitHub que solo puede lanzar workflows, para
@@ -199,7 +202,25 @@ async function bskyCard(accessJwt: string, share: Share) {
   };
 }
 
-async function postBluesky(body: string, ownHandle: string | null, others: string[], share: Share | null) {
+// Sin página de la ficha: la imagen va suelta, con su texto alternativo.
+async function bskyImage(accessJwt: string, img: string, alt: string) {
+  const pic = await fetch(img);
+  if (!pic.ok) throw new Error(`imagen ${pic.status}`);
+  const type = pic.headers.get('content-type') || 'image/jpeg';
+  const data = await pic.arrayBuffer();
+  if (data.byteLength > 1_000_000) throw new Error('imagen de más de 1 MB');
+  const up = await fetch(`${BSKY}/com.atproto.repo.uploadBlob`, {
+    method: 'POST',
+    headers: { 'content-type': type, authorization: `Bearer ${accessJwt}` },
+    body: data
+  });
+  if (!up.ok) throw new Error(`Bluesky blob ${up.status}`);
+  const { blob } = (await up.json()) as { blob: unknown };
+  return { $type: 'app.bsky.embed.images', images: [{ image: blob, alt }] };
+}
+
+async function postBluesky(body: string, ownHandle: string | null, others: string[], share: Share | null,
+  img?: string | null, alt = '') {
   const s = await bskySession();
   const create = async (text: string, reply?: unknown, embed?: unknown) => {
     const record: Record<string, unknown> = {
@@ -225,7 +246,11 @@ async function postBluesky(body: string, ownHandle: string | null, others: strin
   if (main.length > 300) main = main.slice(0, 297) + '…';
 
   // Si la imagen falla, la bienvenida sale igual, solo con texto.
-  const embed = share ? await bskyCard(s.accessJwt, share).catch((err) => { console.error('bsky card', err); }) : undefined;
+  const embed = share
+    ? await bskyCard(s.accessJwt, share).catch((err) => { console.error('bsky card', err); })
+    : img && /^https?:/.test(img)
+      ? await bskyImage(s.accessJwt, img, alt).catch((err) => { console.error('bsky imagen', err); })
+      : undefined;
   const root = await create(main, undefined, embed);
   let parent = root;
   for (const chunk of chunkMentions(others, '@', 10, 280)) {
@@ -239,8 +264,26 @@ async function postBluesky(body: string, ownHandle: string | null, others: strin
 /* Mastodon                                                            */
 /* ------------------------------------------------------------------ */
 
-async function postMastodon(body: string, ownHandle: string | null, others: string[]) {
+// Sube la imagen a Mastodon o Pixelfed (misma API) y devuelve su id.
+async function uploadMedia(base: string, token: string, img: string, alt?: string, path = '/api/v2/media') {
+  const pic = await fetch(img);
+  if (!pic.ok) throw new Error(`no se pudo descargar la imagen (${pic.status})`);
+  const blob = await pic.blob();
+  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+  const form = new FormData();
+  form.append('file', blob, `ficha.${ext}`);
+  if (alt) form.append('description', alt);
+  const up = await fetch(`${base}${path}`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form });
+  if (!up.ok) throw new Error(`media ${up.status}: ${await up.text()}`);
+  return ((await up.json()) as { id: string }).id;
+}
+
+async function postMastodon(body: string, ownHandle: string | null, others: string[], img?: string | null, alt?: string) {
   const base = env('MASTODON_URL').replace(/\/+$/, '');
+  // Si la imagen falla, la bienvenida sale igual, solo con texto.
+  const media = img && /^https?:/.test(img)
+    ? await uploadMedia(base, env('MASTODON_TOKEN'), img, alt).catch((err) => { console.error('mastodon imagen', err); return null; })
+    : null;
   const create = async (status: string, inReplyTo?: string) => {
     const res = await fetch(`${base}/api/v1/statuses`, {
       method: 'POST',
@@ -251,7 +294,10 @@ async function postMastodon(body: string, ownHandle: string | null, others: stri
       },
       // La bienvenida es pública; los comentarios con menciones van «unlisted»
       // para no llenar la cronología pública (lo piden servidores como mastodon.art).
-      body: JSON.stringify({ status, in_reply_to_id: inReplyTo, visibility: inReplyTo ? 'unlisted' : 'public', language: 'es' })
+      body: JSON.stringify({
+        status, in_reply_to_id: inReplyTo, visibility: inReplyTo ? 'unlisted' : 'public', language: 'es',
+        ...(media && !inReplyTo ? { media_ids: [media] } : {})
+      })
     });
     if (!res.ok) throw new Error(`Mastodon ${res.status}: ${await res.text()}`);
     return (await res.json()) as { id: string; url: string };
@@ -276,16 +322,8 @@ async function postPixelfed(body: string, ownHandle: string | null, others: stri
   const base = env('PIXELFED_URL').replace(/\/+$/, '');
   const auth = { authorization: `Bearer ${env('PIXELFED_TOKEN')}` };
 
-  const pic = await fetch(img);
-  if (!pic.ok) throw new Error(`Pixelfed: no se pudo descargar la imagen (${pic.status})`);
-  const blob = await pic.blob();
-  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-  const form = new FormData();
-  form.append('file', blob, `ficha.${ext}`);
-  if (alt) form.append('description', alt);
-  const up = await fetch(`${base}/api/v1/media`, { method: 'POST', headers: auth, body: form });
-  if (!up.ok) throw new Error(`Pixelfed media ${up.status}: ${await up.text()}`);
-  const media = (await up.json()) as { id: string };
+  const media = { id: await uploadMedia(base, env('PIXELFED_TOKEN'), img, alt, '/api/v1/media')
+    .catch((err) => { throw new Error(`Pixelfed: ${(err as Error).message}`); }) };
 
   const create = async (status: string, extra: Record<string, unknown>) => {
     const res = await fetch(`${base}/api/v1/statuses`, {
@@ -311,18 +349,21 @@ async function postPixelfed(body: string, ownHandle: string | null, others: stri
 /* Telegram (canal o grupo)                                            */
 /* ------------------------------------------------------------------ */
 
-async function postTelegram(body: string, ownHandle: string | null, others: string[], img?: string | null) {
+async function postTelegram(body: string, ownHandle: string | null, others: string[], img?: string | null,
+  chatEnv = 'TELEGRAM_CHAT_ID') {
   const send = telegram(env('TELEGRAM_BOT_TOKEN'));
-  const chat_id = chatId(env('TELEGRAM_CHAT_ID'));
+  const chat_id = chatId(env(chatEnv));
   const call = (method: string, payload: Record<string, unknown>) => send(method, { chat_id, ...payload });
 
   let text = body;
   if (ownHandle) text = `${text}\n\n@${ownHandle}`;
 
   // Con imagen pública se manda como foto con pie (máx. 1024 caracteres).
-  const root = img && /^https?:/.test(img) && text.length <= 1024
-    ? await call('sendPhoto', { photo: img, caption: text })
-    : await call('sendMessage', { text: text.slice(0, 4096) });
+  // Si Telegram no acepta la imagen (formato, tamaño…), sale solo el texto.
+  const photo = img && /^https?:/.test(img) && text.length <= 1024
+    ? await call('sendPhoto', { photo: img, caption: text }).catch((err) => { console.error('telegram foto', err); return null; })
+    : null;
+  const root = photo ?? await call('sendMessage', { text: text.slice(0, 4096) });
 
   for (const chunk of chunkMentions(others, '@', 20, 3500)) {
     await call('sendMessage', {
@@ -348,6 +389,7 @@ const NO_MENTIONS = new Set(
 );
 
 const MIN_GAP_MIN = Number(env('SOCIAL_MIN_GAP_MINUTES', '15')) || 15;
+const CARD_WAIT_MIN = Number(env('CARD_WAIT_MINUTES', '40'));
 
 async function publishSocial() {
   // Aparta una bienvenida bajo candado (ver claim_social_announcement): así
@@ -372,6 +414,15 @@ async function publishSocial() {
 
     // La imagen de la ficha en el mapa; si aún no está lista, la suya.
     const share = await sharePage(e);
+    // La tarjeta (logo + mapa) se genera al publicar la web, cada 15 min.
+    // Si aún no está, se espera hasta CARD_WAIT_MINUTES (40) desde la hora
+    // prevista; luego sale con la imagen de la ficha, o sin imagen.
+    const since = (Date.now() - new Date(a.scheduled_for ?? a.created_at ?? Date.now()).getTime()) / 60000;
+    if (!share && env('SHARE_URL') && !DRY && since < CARD_WAIT_MIN) {
+      await db.from('announcements').update({ published_at: null }).eq('id', a.id);
+      report.push({ item_id: a.item_id, waiting: 'imagen de la ficha aún se está preparando (unos minutos)' });
+      continue;
+    }
     const picture = share?.image ?? imageUrl(e.img, env('SUPABASE_URL'));
     const text = withShareLink(a.body ?? '', a.item_id, share);
 
@@ -382,21 +433,27 @@ async function publishSocial() {
 
     const networks: Array<[string, () => boolean, (b: string, own: string | null, o: string[]) => Promise<unknown>]> = [
       ['bsky', () => !!(env('BSKY_HANDLE') && env('BSKY_APP_PASSWORD')),
-        (b, own, o) => postBluesky(b, own, o, share)],
-      ['mastodon', () => !!(env('MASTODON_URL') && env('MASTODON_TOKEN')), postMastodon],
+        (b, own, o) => postBluesky(b, own, o, share, picture, alt)],
+      ['mastodon', () => !!(env('MASTODON_URL') && env('MASTODON_TOKEN')),
+        (b, own, o) => postMastodon(b, own, o, picture, alt)],
       ['pixelfed', () => !!(env('PIXELFED_URL') && env('PIXELFED_TOKEN')),
         (b, own, o) => postPixelfed(b, own, o, picture, alt)],
       ['telegram', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')),
-        (b, own, o) => postTelegram(b, own, o, picture)]
+        (b, own, o) => postTelegram(b, own, o, picture)],
+      // El grupo «Bienvenida» de la comunidad, con el mismo bot. Cuenta como
+      // red aparte: un fallo aquí no repite el canal ni al revés.
+      ['telegram_welcome', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_WELCOME_CHAT_ID')),
+        (b, own, o) => postTelegram(b, own, o, picture, 'TELEGRAM_WELCOME_CHAT_ID')]
     ];
 
     for (const [network, enabled, post] of networks) {
       if (!enabled() || results[network]) continue; // ya publicado en un intento anterior
       try {
-        const { data: own } = await db.rpc('social_handle', { network, raw: e.data?.[network] ?? null });
+        const field = network === 'telegram_welcome' ? 'telegram' : network; // misma cuenta de Telegram
+        const { data: own } = await db.rpc('social_handle', { network: field, raw: e.data?.[field] ?? null });
         const others = NO_MENTIONS.has(network)
           ? []
-          : (await mentionsFor(network, a.item_id)).map((m) => m.handle);
+          : (await mentionsFor(field, a.item_id)).map((m) => m.handle);
         results[network] = DRY
           ? { dry_run: true, own, mentions: others.length, share: share?.url ?? null }
           : await post(text, (own as string | null) ?? null, others);
