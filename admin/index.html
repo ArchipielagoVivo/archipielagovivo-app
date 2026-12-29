@@ -262,7 +262,11 @@
         <label>Asunto <input name="team_mail_subject" maxlength="150" required></label>
         <label>Texto <textarea name="team_mail_body" rows="22" required></textarea></label>
         <p class="hint">Huecos: {name} (nombre), {data} (lo publicado, dato a dato), {source} (de dónde salió), {link} (su enlace), {map_url} (su ficha en el mapa) y {privacy_url}. Formato: una línea en blanco separa párrafos, «## » hace un título, «- » una lista, **negrita** y [texto](enlace).</p>
-        <button class="primary">Guardar el texto</button> <span id="ti-mail-msg" class="msg" role="status"></span>
+        <h2>Mensaje para copiar con el enlace</h2>
+        <p class="hint">Es el que copia el botón «Enlace», para pegarlo en Instagram u otra red. Si pasa de 1.000 caracteres, Instagram no lo admite entero.</p>
+        <label>Mensaje <textarea name="team_share_text" rows="14" required></textarea></label>
+        <p class="hint">Huecos: {name} (nombre), {link} (el enlace), {until} (último día que vale) y {notes} (las observaciones, si las hay). Es texto sin formato.</p>
+        <button class="primary">Guardar los textos</button> <span id="ti-mail-msg" class="msg" role="status"></span>
       </form>
     </section>
 
@@ -416,6 +420,7 @@
       <label>Enlace <input id="sh-link" readonly></label>
       <p id="sh-until" class="hint"></p>
       <label>Mensaje para pegar <textarea id="sh-text" rows="12"></textarea></label>
+      <p id="sh-size" class="hint" role="status"></p>
       <p id="sh-notes" class="hint" hidden>Lleva las observaciones de la ficha. <button type="button" class="linklike" id="sh-clear">Quitarlas</button></p>
     </div>
     <footer class="ed-foot">

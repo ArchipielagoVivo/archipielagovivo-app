@@ -8,7 +8,7 @@ import { initImport } from './import.js';
 import { places } from './item-table.js';
 import { mapTeamWorkbook } from './team-map.js';
 
-const MAX_SIDE = 1200, MIN_SIDE = 300, MAX_SEND = 50;
+const MAX_SIDE = 1200, MIN_SIDE = 300, MAX_SEND = 50, MAX_DM = 1000;
 
 const LABELS = {
   name: 'Nombre', location: 'Lugar', contributor_email: 'Correo de contacto',
@@ -218,7 +218,7 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, find, me
         .not('team_state', 'is', null).order('created_at', { ascending: false }),
       sb.from('team_item_links').select('item_id, sent_at, sent_to, notes_sent_at'),
       sb.from('team_item_shares').select('item_id, expires_at'),
-      sb.from('settings').select('team_mail_subject, team_mail_body').single()
+      sb.from('settings').select('team_mail_subject, team_mail_body, team_share_text').single()
     ]);
     const error = items.error || links.error || shares.error || settings.error;
     if (error) { $('#ti-list').innerHTML = `<p class="empty">Error: ${esc(error.message)}</p>`; return; }
@@ -294,18 +294,16 @@ export function initTeamItems({ sb, esc, flash, bucket, getTypes, open, find, me
   let shared = null; // { item, token, expires_at }
   // Caduca a medianoche: el último día que vale es el anterior.
   const lastDay = (d) => new Date(new Date(d) - 6e4).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Atlantic/Canary' });
-  const site = window.MAPA_CONFIG?.name || 'el mapa';
 
   function message() {
     const { item, expires_at } = shared;
-    const notes = item.returned_at && item.return_note ? `\n\nLes pedimos que corrijan o completen esto:\n${item.return_note}` : '';
-    return `Hola: les escribimos de ${site}, un mapa colaborativo de las personas, los colectivos y los proyectos que cuidan, transforman y sostienen Canarias.
-
-Hemos preparado de oficio una ficha de «${item.name}» con información que ya era pública, porque este mapa no podría funcionar sin ustedes. Aquí pueden verla, completarla y aceptarla o, si prefieren no estar, pedir que la eliminemos:
-
-${link()}${notes}
-
-El enlace es solo para ustedes y vale hasta el ${lastDay(expires_at)}. Si caduca, pídannos otro.`;
+    const notes = item.returned_at && item.return_note ? `Les pedimos que corrijan o completen esto:\n${item.return_note}` : '';
+    let text = shared.template;
+    // Sin el enlace no serviría, y las observaciones no se pueden perder.
+    if (!text.includes('{link}')) text += '\n\n{link}';
+    if (notes && !text.includes('{notes}')) text = text.replace('{link}', '{link}\n\n{notes}');
+    const values = { name: item.name, link: link(), until: lastDay(expires_at), notes };
+    return text.replace(/\{(name|link|until|notes)\}/g, (_, k) => values[k]).replace(/\n{3,}/g, '\n\n').trim();
   }
   const link = () => `${new URL('../mi-ficha/', location.href).href}#ficha=${shared.token}`;
 
@@ -313,11 +311,17 @@ El enlace es solo para ustedes y vale hasta el ${lastDay(expires_at)}. Si caduca
     const on = !!shared.token;
     $('#sh-link').value = on ? link() : '';
     $('#sh-text').value = on ? message() : '';
+    size();
     $('#sh-until').textContent = on ? `Vale hasta el ${lastDay(shared.expires_at)}, ese día incluido. Quien tenga el enlace puede responder por la entidad: mándenlo solo a su cuenta.` : 'Anulado: el enlace que mandaron ya no abre la ficha.';
     $('#sh-notes').hidden = !on || !shared.item.returned_at;
     for (const s of ['#sh-revoke', '#sh-copy-link', '#sh-copy-text']) $(s).disabled = !on;
     $('#sh-renew').textContent = on ? 'Alargar a 15 días' : 'Crear otro enlace';
   }
+  const size = () => {
+    const n = $('#sh-text').value.length;
+    $('#sh-size').textContent = n > MAX_DM ? `Tiene ${n} caracteres e Instagram admite ${MAX_DM} por mensaje: acórtenlo o mándenlo en dos.` : '';
+  };
+  $('#sh-text').addEventListener('input', size);
   async function getShare(renew = false) {
     const { data, error } = await sb.rpc('share_team_item', { p_item: shared.item.id, p_renew: renew });
     if (error) throw error;
@@ -334,7 +338,12 @@ El enlace es solo para ustedes y vale hasta el ${lastDay(expires_at)}. Si caduca
     $('#sh-until').textContent = '';
     flash($('#sh-msg'), '');
     shareDialog.showModal();
-    await act(() => getShare());
+    await act(async () => {
+      const { data, error } = await sb.from('settings').select('team_share_text').single();
+      if (error) throw error;
+      shared.template = data.team_share_text || '';
+      await getShare();
+    });
   }
   async function act(fn, done = '') {
     try { await fn(); flash($('#sh-msg'), done, 'ok'); } catch (err) { flash($('#sh-msg'), err.message, 'err'); }
@@ -397,7 +406,7 @@ El enlace es solo para ustedes y vale hasta el ${lastDay(expires_at)}. Si caduca
   // ---------- Correo ----------
   async function saveMail() {
     const patch = Object.fromEntries(Object.keys(saved).map((k) => [k, mailForm.elements[k].value.trim()]));
-    if (Object.values(patch).some((v) => !v)) throw new Error('Escriban el asunto y el texto del correo.');
+    if (Object.values(patch).some((v) => !v)) throw new Error('Escriban el asunto y el texto del correo, y el mensaje para copiar.');
     const { data, error } = await sb.from('settings').update(patch).eq('id', true).select('id');
     if (error || !data.length) throw new Error(error?.message || 'Solo la administración puede cambiar el texto.');
     Object.assign(saved, patch);
