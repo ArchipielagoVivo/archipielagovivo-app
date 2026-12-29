@@ -96,6 +96,7 @@ const sessionBar = () => `<p class="mf-session"><span>Has entrado como ${esc(ses
 // ---------- Mis fichas ----------
 function stateText(it) {
   if (unclaimed(it)) return 'En el mapa, añadida de oficio';
+  if (it.returned) return 'Pendiente de corregir';
   if (it.pending) return 'Cambios pendientes de verificar';
   if (it.verification_status === 'rejected') return 'No se muestra en el mapa';
   if (it.status !== 'active' || !published(it)) return 'No se ve en el mapa';
@@ -365,6 +366,12 @@ async function openItem(it, message = '') {
   const cards = [teamToken ? teamNotice(it) : ''];
   if (message) cards.push(`<div class="mf-card" id="mf-saved" tabindex="-1"><p><strong>${esc(message)}</strong></p></div>`);
 
+  if (it.returned && !message) {
+    cards.push(`<div class="mf-card mf-notice"><h2>Te pedimos que corrijas tu ficha</h2>
+      <p>No está rechazada: sigue en el mapa como pendiente de verificación. Antes de verificarla, el equipo te pide esto:</p>
+      <blockquote class="mf-note">${esc(it.returned.note || '')}</blockquote>
+      <p>Cuando guardes los cambios, la volveremos a revisar.</p></div>`);
+  }
   if (it.pending) {
     cards.push(`<div class="mf-card mf-notice"><h2>Cambios pendientes de verificar</h2>
       <p>${it.verification_status === 'rejected' ? 'El equipo los revisará.' : 'En el mapa se sigue viendo la versión anterior hasta que el equipo los revise.'} Puedes seguir cambiando cosas.</p>
