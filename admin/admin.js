@@ -12,7 +12,7 @@ import { initTeamItems } from './team-items.js';
 import { initItemActions, isHidden } from './item-actions.js';
 import { initAgenda } from './agenda.js';
 import { initSubscribers } from './subscribers.js';
-import { initItemTable, initQuickImage, readConsents } from './item-table.js';
+import { initItemTable, initQuickImage, PERMITS, permit, readConsents } from './item-table.js';
 import { renderChanges } from '../mi-ficha/changes.js';
 
 const cfg = window.MAPA_CONFIG;
@@ -56,6 +56,17 @@ const imageUrl = (img) => {
   if (/^https?:\/\//i.test(img)) return img;
   return sb.storage.from(BUCKET).getPublicUrl(img).data.publicUrl;
 };
+
+// Permisos de la ficha abierta, con el mismo criterio que la tabla «Todas».
+const PERMIT_TEXT = { yes: 'Sí', withdrawn: 'Retirado', no: 'No', none: 'No consta' };
+function permitFacts(item) {
+  if (!consents) return '<dt>Permisos</dt><dd>No se han podido leer: recarguen la página.</dd>';
+  const rows = consents.get(item.id) || [];
+  return '<dt>Permisos</dt><dd><ul class="ed-permits">' + PERMITS.map((p) => {
+    const st = permit(rows, p);
+    return `<li><span>${esc(p.title)}:</span> <strong class="it-${st}">${PERMIT_TEXT[st]}</strong></li>`;
+  }).join('') + '</ul></dd>';
+}
 
 const show = (id) => {
   ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types', '#view-team-items', '#view-subscribers', '#view-agenda'].forEach((v) => { $(v).hidden = v !== id; });
@@ -552,6 +563,7 @@ function openEditor(item) {
     ['Alta', new Date(item.created_at).toLocaleString(cfg.locale || 'es')],
     ['Verificado', item.verified_at ? new Date(item.verified_at).toLocaleString(cfg.locale || 'es') : '']
   ].filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') +
+    permitFacts(item) +
     `<dt>Cerca (2 km)</dt><dd><button type="button" id="ed-near" class="linklike">Ver qué hay cerca</button><span id="ed-near-out"></span></dd>` : '';
   $('#ed-near')?.addEventListener('click', showNear);
   $('#ed-file').value = '';
