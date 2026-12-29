@@ -53,6 +53,7 @@ import { brevo, removeWithdrawn, syncItemContacts, syncSignups } from '../_share
 import { chatId, telegram } from '../_shared/telegram.ts';
 import { type Activity, canaryNow, outdated, type Post, syncAgenda } from './agenda.ts';
 import { altText, imageUrl, newsletterHtml } from './newsletter.ts';
+import { fit, LIMITS, ownLine } from './welcome.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
 
@@ -219,7 +220,7 @@ async function bskyImage(accessJwt: string, img: string, alt: string) {
   return { $type: 'app.bsky.embed.images', images: [{ image: blob, alt }] };
 }
 
-async function postBluesky(body: string, ownHandle: string | null, others: string[], share: Share | null,
+async function postBluesky(body: string, _own: null, others: string[], share: Share | null,
   img?: string | null, alt = '') {
   const s = await bskySession();
   const create = async (text: string, reply?: unknown, embed?: unknown) => {
@@ -241,9 +242,7 @@ async function postBluesky(body: string, ownHandle: string | null, others: strin
     return (await res.json()) as { uri: string; cid: string };
   };
 
-  let main = body;
-  if (ownHandle) main = `${main}\n\n@${ownHandle}`;
-  if (main.length > 300) main = main.slice(0, 297) + '…';
+  const main = body; // ya lleva la cuenta de la entidad y cabe (ver welcome.ts)
 
   // Si la imagen falla, la bienvenida sale igual, solo con texto.
   const embed = share
@@ -278,7 +277,7 @@ async function uploadMedia(base: string, token: string, img: string, alt?: strin
   return ((await up.json()) as { id: string }).id;
 }
 
-async function postMastodon(body: string, ownHandle: string | null, others: string[], img?: string | null, alt?: string) {
+async function postMastodon(body: string, _own: null, others: string[], img?: string | null, alt?: string) {
   const base = env('MASTODON_URL').replace(/\/+$/, '');
   // Si la imagen falla, la bienvenida sale igual, solo con texto.
   const media = img && /^https?:/.test(img)
@@ -303,9 +302,7 @@ async function postMastodon(body: string, ownHandle: string | null, others: stri
     return (await res.json()) as { id: string; url: string };
   };
 
-  let main = body;
-  if (ownHandle) main = `${main}\n\n@${ownHandle}`;
-  const root = await create(main.slice(0, 500));
+  const root = await create(body.slice(0, 500));
   let parent = root.id;
   for (const chunk of chunkMentions(others, '@', 10, 450)) {
     parent = (await create(`Con ${chunk}`, parent)).id;
@@ -317,7 +314,7 @@ async function postMastodon(body: string, ownHandle: string | null, others: stri
 /* Pixelfed (API compatible con Mastodon; cada publicación lleva foto)  */
 /* ------------------------------------------------------------------ */
 
-async function postPixelfed(body: string, ownHandle: string | null, others: string[], img?: string | null, alt?: string) {
+async function postPixelfed(body: string, _own: null, others: string[], img?: string | null, alt?: string) {
   if (!img || !/^https?:/.test(img)) return { skipped: 'sin imagen' };
   const base = env('PIXELFED_URL').replace(/\/+$/, '');
   const auth = { authorization: `Bearer ${env('PIXELFED_TOKEN')}` };
@@ -335,9 +332,7 @@ async function postPixelfed(body: string, ownHandle: string | null, others: stri
     return (await res.json()) as { id: string; url: string };
   };
 
-  let main = body;
-  if (ownHandle) main = `${main}\n\n@${ownHandle}`;
-  const root = await create(main.slice(0, 500), { media_ids: [media.id] });
+  const root = await create(body.slice(0, 500), { media_ids: [media.id] });
   // Las menciones van como comentarios de la foto.
   for (const chunk of chunkMentions(others, '@', 10, 450)) {
     await create(`Con ${chunk}`, { in_reply_to_id: root.id });
@@ -349,14 +344,13 @@ async function postPixelfed(body: string, ownHandle: string | null, others: stri
 /* Telegram (canal o grupo)                                            */
 /* ------------------------------------------------------------------ */
 
-async function postTelegram(body: string, ownHandle: string | null, others: string[], img?: string | null,
+async function postTelegram(body: string, _own: null, others: string[], img?: string | null,
   chatEnv = 'TELEGRAM_CHAT_ID') {
   const send = telegram(env('TELEGRAM_BOT_TOKEN'));
   const chat_id = chatId(env(chatEnv));
   const call = (method: string, payload: Record<string, unknown>) => send(method, { chat_id, ...payload });
 
   let text = body;
-  if (ownHandle) text = `${text}\n\n@${ownHandle}`;
 
   // Con imagen pública se manda como foto con pie (máx. 1024 caracteres).
   // Si Telegram no acepta la imagen (formato, tamaño…), sale solo el texto.
@@ -390,6 +384,61 @@ const NO_MENTIONS = new Set(
 
 const MIN_GAP_MIN = Number(env('SOCIAL_MIN_GAP_MINUTES', '15')) || 15;
 const CARD_WAIT_MIN = Number(env('CARD_WAIT_MINUTES', '40'));
+
+type Poster = (b: string, own: null, o: string[]) => Promise<unknown>;
+
+// Redes en las que se publica, si tienen su clave.
+function socialNetworks(share: Share | null, picture: string | null, alt: string): Array<[string, () => boolean, Poster]> {
+  return [
+    ['bsky', () => !!(env('BSKY_HANDLE') && env('BSKY_APP_PASSWORD')),
+      (b, own, o) => postBluesky(b, own, o, share, picture, alt)],
+    ['mastodon', () => !!(env('MASTODON_URL') && env('MASTODON_TOKEN')),
+      (b, own, o) => postMastodon(b, own, o, picture, alt)],
+    ['pixelfed', () => !!(env('PIXELFED_URL') && env('PIXELFED_TOKEN')),
+      (b, own, o) => postPixelfed(b, own, o, picture, alt)],
+    ['telegram', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')),
+      (b, own, o) => postTelegram(b, own, o, picture)],
+    // El grupo «Bienvenida» de la comunidad, con el mismo bot. Cuenta como
+    // red aparte: un fallo aquí no repite el canal ni al revés.
+    ['telegram_welcome', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_WELCOME_CHAT_ID')),
+      (b, own, o) => postTelegram(b, own, o, picture, 'TELEGRAM_WELCOME_CHAT_ID')]
+  ];
+}
+
+// Texto final para una red: bienvenida + cuenta de la entidad, ajustado al
+// límite de la red, y las cuentas que se mencionan en los comentarios.
+async function composeFor(network: string, e: Record<string, any>, itemId: string, body: string, withPicture: boolean) {
+  const field = network === 'telegram_welcome' ? 'telegram' : network; // misma cuenta de Telegram
+  const noMentions = NO_MENTIONS.has(network) || NO_MENTIONS.has(field);
+  const { data: handle } = await db.rpc('social_handle', { network: field, raw: e.data?.[field] ?? null });
+  const own = ownLine(network, (handle as string | null) ?? null, e.data ?? null, noMentions);
+  const limit = field === 'telegram' && !withPicture ? 4096 : LIMITS[field] ?? 500;
+  const others = noMentions ? [] : (await mentionsFor(field, itemId)).map((m) => m.handle);
+  return { text: fit(body, own, limit), own, limit, others, noMentions };
+}
+
+// Para el panel: cómo quedaría la bienvenida en cada red, sin publicar nada.
+async function previewSocial(id: unknown) {
+  const { data: a, error } = await db.from('announcements').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!a) return { error: 'No existe esa bienvenida' };
+  const { data: e } = await db.from('public_items').select('*').eq('id', a.item_id).maybeSingle();
+  if (!e) return { error: 'La ficha no es pública: no saldría en las redes' };
+  const share = await sharePage(e);
+  const picture = share?.image ?? imageUrl(e.img, env('SUPABASE_URL'));
+  const text = withShareLink(a.body ?? '', a.item_id, share);
+  const out = [];
+  for (const [network, enabled] of socialNetworks(share, picture, '')) {
+    const c = await composeFor(network, e, a.item_id, text, !!picture);
+    out.push({
+      network, enabled: enabled(), text: c.text, own: c.own, limit: c.limit,
+      mentions: c.others.length, no_mentions: c.noMentions,
+      image: network === 'bsky' && share ? share.image : picture,
+      skipped: network === 'pixelfed' && !picture ? 'sin imagen' : null
+    });
+  }
+  return { networks: out, card: !!share };
+}
 
 async function publishSocial() {
   // Aparta una bienvenida bajo candado (ver claim_social_announcement): así
@@ -431,32 +480,14 @@ async function publishSocial() {
     const { data: t } = await db.from('item_types').select('label').eq('slug', e.type).maybeSingle();
     const alt = altText(e, t?.label);
 
-    const networks: Array<[string, () => boolean, (b: string, own: string | null, o: string[]) => Promise<unknown>]> = [
-      ['bsky', () => !!(env('BSKY_HANDLE') && env('BSKY_APP_PASSWORD')),
-        (b, own, o) => postBluesky(b, own, o, share, picture, alt)],
-      ['mastodon', () => !!(env('MASTODON_URL') && env('MASTODON_TOKEN')),
-        (b, own, o) => postMastodon(b, own, o, picture, alt)],
-      ['pixelfed', () => !!(env('PIXELFED_URL') && env('PIXELFED_TOKEN')),
-        (b, own, o) => postPixelfed(b, own, o, picture, alt)],
-      ['telegram', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')),
-        (b, own, o) => postTelegram(b, own, o, picture)],
-      // El grupo «Bienvenida» de la comunidad, con el mismo bot. Cuenta como
-      // red aparte: un fallo aquí no repite el canal ni al revés.
-      ['telegram_welcome', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_WELCOME_CHAT_ID')),
-        (b, own, o) => postTelegram(b, own, o, picture, 'TELEGRAM_WELCOME_CHAT_ID')]
-    ];
-
+    const networks = socialNetworks(share, picture, alt);
     for (const [network, enabled, post] of networks) {
       if (!enabled() || results[network]) continue; // ya publicado en un intento anterior
       try {
-        const field = network === 'telegram_welcome' ? 'telegram' : network; // misma cuenta de Telegram
-        const { data: own } = await db.rpc('social_handle', { network: field, raw: e.data?.[field] ?? null });
-        const others = NO_MENTIONS.has(network)
-          ? []
-          : (await mentionsFor(field, a.item_id)).map((m) => m.handle);
+        const c = await composeFor(network, e, a.item_id, text, !!picture);
         results[network] = DRY
-          ? { dry_run: true, own, mentions: others.length, share: share?.url ?? null }
-          : await post(text, (own as string | null) ?? null, others);
+          ? { dry_run: true, text: c.text, mentions: c.others.length, share: share?.url ?? null }
+          : await post(c.text, null, c.others);
       } catch (err) {
         errors.push(`${network}: ${(err as Error).message}`);
       }
@@ -745,6 +776,10 @@ if (import.meta.main) {
         // administración, como los ajustes) o, sin acción, «Publicar ahora»,
         // que solo publica bienvenidas: el correo sigue su calendario.
         const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+        if (body.action === 'social_preview') {
+          out.preview = await previewSocial(body.id);
+          return Response.json(out, { headers: CORS });
+        }
         if (body.action === 'newsletter_preview' || body.action === 'newsletter_redo') {
           if (role !== 'admin') return new Response('Forbidden', { status: 403, headers: CORS });
           const draft = 'intro' in body
