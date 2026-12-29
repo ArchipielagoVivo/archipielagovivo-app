@@ -25,7 +25,7 @@ Responde solo con un objeto JSON con estas claves; pon null en lo que no se lea 
 "mode": "in_person", "online" o "hybrid"
 "address": sitio y calle
 "town": municipio o localidad
-"island": isla
+"island": isla, solo si está escrita; no la deduzcas del municipio
 "cost": "free", "donation" o "paid", solo si lo dice
 "price": el precio tal como está escrito
 "kind": uno de estos, el que mejor encaje: ${kinds.join(' | ')}` },

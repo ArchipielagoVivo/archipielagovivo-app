@@ -3,21 +3,49 @@
  * Solo en el panel. Lo lee la función event-draft; aquí se propone en los
  * campos vacíos, marcado, y la persona lo revisa antes de publicar.
  */
+import { allTowns } from './punto.js';
+
 const plain = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-/** El lugar de la lista que nombra un texto: municipio si está claro; si no, isla. */
-export function guessPlace(text, locations) {
-  const has = (name) => name && ` ${plain(text)} `.includes(` ${plain(name)} `);
-  const areas = [...new Set(locations.map((l) => l.area).filter(has))]
-    // «Las Palmas de Gran Canaria» no es La Palma, ni «San Sebastián de La Gomera» otra isla.
-    .filter((x, _, all) => !all.some((y) => y !== x && plain(y).includes(plain(x))));
-  let towns = locations.filter((l) => l.level === 'locality' && has(l.locality));
-  if (areas.length) towns = towns.filter((l) => areas.includes(l.area));
+// Las capitales dan nombre a su provincia: «Arico, Santa Cruz de Tenerife» es Arico.
+const CAPITALS = ['santa cruz de tenerife', 'las palmas de gran canaria'];
+
+/**
+ * El lugar que nombra un texto → { row, town } o null. `row`, de la lista: el
+ * municipio o, si no está claro o no está en ella, su isla. `towns`, todos los
+ * municipios ([{ name, island }]): la isla sale del municipio, no de la que diga
+ * el texto, porque el modelo la confunde.
+ */
+export function guessPlace(text, locations, towns = []) {
+  const listed = locations.filter((l) => l.level === 'locality').map((l) => ({ name: l.locality, area: l.area, row: l }));
+  const all = [...listed, ...towns.filter((t) => !listed.some((l) => l.area === t.island && plain(l.name) === plain(t.name)))
+    .map((t) => ({ name: t.name, area: t.island, row: null }))];
+  const island = (area) => locations.find((l) => l.level === 'area' && l.area === area);
+  const answer = (t) => { const row = t.row || island(t.area); return row ? { row, town: t.name } : null; };
+  const areas = [...new Set(locations.map((l) => l.area))].filter((a) => a && ` ${plain(text)} `.includes(` ${plain(a)} `));
+
+  // Un trozo que es justo el nombre de un municipio.
+  const parts = String(text ?? '').split(/[,;()\n]/).map(plain);
+  let exact = all.filter((t) => parts.includes(plain(t.name)));
+  if (exact.length > 1) exact = exact.filter((t) => !CAPITALS.includes(plain(t.name)));
+  if (exact.length === 1) {
+    // «San Bartolomé, Gran Canaria» es San Bartolomé de Tirajana, no el de Lanzarote.
+    const longer = areas.includes(exact[0].area) ? [] : all.filter((t) => areas.includes(t.area) && plain(t.name).startsWith(`${plain(exact[0].name)} `));
+    return answer(longer.length === 1 ? longer[0] : exact[0]);
+  }
+
+  // Dentro de una frase, solo con mayúscula: «Haría» y «Antigua» también son palabras.
+  const flat = String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const named = (name) => [...flat.matchAll(new RegExp(`(?<![A-Za-z0-9])${plain(name).replace(/ /g, '\\s+')}(?![A-Za-z0-9])`, 'gi'))]
+    .some(([m]) => /[A-Z]\S*$/.test(m));
+  let found = all.filter((t) => named(t.name));
+  if (areas.length) found = found.filter((t) => areas.includes(t.area));
   // «San Cristóbal de La Laguna» y «La Laguna»: vale el nombre más largo.
-  towns = towns.filter((l) => !towns.some((o) => o !== l && plain(o.locality).length > plain(l.locality).length && plain(o.locality).includes(plain(l.locality))));
-  if (towns.length === 1) return towns[0];
-  const area = areas.length === 1 ? areas[0] : towns.length && towns.every((l) => l.area === towns[0].area) ? towns[0].area : null;
-  return (area && locations.find((l) => l.level === 'area' && l.area === area)) || null;
+  found = found.filter((t) => !found.some((o) => plain(o.name).length > plain(t.name).length && plain(o.name).includes(plain(t.name))));
+  if (found.length === 1) return answer(found[0]);
+  const area = areas.length === 1 ? areas[0] : found.length && found.every((t) => t.area === found[0].area) ? found[0].area : null;
+  const row = area && island(area);
+  return row ? { row, town: null } : null;
 }
 
 /** La entidad del mapa que se llama igual que quien organiza, si hay una sola. */
@@ -85,7 +113,9 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
     mark(e[name][0]);
   }
 
-  function fill(d) {
+  const official = allTowns();
+  async function fill(d) {
+    const towns = await official;
     const notes = [];
     if (d.organizer && !touched.has('item_id') && !e.item_id.value) {
       const known = sameOrganizer(d.organizer, organizers);
@@ -106,14 +136,16 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
     choose('cost', d.cost);
     if (e.cost.value === 'paid') put('price', d.price);
     if (e.mode.value !== 'online') {
-      const place = !touched.has('ac-area') && !touched.has('ac-town') && !e.location.value && (guessPlace([d.place, d.address].join(', '), locations) || guessPlace([d.title, d.description].join(', '), locations));
+      const place = !touched.has('ac-area') && !touched.has('ac-town') && !e.location.value && (guessPlace([d.place, d.address].join(', '), locations, towns) || guessPlace([d.title, d.description].join('\n'), locations, towns));
       if (place) {
-        e.location.value = place.label;
+        e.location.value = place.row.label;
         e.location.dispatchEvent(new Event('av-sync'));
         mark($('#ac-area'));
-        if (place.level === 'locality') mark($('#ac-town'));
+        if (place.row.level === 'locality') mark($('#ac-town'));
       }
-      put('address', d.address);
+      // Si el municipio no está entre las ubicaciones, que al menos se lea.
+      const lost = place && place.town && place.row.level === 'area' && !plain(d.address).includes(plain(place.town)) ? place.town : '';
+      put('address', [d.address, lost].filter(Boolean).join(', '));
     }
     if (d.contacts?.length && !e.contact.value) {
       $('#ac-found')?.remove();
@@ -161,7 +193,7 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
       if (!f.isConnected) return '';
       pageText = got.text || '';
       if (got.image && !poster()) await setPoster(await (await fetch(got.image)).blob());
-      const said = fill(got.draft);
+      const said = await fill(got.draft);
       put('url', got.url.length <= 500 ? got.url : '');
       return got.image && ready ? `${said} Si faltan datos, pulsa «Leer el cartel».` : said;
     });
