@@ -94,6 +94,8 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-wide span { min-width: 1.9rem; padding: 0 .4rem; border-radius: 999px; background: var(--mv-primary); color: #fff; line-height: 1.9rem; text-align: center; }
 .mv-picking .mv-wide { display: none; }
 .mv-embedded .mv-wide { top: auto; bottom: 1.75rem; }
+/* En el móvil, con una ficha o un listado abierto queda poco mapa: vuelven al cerrarlo. */
+@media (max-width: 760px) { body:has(.mv-card[open]) .mv-wide { display: none; } }
 
 /* Añadir una actividad: se marca el sitio en el mapa */
 .mv-add-activity { bottom: 5.1rem; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
