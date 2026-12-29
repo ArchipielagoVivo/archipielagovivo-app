@@ -16,7 +16,6 @@
   const ENTRY_PARAM = "av_entry";
   const NOSTATS_PARAM = "nostats";
   const MAX_SESSION_LENGTH = 100;
-  const MAX_REFERRER_LENGTH = 500;
 
   const ATTRIBUTION_PARAMS = [
     "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
@@ -25,7 +24,9 @@
 
   const RESERVED_DETAIL_FIELDS = new Set([
     "event", "session_id", "page", "entry_page", "has_campaign", "timestamp",
-    "nostats", "referrer", ...ATTRIBUTION_PARAMS
+    "nostats", ...ATTRIBUTION_PARAMS,
+    // La política de privacidad dice que no se recogen: no salen aunque una página los pase.
+    "referrer", "user_agent"
   ]);
 
   function isArchipielagoVivoHost(hostname) {
@@ -72,18 +73,6 @@
     return normalized === "1" || normalized === "true" || normalized === "yes";
   }
 
-  function normalizedReferrer() {
-    const raw = String(document.referrer || "").trim();
-    if (!raw) return "";
-    try {
-      const url = new URL(raw);
-      if (!/^https?:$/.test(url.protocol)) return "";
-      return `${url.origin}${url.pathname}`.slice(0, MAX_REFERRER_LENGTH);
-    } catch (_) {
-      return "";
-    }
-  }
-
   function isScalar(value) {
     return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
   }
@@ -94,7 +83,6 @@
   const statsDisabled = isNoStats(currentParams.get(NOSTATS_PARAM));
   const sessionId = cleanSessionId(currentParams.get(SESSION_PARAM)) || generateSessionId();
   const entryPage = cleanEntry(currentParams.get(ENTRY_PARAM)) || currentPage;
-  const referrer = normalizedReferrer();
 
   const attribution = {};
   for (const key of ATTRIBUTION_PARAMS) {
@@ -135,7 +123,6 @@
     for (const key of ATTRIBUTION_PARAMS) {
       if (attribution[key]) payload[key] = attribution[key];
     }
-    if (referrer) payload.referrer = referrer;
     if (details && typeof details === "object" && !Array.isArray(details)) {
       for (const [key, value] of Object.entries(details)) {
         if (!/^[a-zA-Z0-9_]{1,100}$/.test(key)) continue;
