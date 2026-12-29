@@ -205,6 +205,43 @@ y `…020000_agenda_directa.sql`.
   entidad, si el equipo publica, cambia u oculta una suya y `SEND_CONFIRMATION`
   es `true`.
 
+### Seguir una actividad
+
+En la ficha completa de una actividad, «Seguir por Telegram» abre un chat
+privado con el bot; al pulsar «Iniciar», la sigue. Quien la organiza y el
+equipo mandan novedades desde «Mandar una novedad» (migración `20261229190000_agenda_seguir.sql`, función
+`event-follow`).
+
+- **Una novedad** tiene un texto público, que sale en la actividad, y un añadido
+  opcional solo para quienes la siguen, por ejemplo un teléfono. Todo va en el
+  mismo mensaje. El añadido no está en ninguna vista pública ni va al grupo de
+  Telegram, pero lo recibe cualquiera que siga la actividad. Cinco al día por
+  actividad.
+- **Avisos solos:** cancelar, aplazar, quitar el aviso y poner fecha nueva a una
+  aplazada. Al cancelar o aplazar se puede escribir también el añadido. Los demás
+  cambios no avisan: al guardarlos se recuerda que se puede mandar una novedad.
+  Borrar u ocultar tampoco avisa.
+- **De qué evento es:** todo llega al mismo chat del bot, así que cada mensaje
+  empieza por el nombre, la fecha y el lugar, lleva el cartel (con la banda, si se
+  cancela o se aplaza) y responde al mensaje anterior de ese evento. Los botones
+  «Ver evento» y «Dejar de seguir» son solo de ese.
+- **En el bot:** `/mis_eventos` enseña los próximos, con los aplazados, y en
+  «Pasados», los del último mes. `/parar` los deja todos. En los grupos no contesta.
+- **Quién sigue:** la entidad y el equipo ven cuántas personas, no quiénes. Se
+  guarda solo el número del chat con el bot.
+- **Se borra** quién la sigue un mes después de la actividad, con los añadidos; si
+  se aplazó y no tuvo fecha nueva, a los seis meses.
+- **Límites:** no hay tope diario; el bot envía 25 mensajes por
+  segundo ([admite unos 30](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this)).
+- Los avisos salen al momento. Si falla el envío, la base de datos lo reintenta
+  durante dos días (`agenda-seguir`, con `pg_cron`).
+
+**Conectar el bot.** Lo hace solo el despliegue, con el `TELEGRAM_BOT_TOKEN` que ya
+usa la agenda: Telegram pasa a llamar a `event-follow` cuando alguien le escribe
+(`setWebhook`). Un bot solo puede contestar desde un sitio. Si ya está conectado a
+otro, no se le quita: el despliegue avisa y la web no enseña el botón. Entonces hace
+falta un bot propio de Archipiélago Vivo o desconectar el otro.
+
 ### Eventos desde el panel y rol «Agenda»
 
 En **Panel → Agenda → Nuevo evento**, el equipo publica eventos de una entidad

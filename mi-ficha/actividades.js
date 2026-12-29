@@ -6,6 +6,7 @@
  */
 import { initActivityForm } from '../agenda/formulario.js';
 import { clearNotice, setNotice } from '../agenda/aviso.js';
+import { afterSave, followInfo, followersText, sendNews } from '../agenda/novedades.js';
 
 const A = window.AVAgenda;
 
@@ -20,10 +21,12 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
   const editor = initActivityForm({ sb, cfg, esc });
   let item = null;        // ficha abierta
   let mine = [];          // todas las actividades de quien ha entrado
+  let follows = new Map(); // actividad → cuántas personas la siguen y sus novedades
   let blocked = null;     // ficha → motivo, o null si no se ha podido leer
 
   async function load() {
-    const { data, error } = await sb.rpc('my_activities');
+    const [{ data, error }, info] = await Promise.all([sb.rpc('my_activities'), followInfo(sb)]);
+    follows = info;
     blocked = error ? null : data.blocked;
     mine = error ? [] : data.activities;
     return !error;
@@ -31,6 +34,7 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
 
   // undefined: no se sabe (la agenda aún no está en la base de datos).
   const reason = (id) => (blocked ? blocked[id] ?? null : undefined);
+  const followers = (a) => follows.get(a.id)?.followers ?? 0;
   const upcoming = (id) => mine.filter((a) => a.item_id === id && !a.past && a.status === 'published').length;
 
   // ---------- Lista ----------
@@ -44,9 +48,11 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
     return `<li class="mf-card mf-activity"><h3>${esc(a.title)}</h3>
       <p><strong>${esc(A.when(a))}</strong><br>${esc(A.where(a))}</p>
       <p class="mf-state">${esc(state(a))}</p>
+      ${followers(a) ? `<p>${followersText(followers(a))}</p>` : ''}
       ${a.review_note ? `<p>Nota del equipo: ${esc(a.review_note)}</p>` : ''}
       <p class="mf-actions">${button('editar', 'Cambiar')}
         ${button('repetir', 'Copiar en otra fecha')}
+        ${a.status === 'published' && follows.has(a.id) ? button('novedad', 'Mandar una novedad') : ''}
         ${a.status === 'published' && !a.past ? button('avisar', a.cancelled ? 'Cambiar el aviso' : 'Cancelar o aplazar') + (a.cancelled ? button('reanudar', 'Quitar el aviso') : '') : ''}
         ${a.status === 'published' ? `<a href="/agenda.html#actividad-${a.id}">Ver en la agenda</a>` : ''}
         ${button('borrar', 'Borrar')}</p></li>`;
@@ -72,7 +78,7 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
     onSaved: async (data) => {
       await load();
       list(data.status === 'hidden' ? 'Guardado. El equipo la ha retirado, así que no se ve en la agenda.'
-        : a && !copy ? 'Guardado. Ya se ve así en la agenda.' : 'Publicada. Ya se ve en la agenda.');
+        : a && !copy ? 'Guardado. Ya se ve así en la agenda.' + afterSave(a, mine.find((x) => x.id === a.id), followers(a)) : 'Publicada. Ya se ve en la agenda.');
       window.scrollTo({ top: 0 });
     },
     onBack: () => list(),
@@ -87,15 +93,16 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
     if (act === 'nueva') form();
     else if (act === 'editar') form(a);
     else if (act === 'repetir') form(a, true);
-    else if (act === 'avisar' || act === 'reanudar') {
+    else if (act === 'avisar' || act === 'reanudar' || act === 'novedad') {
       b.disabled = true;
-      const got = await (act === 'avisar' ? setNotice : clearNotice)({ sb, cfg, esc, a, remove: editor.removeImages });
+      const todo = { avisar: setNotice, reanudar: clearNotice, novedad: sendNews }[act];
+      const got = await todo({ sb, cfg, esc, a, remove: editor.removeImages, followers: followers(a), info: follows.get(a.id) });
       b.disabled = false;
       if (!got) { b.focus(); return; }
       await load();
       list(got.error || `«${a.title}» ${got.text}`);
     } else {
-      if (!confirm(`¿Borrar «${a.title}»? No se puede deshacer.`)) return;
+      if (!confirm(`¿Borrar «${a.title}»? No se puede deshacer.${followers(a) && !a.past ? ` ${followersText(followers(a))} y no recibirán ningún aviso: si ya no se hace, mejor cancélala.` : ''}`)) return;
       b.disabled = true;
       const { data, error } = await sb.rpc('delete_activity', { p_id: a.id });
       if (!error && data) await editor.removeImages([a.img, a.notice_img]);

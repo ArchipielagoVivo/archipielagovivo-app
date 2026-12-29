@@ -5,6 +5,7 @@
  * enlaza: no hay reservas ni pagos.
  */
 import { ics } from './ics.js';
+import { followHtml, loadBot, loadNews } from './seguir.js';
 
 const A = window.AVAgenda;
 const cfg = window.MAPA_CONFIG;
@@ -92,7 +93,11 @@ function openCard(a) {
       ${joining(a)}${contact(a)}
       <p class="ag-links">${mainLinks(a)}${a.cancelled || isPast(a) ? '' : `<button type="button" data-ics="${a.id}">Añadir a mi calendario</button>`}
         <button type="button" data-share="${a.id}">Copiar el enlace</button></p>
+      ${followHtml(a)}
     </div></div>`;
+  dialog.dataset.activity = a.id;
+  loadNews(a, dialog);
+  loadBot(a, dialog);
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   const page = new URL(A.pageUrl(a));

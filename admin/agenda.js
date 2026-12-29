@@ -7,6 +7,7 @@
  */
 import { initActivityForm } from '../agenda/formulario.js';
 import { clearNotice, setNotice } from '../agenda/aviso.js';
+import { afterSave, followInfo, followersText, sendNews } from '../agenda/novedades.js';
 
 const A = window.AVAgenda;
 
@@ -27,6 +28,8 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
   const editor = initActivityForm({ sb, cfg, esc });
   let rows = [];
   let organizers = [];
+  let follows = new Map();
+  const followers = (a) => follows.get(a.id)?.followers ?? 0;
 
   const isPast = (a) => A.lastDay(a) < A.today();
   const FILTERS = {
@@ -61,11 +64,13 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
       ${off ? '<p class="msg err">La ficha no está verificada o no se ve en el mapa, así que esta actividad no sale en la agenda.</p>' : ''}
       ${facts(a)}
       ${a.notice_text ? `<p class="hint">Motivo del aviso: ${esc(a.notice_text)}</p>` : ''}
+      ${followers(a) ? `<p class="hint">${followersText(followers(a))}</p>` : ''}
       ${a.review_note ? `<p class="hint">Nota enviada: ${esc(a.review_note)}</p>` : ''}
       ${a.status === 'hidden' || !a.item_id ? '' : '<label>Nota para la entidad, si la ocultan (opcional) <input data-f="note" maxlength="500"></label>'}
       <div class="row">${button('edit', 'Cambiar', 'primary')}
         ${button('copy', 'Añadir otra fecha')}
         ${isPast(a) && a.notice !== 'postponed' ? '' : button('notice', a.cancelled ? 'Cambiar el aviso' : 'Cancelar o aplazar') + (a.cancelled ? button('resume', 'Quitar el aviso') : '')}
+        ${a.shown && follows.has(a.id) ? button('news', 'Mandar una novedad') : ''}
         ${a.status === 'hidden' ? button('show', 'Volver a publicar') : button('hide', 'Ocultar')}
         ${button('delete', 'Borrar', 'danger')}</div>
     </article>`;
@@ -87,7 +92,8 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
   async function load() {
     flash(msg, '');
     showForm(false);
-    const { data, error } = await sb.rpc('team_agenda');
+    const [{ data, error }, info] = await Promise.all([sb.rpc('team_agenda'), followInfo(sb)]);
+    follows = info;
     if (error) { box.innerHTML = `<p class="empty">No se han podido cargar las actividades (${esc(error.message)}).</p>`; return; }
     rows = data.activities;
     organizers = data.organizers;
@@ -95,7 +101,7 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
   }
 
   const act = (a, action, more = {}) => sb.rpc('team_activity', { p_id: a.id, p_updated_at: a.updated_at, p_action: action, ...more });
-  const done = async (a, action) => { await load(); flash(msg, `«${a.title}» ${DONE[action]}`, 'ok'); };
+  const done = async (a, action) => { await load(); flash(msg, `«${a.title}» ${DONE[action]}${action === 'save' ? afterSave(a, rows.find((x) => x.id === a.id), followers(a)) : ''}`, 'ok'); };
 
   $('#ag-filter').addEventListener('change', render);
   // Nueva, o la misma en otra fecha: conserva lo demás, también el cartel.
@@ -146,9 +152,10 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
       });
       return;
     }
-    if (action === 'notice' || action === 'resume') {
+    if (['notice', 'resume', 'news'].includes(action)) {
       b.disabled = true;
-      const got = await (action === 'notice' ? setNotice : clearNotice)({ sb, cfg, esc, a, remove: editor.removeImages });
+      const todo = { notice: setNotice, resume: clearNotice, news: sendNews }[action];
+      const got = await todo({ sb, cfg, esc, a, remove: editor.removeImages, followers: followers(a), info: follows.get(a.id) });
       b.disabled = false;
       if (!got) { b.focus(); return; }
       if (got.error) { flash(msg, got.error, 'err'); msg.scrollIntoView({ block: 'center' }); return; }
@@ -156,7 +163,7 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
       flash(msg, `«${a.title}» ${got.text}`, 'ok');
       return;
     }
-    if (action === 'delete' && !confirm(`¿Borrar «${a.title}»? No se puede deshacer. Para que solo deje de verse, usen «Ocultar».`)) return;
+    if (action === 'delete' && !confirm(`¿Borrar «${a.title}»? No se puede deshacer. Para que solo deje de verse, usen «Ocultar».${followers(a) && !isPast(a) ? ` ${followersText(followers(a))} y no recibirán ningún aviso: si ya no se hace, mejor cancélenla.` : ''}`)) return;
     card.querySelectorAll('.row button').forEach((x) => { x.disabled = true; });
     const { error } = await act(a, action, action === 'hide' ? { p_note: card.querySelector('[data-f="note"]')?.value.trim() || null } : {});
     if (error) {
