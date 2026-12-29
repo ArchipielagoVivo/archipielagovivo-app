@@ -554,8 +554,9 @@ function renderEditorFields() {
      <label>Longitud exacta (opcional)<input name="lon" inputmode="decimal" value="${esc(current.lon ?? '')}"></label>` +
     fieldsHtml +
     `<fieldset><legend>Datos que pueden publicarse en la ficha del mapa</legend>
-       <p class="hint">Lo que no esté marcado queda privado. El nombre y el tipo se publican siempre.</p>${pubOptions.map(([k, l]) =>
-      `<label><input type="checkbox" name="public" value="${esc(k)}" ${pub.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>
+       <p class="hint">Lo que no esté marcado queda privado. El nombre y el tipo se publican siempre. Solo salen los datos que tiene la ficha: si rellenan otro, aparece aquí sin marcar.</p>${pubOptions.map(([k, l]) =>
+      `<label data-pub="${esc(k)}"><input type="checkbox" name="public" value="${esc(k)}" ${pub.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
+       <p class="hint" id="ed-pub-none" hidden>La ficha aún no tiene datos que publicar aparte del nombre y el tipo.</p></fieldset>
      <h3 class="wide sec">Quién lleva la ficha</h3>
      <label>Nombre de contacto <small>(solo equipo)</small><input name="contributor_name" value="${esc(current.contributor_name ?? '')}"></label>
      <label>Correo para entrar en Mi ficha <small>(solo equipo)</small><input type="email" name="contributor_email" value="${esc(current.contributor_email ?? '')}"></label>
@@ -575,7 +576,34 @@ function renderEditorFields() {
     input: $('#ed-fields [name="location_id"]'), locations, valueOf: (l) => l.id, placeholder: '—'
   });
   connectPoint(t);
+  syncPublishable();
 }
+
+// «Datos que pueden publicarse»: solo los que tiene la ficha. Un dato vacío
+// no se ofrece y se desmarca, para que al rellenarlo luego no se publique
+// sin que nadie lo decida: aparece sin marcar.
+function syncPublishable() {
+  const box = $('#ed-fields');
+  if (!box?.querySelector('[data-pub]')) return;
+  const r = readForm();
+  const has = (k) => k === 'island' ? !!r.location_id
+    : k === 'location' ? !!(r.locality || r.lat !== null)
+    : k === 'img' ? !!(current?.img || $('#ed-file')?.files?.length)
+    : r.data[k] !== undefined;
+  let shown = 0;
+  box.querySelectorAll('[data-pub]').forEach((label) => {
+    const input = label.querySelector('input');
+    const filled = has(label.dataset.pub);
+    if (!filled) input.checked = false;
+    label.hidden = !filled;
+    input.disabled = !filled;
+    shown += filled;
+  });
+  $('#ed-pub-none').hidden = shown > 0;
+}
+$('#ed-fields').addEventListener('input', syncPublishable);
+$('#ed-fields').addEventListener('change', (ev) => { if (ev.target.name !== 'public') syncPublishable(); });
+$('#ed-file')?.addEventListener('change', syncPublishable);
 
 function openEditor(item) {
   current = item
