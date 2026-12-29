@@ -344,7 +344,7 @@ function showHome(it) {
         <span>Corregir los datos, la imagen, los permisos o lo que necesitas y ofreces.</span></button>
       ${reason ? `<div><strong>Anunciar actividades</strong><span>${esc(BLOCKED[reason] || BLOCKED.hidden)}</span></div>`
         : `<button type="button" data-act="activities" data-id="${esc(it.id)}"><strong>${n ? `Actividades (${n} por venir)` : 'Anunciar actividades'}</strong>
-        <span>${n ? 'Añadir, cambiar o cancelar lo que sale en la agenda.' : 'Talleres, encuentros, charlas… Salen en la agenda al momento.'}</span></button>`}
+        <span>${n ? 'Añadir, cambiar, cancelar o aplazar lo que sale en la agenda.' : 'Talleres, encuentros, charlas… Salen en la agenda al momento.'}</span></button>`}
     </div>`;
   document.getElementById('mf-home').focus({ preventScroll: true });
 }

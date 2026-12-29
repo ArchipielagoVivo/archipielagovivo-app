@@ -73,7 +73,7 @@ test('cada territorio tiene su vista; con la ubicación privada, siempre el arch
 });
 
 test('la página de una actividad lleva sus datos y a la agenda, sin HTML ajeno', async () => {
-  const web = { ...cfg, agenda: { publicUrl: 'https://ejemplo.org/agenda.html' } };
+  const web = { ...cfg, agenda: { publicUrl: 'https://ejemplo.org/agenda.html', bands: { postponed: { text: 'APLAZADO', color: '#000' } } } };
   const A = await comun(web);
   const plantilla = await readFile(new URL('../../web/agenda.html', import.meta.url), 'utf8');
   const a = { id: 7, path: 'canarias/tenerife/2027-01-09/taller', title: '<b>Taller</b>"', item_name: '<i>Huerta', starts_on: '2027-01-09', ends_on: '2027-01-09', starts_at: '10:00:00', ends_at: null,
@@ -81,6 +81,7 @@ test('la página de una actividad lleva sus datos y a la agenda, sin HTML ajeno'
   const html = paginaActividad(a, { cfg: web, A, plantilla, imagen: 'https://ejemplo.org/i.jpg?v=1' });
   assert.match(html, /og:url" content="https:\/\/ejemplo\.org\/agenda\/canarias\/tenerife\/2027-01-09\/taller\/"/);
   assert.match(html, /og:title" content="Cancelada: &lt;b&gt;Taller/);
+  assert.match(tarjetaActividad({ ...a, notice: 'postponed' }, { A }), /class="av-band"[\s\S]*APLAZADO[\s\S]*Aplazada</);
   assert.match(html, /og:description" content="Sábado, 9 de enero.*a las 10:00 · Plaza, Arafo, Tenerife/);
   assert.equal(html.match(/og:title/g).length, 1);
   assert.match(html, /agenda\/agenda\.js/);

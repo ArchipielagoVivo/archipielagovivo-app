@@ -55,9 +55,32 @@ window.AVAgenda = (() => {
   // Sin ficha (item_id), la puso el equipo a nombre de quien no está en el mapa.
   const note = (a) => (a.item_id ? '' : `Añadido por el equipo de ${cfg.name}`);
 
+  // Cancelada o aplazada. Lo de antes de los avisos solo trae `cancelled`.
+  const NOTICES = { cancelled: 'Cancelada', postponed: 'Aplazada' };
+  const notice = (a) => (NOTICES[a.notice] ? a.notice : a.cancelled ? 'cancelled' : '');
+  // La banda en diagonal sobre el cartel, en SVG. Texto y colores, en config/site.js.
+  function band(a) {
+    const b = notice(a) && ((cfg.agenda || {}).bands || {})[notice(a)];
+    return !b ? '' : `<svg xmlns="http://www.w3.org/2000/svg" class="av-band" width="1000" height="560" viewBox="0 0 1000 560" aria-hidden="true"><g transform="translate(500 280) rotate(-19)"><path d="M-800-105H800V105H-800Z" fill="${esc(b.color)}" stroke="#fff" stroke-width="16"/><text x="0" y="55" text-anchor="middle" textLength="780" lengthAdjust="spacingAndGlyphs" font-family="Arial, Helvetica, sans-serif" font-size="154" font-weight="700" fill="#fff">${esc(b.text)}</text></g></svg>`;
+  }
+
   // La página de cada actividad, con su vista previa para las redes. Se crea al
   // publicar la web (scripts/fichas/actividad.mjs); hasta entonces, 404.html lleva a la agenda.
   const pageUrl = (a) => new URL(a.path ? `/agenda/${a.path}/` : `/agenda.html#actividad-${a.id}`, (cfg.agenda || {}).publicUrl).href;
+
+  // El enlace de la actividad, salvo que lleve a la propia agenda o a esta misma
+  // actividad: quien lo pulsa ya está ahí.
+  function outside(a, value) {
+    let u, own;
+    try { u = new URL(value); own = new URL((cfg.agenda || {}).publicUrl); } catch { return value || ''; }
+    if (u.hostname.replace(/^www\./, '') !== own.hostname.replace(/^www\./, '')) return value;
+    const path = u.pathname.replace(/\/+$/, '');
+    if (path === own.pathname || path === '/agenda') return '';
+    if (!path.startsWith('/agenda/')) return value;
+    const route = path.slice(8);
+    // canarias/<isla>/<día>/<actividad>: solo se deja si es otra actividad.
+    return route.split('/').length < 4 || [a.path, ...(a.old_paths || [])].includes(route) ? '' : value;
+  }
 
   // Contacto público, en HTML: correo, teléfono, enlace o, si no se reconoce, texto.
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,5 +92,5 @@ window.AVAgenda = (() => {
     return esc(v);
   }
 
-  return { contactHtml, mapUrl, pageUrl, note, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
+  return { NOTICES, notice, band, contactHtml, mapUrl, outside, pageUrl, note, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
 })();

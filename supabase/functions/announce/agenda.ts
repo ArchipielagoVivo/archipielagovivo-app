@@ -9,7 +9,7 @@ export type Post = {
   activity_id: number; chat_id: string; message_id: number | null; photo: boolean; img: string | null;
   body: string; facts: Facts; ends_on: string; gone: boolean;
 };
-export type Facts = { when: string; mode: string; place: string; join_url: string; cancelled: boolean };
+export type Facts = { when: string; mode: string; place: string; join_url: string; cancelled: boolean; notice?: string | null };
 export type Store = {
   posts(): Promise<Post[]>;                      // las que aún se vigilan
   upcoming(): Promise<Activity[]>;               // visibles y sin terminar
@@ -26,13 +26,17 @@ const MAX_NEW = 5; // mensajes nuevos por pasada
 export const RETIRED = 'Esta actividad se ha retirado de la agenda.';
 
 const MODES: Record<string, string> = { in_person: 'Presencial', online: 'Online', hybrid: 'Presencial y online' };
+// Cancelada o aplazada. Lo guardado antes de los avisos solo trae `cancelled`.
+const noticeOf = (a: Activity | Facts): string | null => a.notice ?? (a.cancelled ? 'cancelled' : null);
+const picture = (a: Activity | null): string | null => a?.notice_img ?? a?.img ?? null; // con la banda, si la lleva
+const why = (a: Activity) => a.notice_text ? ` ${escapeHtml(String(a.notice_text).replace(/([^.!?…])$/, '$1.'))}` : '';
 const place = (a: Activity) => a.mode === 'online' ? '' : [...new Set([a.address, a.locality, a.area].filter(Boolean))].join(', ');
 
 // Se guardan con el mensaje: si cambia cómo se escribe aquí una fecha, saldría
 // un aviso de cambio en todas las actividades ya publicadas.
 export const facts = (a: Activity): Facts => ({
   when: activityWhen(a, true), mode: a.mode, place: place(a),
-  join_url: a.mode === 'in_person' ? '' : a.join_url ?? '', cancelled: a.cancelled
+  join_url: a.mode === 'in_person' ? '' : a.join_url ?? '', cancelled: a.cancelled, notice: noticeOf(a)
 });
 
 export function message(a: Activity, agendaUrl: string): string {
@@ -44,7 +48,7 @@ export function message(a: Activity, agendaUrl: string): string {
   // Con imagen, Telegram admite 1024 caracteres en total.
   const short = text.length > 350 ? text.slice(0, 350).replace(/\s+\S*$/, '').replace(/[\s,;:]+$/, '').replace(/([^.!?…])$/, '$1…') : text;
   return [
-    a.cancelled && '❌ <b>CANCELADA</b>',
+    noticeOf(a) && (noticeOf(a) === 'postponed' ? `⏳ <b>APLAZADA</b>${why(a)} Fecha nueva por confirmar.` : `❌ <b>CANCELADA</b>${why(a) && `.${why(a)}`}`),
     `<b>${escapeHtml(a.title)}</b>`,
     a.kind && escapeHtml(a.kind),
     `🗓 ${escapeHtml(activityWhen(a, true))}${a.starts_at && a.mode !== 'in_person' ? ' (hora de Canarias)' : ''}`,
@@ -59,9 +63,13 @@ export function message(a: Activity, agendaUrl: string): string {
 }
 
 /** Lo que hay que avisar entre una versión y otra; null si nada importante. */
-export function changes(before: Facts, now: Facts, title: string): string | null {
-  const name = `<b>${escapeHtml(title)}</b>`;
-  if (now.cancelled) return before.cancelled ? null : `❌ Se ha cancelado ${name} (${escapeHtml(now.when)}).`;
+export function changes(before: Facts, now: Facts, a: Activity): string | null {
+  const name = `<b>${escapeHtml(a.title)}</b>`;
+  const [was0, is] = [noticeOf(before), noticeOf(now)];
+  if (is) {
+    return was0 === is ? null : is === 'postponed' ? `⏳ Se aplaza ${name}, que iba a ser: ${escapeHtml(now.when)}.${why(a)} Fecha nueva por confirmar.`
+      : `❌ Se ha cancelado ${name} (${escapeHtml(now.when)}).${why(a)}`;
+  }
   const was = (v: string) => v ? ` (antes: ${escapeHtml(v)})` : '';
   const lines = [
     before.when !== now.when && `🗓 Nueva fecha u hora: ${escapeHtml(now.when)}${was(before.when)}`,
@@ -69,7 +77,7 @@ export function changes(before: Facts, now: Facts, title: string): string | null
     now.place && before.place !== now.place && `📍 Nuevo lugar: ${escapeHtml(now.place)}${was(before.place)}`,
     now.join_url && before.join_url !== now.join_url && `💻 <a href="${escapeHtml(now.join_url)}">Nuevo enlace para conectarse</a>`
   ].filter(Boolean);
-  if (before.cancelled) lines.unshift('Al final sí se hace.');
+  if (was0) lines.unshift(was0 === 'postponed' && before.when !== now.when ? 'Ya tiene fecha nueva.' : 'Al final sí se hace.');
   return lines.length ? [`Cambios en ${name}:`, ...lines].join('\n') : null;
 }
 
@@ -115,13 +123,13 @@ export async function syncAgenda(o: {
   /** false si el mensaje se ha borrado para que salga otra vez. */
   async function edit(p: Post, a: Activity | null, body: string): Promise<boolean> {
     const at = { chat_id: p.chat_id, message_id: p.message_id };
-    const img = a?.img ?? null;
-    const picture = img ? img !== p.img && imageUrl(img, supabaseUrl) : !a && p.photo && blankImage;
+    const img = picture(a);
+    const media = img ? img !== p.img && imageUrl(img, supabaseUrl) : !a && p.photo && blankImage;
     let photo = p.photo;
     let done = false;
-    if (picture) {
+    if (media) {
       try {
-        await call('editMessageMedia', { ...at, media: { type: 'photo', media: picture, caption: body, ...html } });
+        await call('editMessageMedia', { ...at, media: { type: 'photo', media, caption: body, ...html } });
         photo = done = true;
       } catch (e) {
         if (!refused(e) || missing(e)) throw e;
@@ -170,16 +178,16 @@ export async function syncAgenda(o: {
         }
         const body = message(a, agendaUrl);
         const next = facts(a);
-        const urgent = a.cancelled && !p.facts.cancelled;
+        const urgent = noticeOf(a) !== null && noticeOf(a) !== noticeOf(p.facts);
         if (!urgent && !quiet(a)) return;
         if (p.img && !a.img && p.photo && !isOver(a, local) && !a.cancelled && same(p.facts, next) && await erase(p)) {
           // Se ha quitado la imagen: un mensaje con foto no puede quedarse sin ella, así que sale otra vez.
           known.delete(p.activity_id);
           return;
         }
-        if ((body !== p.body || (a.img ?? null) !== p.img) && !await edit(p, a, body)) return;
+        if ((body !== p.body || picture(a) !== p.img) && !await edit(p, a, body)) return;
         if (!same(p.facts, next)) {
-          const text = isOver(a, local) ? null : changes(p.facts, next, a.title);
+          const text = isOver(a, local) ? null : changes(p.facts, next, a);
           if (text) {
             await call('sendMessage', { chat_id: p.chat_id, text, ...plain, reply_parameters: { message_id: p.message_id } });
             report.replied++;

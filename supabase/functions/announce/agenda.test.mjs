@@ -212,3 +212,30 @@ test('si Telegram no admite el cartel nuevo, no se queda el viejo', async () => 
   assert.deepEqual((await s.run()).errors, []);
   assert.deepEqual(s.methods(), ['editMessageMedia', 'deleteMessage', 'sendPhoto', 'sendMessage']);
 });
+
+test('aplazada: cartel con la banda, motivo y aviso; con fecha nueva vuelve el cartel', async () => {
+  const s = setup([activity({ img: 'actividades/A/1.webp' })]);
+  await s.run();
+  const now = NOW.toISOString();
+  s.rows = [activity({ img: 'actividades/A/1.webp', cancelled: true, notice: 'postponed', notice_text: 'Por el <viento>', notice_img: 'actividades/A/2.jpg', updated_at: now })];
+  await s.run();
+  assert.deepEqual(s.methods(), ['editMessageMedia', 'sendMessage']);
+  assert.match(s.calls[0][1].media.media, /2\.jpg$/);
+  assert.match(s.calls[0][1].media.caption, /APLAZADA<\/b> Por el &lt;viento&gt;\. Fecha nueva por confirmar\./);
+  assert.match(s.calls[1][1].text, /Se aplaza .*Por el &lt;viento&gt;\./);
+  s.rows = [activity({ img: 'actividades/A/1.webp', starts_on: '2027-02-20', ends_on: '2027-02-20' })];
+  await s.run();
+  assert.deepEqual(s.methods(), ['editMessageMedia', 'sendMessage']);
+  assert.match(s.calls[0][1].media.media, /1\.webp$/);
+  assert.match(s.calls[1][1].text, /Ya tiene fecha nueva\.\n🗓 Nueva fecha/);
+});
+
+test('una cancelada antes de que hubiera avisos no se vuelve a anunciar', async () => {
+  const s = setup([activity()]);
+  await s.run();
+  s.posts.get(1).facts = { ...s.posts.get(1).facts, cancelled: true };
+  delete s.posts.get(1).facts.notice;
+  s.rows = [activity({ cancelled: true, notice: 'cancelled' })];
+  await s.run();
+  assert.ok(!s.methods().includes('sendMessage'));
+});

@@ -159,11 +159,17 @@ y `…020000_agenda_directa.sql`.
 
 | Qué se hace | Cuándo se ve |
 | --- | --- |
-| Añadir, cambiar, cancelar o borrar una actividad | Al momento, sin aprobación previa. |
+| Añadir, cambiar, cancelar, aplazar o borrar una actividad | Al momento, sin aprobación previa. |
 | El equipo la cambia, la oculta o la borra en el panel, pestaña **Agenda** | Al momento. |
 
 - Si el equipo oculta una, la entidad la ve como retirada; aunque la cambie,
   sigue oculta hasta que el equipo la vuelva a publicar.
+- **Cancelada o aplazada** (`activities.notice`, migración
+  `20261229184500_agenda_avisos.sql`): lo marcan la entidad y el equipo en
+  «Cancelar o aplazar», con un motivo opcional. En la agenda, en la imagen para
+  compartir y en Telegram, el cartel lleva una banda en diagonal. El texto y los
+  colores están en `config/site.js`, `agenda.bands`. Al ponerle otra fecha a una
+  aplazada, el aviso se quita solo.
 - **Las pasadas se quedan** en el calendario, señaladas. La entidad puede
   corregirlas, menos el día: para repetirlas, las copia en otra fecha. El
   equipo puede cambiarlo todo. Si no hay ninguna por venir, la lista enseña
@@ -262,11 +268,11 @@ datos lo llama cada 5 minutos con `pg_cron`; sin esa extensión, o para probar,
 **Actions → Difusión de fichas verificadas → Run workflow** con `agenda`.
 
 - **Nueva:** sale cuando lleva 10 minutos sin cambios, para juntar las
-  correcciones. Las pasadas y las canceladas no se publican.
+  correcciones. Las pasadas, las canceladas y las aplazadas no se publican.
 - **Cambia:** se corrige el mismo mensaje. Si cambia la fecha, la hora, el
   lugar, la modalidad o el enlace para conectarse, además se responde al
   mensaje con lo que cambia. Una errata no avisa.
-- **Se cancela:** se marca y se avisa sin esperar los 10 minutos.
+- **Se cancela o se aplaza:** cambia el cartel por el que lleva la banda y se avisa sin esperar los 10 minutos.
 - **Se oculta o se borra:** se borra el mensaje. Telegram solo deja a los bots
   borrar los de menos de 48 horas; si es más antiguo, se cambia por «Esta
   actividad se ha retirado de la agenda», sin su imagen.
