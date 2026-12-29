@@ -1,7 +1,7 @@
 // node --experimental-strip-types --test supabase/functions/team-items/mail.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildAnswerMail, buildClaimMail, buildMail, buildTeamMail } from './mail.ts';
+import { buildAnswerMail, buildClaimMail, buildMail, buildNotesMail, buildTeamMail } from './mail.ts';
 
 const base = {
   site: 'S', siteUrl: 'https://e.org', mapUrl: 'https://e.org/map/', privacyUrl: 'https://e.org/p', link: 'https://e.org/mi-ficha/#ficha=T',
@@ -35,4 +35,21 @@ test('los avisos de una petición dicen lo que ha pasado y escapan el HTML', () 
   assert.match(buildTeamMail({ ...m, kind: 'delete', hid: false }).text, /Sigue en el mapa/);
   assert.match(buildAnswerMail({ ...m, kind: 'delete', approved: false, note: '<i>x' }).html, /Nota del equipo: &lt;i&gt;x/);
   assert.match(buildAnswerMail({ ...m, kind: 'accept', approved: true, link: 'https://e.org/#ficha=T' }).text, /#ficha=T/);
+});
+
+test('las observaciones van en el primer correo, antes de lo que pueden hacer', () => {
+  const body = 'Hola\n\n## Qué hay\n{data}\n\n## Qué pueden hacer\nTodo con este enlace:\n\n[Ver]({link})\n\nAdiós';
+  const { text, html } = buildMail({ ...base, body, notes: 'Falta <b>logo\nY la web' });
+  assert.match(text, /Qué les pedimos que corrijan\nFalta <b>logo\nY la web\n\nQué pueden hacer/);
+  assert.doesNotMatch(html, /Falta <b>/);
+  assert.match(buildMail({ ...base, body: 'Hola ({link})', notes: 'x' }).text, /corrijan\nx\n\nHola/);
+  assert.doesNotMatch(buildMail({ ...base, body }).text, /corrijan/);
+});
+
+test('una ficha oculta no dice que esté en el mapa, y explica cómo eliminarla', () => {
+  const m = { site: 'S', name: 'Huerta', link: 'https://e.org/#ficha=T', notes: 'a <i>\nb', privacyUrl: 'https://e.org/p' };
+  const first = buildNotesMail({ ...m, first: true, hidden: true });
+  assert.match(first.text, /no está publicada[^]*a <i>\nb[^]*eliminarla[^]*#ficha=T/);
+  assert.match(first.html, /a &lt;i&gt;<br>b/);
+  assert.match(buildNotesMail({ ...m, first: false, hidden: false }).text, /Sigue en el mapa/);
 });

@@ -11,7 +11,8 @@
  *
  * mi-ficha/ usa este mismo formulario para editar una ficha: con
  * data-mode="edit" en #inscripcion-form no arranca solo y se abre con
- * window.AVForm.edit({ item, onSave }).
+ * window.AVForm.edit({ item, onSave, askEmail }). Con askEmail se pide también el
+ * correo de contacto (fichas de oficio que aún no lo tienen).
  */
 
 (() => {
@@ -837,7 +838,7 @@
     return groups;
   }
 
-  function buildFormConfig(type, locations, forEdit = false) {
+  function buildFormConfig(type, locations, forEdit = false, askEmail = false) {
     const fields = Array.isArray(type.fields) ? type.fields : [];
     const sections = [];
     const bySection = new Map();
@@ -955,7 +956,7 @@
           { name: 'contributor_name', target: 'top', type: 'text', label: 'Tu nombre',
             help: 'Solo para gestionar la inscripción. No se publica.' },
           { name: 'contributor_email', target: 'top', type: 'email', required: true, label: 'Tu correo electrónico',
-            disabled: forEdit, help: forEdit
+            disabled: forEdit && !askEmail, help: forEdit && !askEmail
               ? 'Con este correo entras a editar la ficha. No se publica. Para cambiarlo, escríbenos.'
               : 'Para avisarte y poder verificar la ficha, y para que puedas editarla. No se publica.' },
           { name: 'public_fields', target: 'public', type: 'checkboxes', options: publishable,
@@ -1039,7 +1040,7 @@
     }
   }
 
-  async function edit({ item, onSave }) {
+  async function edit({ item, onSave, askEmail = false }) {
     root.hidden = false;
     root.replaceChildren(el('p', { text: 'Cargando tu ficha…' }));
     const [types, locations] = await Promise.all([rest('item_types?select=*'), loadLocations()]);
@@ -1048,7 +1049,7 @@
     editing = { item, onSave };
     currentStep = 0;
     Object.assign(imageState, { file: null, blob: null, previewUrl: '', warned: false, lowRes: false, removed: false });
-    formConfig = buildFormConfig(currentType, locations, true);
+    formConfig = buildFormConfig(currentType, locations, true, askEmail);
     formConfig.title = item.name;
     keepUnlistedOptions(formConfig, item);
     window.__avTypeCount = 0;

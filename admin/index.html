@@ -345,6 +345,7 @@
         <button type="button" id="ed-delete" class="danger" hidden>Eliminar para siempre…</button>
         <button type="button" id="ed-merge" hidden>Fusionar…</button>
         <button type="button" id="ed-reject" class="danger">Rechazar ficha</button>
+        <button type="button" id="ed-share" hidden>Enlace para la entidad…</button>
         <button type="button" id="ed-return">Devolver para corregir…</button>
         <button type="button" id="ed-hide">Ocultar ficha</button>
         <button type="button" id="ed-save">Guardar</button>
@@ -392,7 +393,8 @@
       <button type="button" class="ghost" data-close aria-label="Cerrar">✕</button>
     </header>
     <div class="ti-body">
-      <p>Le llegará un correo a <strong id="ret-to"></strong> con estas observaciones y el enlace a «Mi ficha», donde también las verá. No es un rechazo: la ficha sigue en el mapa como pendiente de verificación. Cuando guarde los cambios, volverá a «Por verificar» y les avisaremos.</p>
+      <p id="ret-team" hidden></p>
+      <p id="ret-own">Le llegará un correo a <strong id="ret-to"></strong> con estas observaciones y el enlace a «Mi ficha», donde también las verá. No es un rechazo: la ficha sigue en el mapa como pendiente de verificación. Cuando guarde los cambios, volverá a «Por verificar» y les avisaremos.</p>
       <label>Qué hay que corregir
         <textarea id="ret-note" rows="6" maxlength="4000" required placeholder="Por ejemplo: falta una imagen de al menos 600 px; la descripción está cortada…"></textarea></label>
     </div>
@@ -400,6 +402,28 @@
       <span id="ret-msg" class="msg" role="status"></span>
       <button type="button" data-close>Cancelar</button>
       <button type="button" id="ret-go" class="primary">Enviar observaciones</button>
+    </footer>
+  </dialog>
+
+  <dialog id="sh-dialog" aria-labelledby="sh-title">
+    <header class="ed-head">
+      <h2 id="sh-title">Enlace para la entidad</h2>
+      <button type="button" class="ghost" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="ti-body">
+      <p>Para mandárselo por Instagram u otra red. Con él pueden ver la ficha, completarla, aceptarla o pedir que la eliminen, aunque no esté publicada. Al responder dejan su correo y la ficha pasa a «Por verificar».</p>
+      <p id="sh-places"></p>
+      <label>Enlace <input id="sh-link" readonly></label>
+      <p id="sh-until" class="hint"></p>
+      <label>Mensaje para pegar <textarea id="sh-text" rows="12"></textarea></label>
+      <p id="sh-notes" class="hint" hidden>Lleva las observaciones de la ficha. <button type="button" class="linklike" id="sh-clear">Quitarlas</button></p>
+    </div>
+    <footer class="ed-foot">
+      <span id="sh-msg" class="msg" role="status"></span>
+      <button type="button" id="sh-revoke" class="danger">Anular enlace</button>
+      <button type="button" id="sh-renew">Alargar a 15 días</button>
+      <button type="button" id="sh-copy-link">Copiar enlace</button>
+      <button type="button" id="sh-copy-text" class="primary">Copiar mensaje con el enlace</button>
     </footer>
   </dialog>
 

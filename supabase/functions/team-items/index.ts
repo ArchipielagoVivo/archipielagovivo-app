@@ -9,8 +9,13 @@
  *   POST {action:"send", ids:[…]}                 lo envía. Un solo correo por ficha
  *   POST {action:"logo", url}                     descarga un logo para el panel
  *   POST {action:"delete", id}                    borra la ficha y su imagen
+ *   POST {action:"return", id, note}              la devuelve con observaciones y, si
+ *                                                hay correo, se las escribe
  *  La entidad, con el enlace de su correo:
  *   POST {action:"delete", token}                 borra la ficha y su imagen
+ *
+ *  La entidad, con el enlace que le ha mandado el equipo por una red:
+ *   POST {action:"share_remove", token, email}   pide quitarla; decide el equipo
  *
  *  Cualquiera, desde la ficha en el mapa:
  *   POST {action:"request_link", id}             manda el enlace propio al correo
@@ -23,7 +28,7 @@
  *   POST {action:"claim_place", token, place}    dónde han puesto el código
  *  Administración:
  *   POST {action:"resolve", claim, approve, note?}  decide la petición y responde
- *  Las reglas están en la migración 20261228233000.
+ *  Las reglas están en las migraciones 20261228233000 y 20261229223000.
  *
  * Abrir el enlace no borra nada: la página pide confirmar y hace este POST.
  *
@@ -33,7 +38,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { brevo } from '../_shared/brevo.ts';
-import { buildAnswerMail, buildClaimMail, buildLinkMail, buildMail, buildTeamMail } from './mail.ts';
+import { buildAnswerMail, buildClaimMail, buildLinkMail, buildMail, buildNotesMail, buildTeamMail } from './mail.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
 const BUCKET = 'item-images';
@@ -94,7 +99,8 @@ async function mailFor(id: string, draft: { subject?: string; body?: string } = 
       mapUrl: settings?.public_map_url ?? '',
       // En el fragmento (#), que no llega a los registros de ningún servidor.
       link: `${env('OWNER_URL')}#ficha=${link.token}`,
-      subject, body, item, fields: type?.fields ?? []
+      subject, body, item, fields: type?.fields ?? [],
+      notes: item.returned_at ? item.return_note : null
     })
   };
 }
@@ -106,8 +112,9 @@ async function sendOne(id: string, by: string): Promise<string> {
   if (item.team_state !== 'unclaimed' || item.status !== 'active') return 'answered';
 
   // Se apunta antes de enviar: dos pulsaciones a la vez no mandan dos correos.
+  const now = new Date().toISOString();
   const { data: mine, error } = await db.from('team_item_links')
-    .update({ sent_at: new Date().toISOString(), sent_to: to, sent_by: by })
+    .update({ sent_at: now, sent_to: to, sent_by: by, ...(item.returned_at ? { notes_sent_at: now } : {}) })
     .eq('item_id', id).is('sent_at', null).select('item_id');
   if (error) throw error;
   if (!mine?.length) return 'already_sent';
@@ -124,8 +131,48 @@ async function sendOne(id: string, by: string): Promise<string> {
   }
   if (res.ok) return 'sent';
   console.error('team-items send', id, res.status, await res.text());
-  await db.from('team_item_links').update({ sent_at: null, sent_to: null, sent_by: null }).eq('item_id', id);
+  await db.from('team_item_links').update({ sent_at: null, sent_to: null, sent_by: null, ...(item.returned_at ? { notes_sent_at: null } : {}) }).eq('item_id', id);
   return 'failed';
+}
+
+// ---------- Devolver con observaciones ----------
+async function sendBack(id: string, note: string, by: string): Promise<Response> {
+  const { data: r, error } = await db.rpc('return_team_item', { p_item: id, p_note: note, p_by: by });
+  if (error) return json({ error: error.message }, 400);
+  if (r.result !== 'ready') return json(r);
+
+  const undo = async () => {
+    const a = await db.from('items').update(r.before.item).eq('id', id);
+    const b = await db.from('team_item_links').update(r.before.link).eq('item_id', id);
+    if (a.error || b.error) console.error('team-items return undo', id, a.error, b.error);
+  };
+  let to: string, mail: { subject: string; html: string; text: string };
+  try {
+    if (!env('BREVO_API_KEY') || !env('MAIL_FROM') || !env('OWNER_URL')) throw new Error('Falta configurar el correo.');
+    const m = await mailFor(id);
+    to = m.item.contributor_email;
+    const hidden = m.item.status !== 'active';
+    // El primer correo a una ficha del mapa es el correo tipo, con las observaciones.
+    mail = r.first && !hidden ? m.mail : buildNotesMail({
+      site: site(), name: m.item.name, link: `${env('OWNER_URL')}#ficha=${m.link.token}`, notes: note, first: r.first, hidden,
+      source: m.item.source_reference, privacyUrl: `${env('SITE_URL', 'https://archipielagovivo.org').replace(/\/+$/, '')}/privacidad.html#oficio`
+    });
+  } catch (err) { await undo(); throw err; }
+
+  let res: Response;
+  try {
+    res = await brevo(env('BREVO_API_KEY'), 'POST', '/smtp/email', {
+      sender: sender(), to: [{ email: to }], subject: mail.subject, htmlContent: mail.html, textContent: mail.text
+    });
+  } catch (err) {
+    // Sin respuesta no se sabe si salió: queda apuntado para no repetirlo.
+    console.error('team-items return', id, err);
+    return json({ result: 'unknown', to });
+  }
+  if (res.ok) return json({ result: 'sent', to });
+  console.error('team-items return', id, res.status, await res.text());
+  await undo();
+  return json({ error: 'El correo no ha salido y la ficha se ha quedado como estaba. Vuelvan a probar.' }, 502);
 }
 
 async function deliver(to: string[], mail: { subject: string; html: string; text: string }): Promise<void> {
@@ -138,11 +185,12 @@ const site = () => env('SITE_NAME', 'Archipiélago Vivo');
 const isToken = (t: unknown) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(t ?? ''));
 
 // ---------- Reclamar o quitar una ficha con otro correo ----------
+const isEmail = (e: string) => e.length <= 200 && /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(e);
 async function claim(body: Record<string, unknown>): Promise<Response> {
   if (body.website_confirm) return json({ ok: true }); // trampa para robots
   const email = String(body.email ?? '').trim();
   const kind = body.kind === 'delete' ? 'delete' : 'accept';
-  if (email.length > 200 || !/^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(email)) return json({ error: 'Revisen la dirección de correo.' }, 400);
+  if (!isEmail(email)) return json({ error: 'Revisen la dirección de correo.' }, 400);
   const { data, error } = await db.rpc('request_item_claim', { p_item: String(body.id), p_kind: kind, p_email: email });
   if (error) throw error;
   if (data.result === 'gone') return json({ error: 'Esta ficha ya no está sin respuesta. Recarguen el mapa.' }, 404);
@@ -160,6 +208,24 @@ async function teamEmails(): Promise<string[]> {
   if (error) throw error;
   const users = await Promise.all((data ?? []).map((r) => db.auth.admin.getUserById(r.user_id)));
   return [...new Set(users.map((u) => u.data?.user?.email).filter((e): e is string => !!e))];
+}
+
+// Con el enlace copiado: se oculta y decide el equipo.
+async function shareRemove(body: Record<string, unknown>): Promise<Response> {
+  const email = String(body.email ?? '').trim();
+  if (!isEmail(email)) return json({ error: 'Revisen la dirección de correo.' }, 400);
+  const { data, error } = isToken(body.token)
+    ? await db.rpc('ask_remove_team_item', { p_token: body.token, p_email: email }) : { data: null, error: null };
+  if (error) throw error;
+  if (!data) return json({ error: 'Este enlace ya no sirve.' }, 404);
+  if (data.notify) {
+    // Ya está guardado y sale en el panel aunque falle el aviso.
+    try {
+      const to = await teamEmails();
+      if (to.length) await deliver(to, buildTeamMail({ ...data, site: site(), link: env('ADMIN_URL') }));
+    } catch (err) { console.error('team-items share_remove notify', err); }
+  }
+  return json({ ok: true, hidden: data.hid });
 }
 
 async function claimState(body: Record<string, unknown>): Promise<Response> {
@@ -291,11 +357,13 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === 'claim') return await claim(body);
+    if (body.action === 'share_remove') return await shareRemove(body);
     if (['claim_state', 'claim_confirm', 'claim_place'].includes(String(body.action))) return await claimState(body);
 
     const admin = await adminId(req);
     if (!admin) return json({ error: 'Solo la administración puede hacer esto.' }, 403);
     if (body.action === 'delete') return json({ deleted: await remove(String(body.id)) });
+    if (body.action === 'return') return await sendBack(String(body.id), String(body.note ?? ''), admin);
     if (body.action === 'resolve') return await resolve(body, admin);
     if (body.action === 'logo') return await logo(String(body.url));
     if (body.action === 'preview') {

@@ -175,8 +175,10 @@ button.small { padding: .2rem .6rem; font-size: .85rem; }
 /* Fusionar y eliminar */
 .bulk { display: flex; gap: 1rem; align-items: center; margin-bottom: .75rem; }
 div.item-pick { display: grid; gap: .3rem; align-content: start; }
-#mg-dialog[open], #del-dialog[open] { display: flex; flex-direction: column; }
+#mg-dialog[open], #del-dialog[open], #sh-dialog[open] { display: flex; flex-direction: column; }
 #del-dialog { width: min(620px, 96vw); }
+#sh-dialog { width: min(800px, 96vw); }
+#sh-dialog :is(input, textarea) { display: block; box-sizing: border-box; width: 100%; margin: .25rem 0 .75rem; font: inherit; }
 .del-list { overflow-wrap: anywhere; }
 .del-list li + li { margin-top: .5rem; }
 .mg-keep { margin: 1rem 0; border: 1px solid var(--line); border-radius: 10px; }

@@ -109,6 +109,9 @@ const agenda = initAgenda({ sb, cfg, esc, flash, bucket: BUCKET, canOpen: () => 
 const teamItems = initTeamItems({ sb, esc, flash, bucket: BUCKET, getTypes: () => types, open: async (id) => {
   await loadEntities();
   openEditor(entities.find((e) => e.id === id));
+}, find: async (id) => {
+  await loadEntities();
+  return entities.find((e) => e.id === id);
 }, merge: async (id) => {
   await loadEntities();
   const e = entities.find((x) => x.id === id);
@@ -309,6 +312,7 @@ function updateCounts() {
   $('#ad-n-pending').textContent = n || '';
 }
 
+const isUnclaimed = (e) => e.team_state === 'unclaimed' && e.verification_status === 'pending';
 const noAnswer = (e) => e.team_state === 'unclaimed' || e.team_state === 'declined';
 
 function matchesFilter(e, f) {
@@ -318,7 +322,8 @@ function matchesFilter(e, f) {
   // Sin respuesta de la entidad no hay nada que verificar (Fichas de oficio).
   if (f === 'pending' && noAnswer(e)) return false;
   // Pendiente de corregir: espera a quien la inscribió, no al equipo.
-  const returned = !!e.returned_at && e.status === 'active' && e.verification_status !== 'rejected';
+  // Las de oficio también pueden estar sin publicar.
+  const returned = !!e.returned_at && (e.status === 'active' || e.team_state === 'unclaimed') && e.verification_status !== 'rejected';
   if (f === 'returned') return returned;
   if (f === 'pending' && returned) return false;
   if (f === 'rejected') return e.verification_status === 'rejected';
@@ -327,6 +332,9 @@ function matchesFilter(e, f) {
 
 function statusBadge(e) {
   if (e.verification_status === 'rejected') return '<span class="badge b-rejected">Rechazada</span>';
+  if (e.team_state === 'unclaimed' && e.returned_at && e.verification_status !== 'rejected') {
+    return `<span class="badge b-team">De oficio${e.status === 'active' ? '' : ', oculta'}</span> <span class="badge b-returned">Pendiente de corregir</span>`;
+  }
   if (e.status !== 'active') return `<span class="badge b-hidden">${e.status === 'hidden' ? 'Oculta' : 'Archivada'}</span>`;
   if (e.team_state === 'unclaimed') return '<span class="badge b-team">De oficio</span>';
   if (e.team_state === 'declined') return '<span class="badge b-hidden">Respondió sin permiso: no sale</span>';
@@ -598,9 +606,11 @@ function openEditor(item) {
   flash($('#ed-msg'), '');
   $('#ed-verify').hidden = noAnswer(current) || current.verification_status === 'verified' && current.status === 'active';
   $('#ed-reject').hidden = !item || current.verification_status === 'rejected';
-  // Solo si hay a quién devolverla (las de oficio sin reclamar no tienen).
-  $('#ed-return').hidden = !item || noAnswer(current) || !String(current.contributor_email || '').trim()
-    || current.verification_status === 'rejected';
+  // Las de oficio sin respuesta van a la entidad, por correo o con el enlace para copiar.
+  const toEntity = isUnclaimed(current) && me?.role === 'admin';
+  $('#ed-share').hidden = !item || !toEntity;
+  $('#ed-return').hidden = !item || current.verification_status === 'rejected'
+    || (noAnswer(current) ? !toEntity : !String(current.contributor_email || '').trim());
   $('#ed-hide').textContent = current.status === 'active' ? 'Ocultar ficha' : 'Volver a mostrar';
   $('#ed-hide').hidden = !item;
   $('#ed-delete').hidden = !item || me?.role !== 'admin' || !isHidden(item);
@@ -818,7 +828,15 @@ $('#ed-reject').onclick = async () => {
   if (!confirm('¿Rechazar esta alta? No aparecerá en el mapa. Puedes cambiarlo después.')) return;
   if (await save({ verification_status: 'rejected', returned_at: null })) closeAndRefresh();
 };
-$('#ed-return').onclick = () => {
+$('#ed-share').onclick = () => teamItems.openShare(current);
+$('#ed-return').onclick = async () => {
+  const team = isUnclaimed(current);
+  $('#ret-own').hidden = team;
+  $('#ret-team').hidden = !team;
+  if (team) {
+    $('#ret-team').innerHTML = await teamItems.aboutReturn(current);
+    $('#ret-go').textContent = current.contributor_email ? 'Enviar observaciones' : 'Guardar y ver el mensaje';
+  } else $('#ret-go').textContent = 'Enviar observaciones';
   $('#ret-to').textContent = current.contributor_email;
   $('#ret-note').value = current.returned_at ? current.return_note || '' : '';
   flash($('#ret-msg'), '');
@@ -830,6 +848,22 @@ $('#ret-go').onclick = async () => {
   const note = $('#ret-note').value.trim();
   if (!note) { flash($('#ret-msg'), 'Escriban qué hay que corregir.', 'err'); return; }
   $('#ret-go').disabled = true;
+  if (isUnclaimed(current)) {
+    try {
+      const { result, to } = await teamItems.sendBack(current, note);
+      $('#ret-dialog').close();
+      const id = current.id;
+      await closeAndRefresh();
+      if (result === 'noted') teamItems.openShare(entities.find((e) => e.id === id));
+      else {
+        const text = result === 'sent' ? `Observaciones enviadas a ${to}.` : `El servicio de correo no ha respondido y no sabemos si salió el correo a ${to}. Queda apuntado como enviado.`;
+        flash($($('#view-team-items').hidden ? '#list-msg' : '#ti-msg'), text, result === 'sent' ? 'ok' : 'err');
+      }
+      if (!$('#view-team-items').hidden) await teamItems.load();
+    } catch (err) { flash($('#ret-msg'), err.message, 'err'); }
+    $('#ret-go').disabled = false;
+    return;
+  }
   const { error } = await sb.rpc('return_item', { p_item: current.id, p_note: note });
   $('#ret-go').disabled = false;
   if (error) { flash($('#ret-msg'), error.message, 'err'); return; }
