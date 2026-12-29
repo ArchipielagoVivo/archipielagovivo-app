@@ -6,7 +6,7 @@ import { type Draft, plain, validDate, validTime, withoutContacts } from './page
 // Gemma 4, licencia Apache 2.0. (Las de Llama con visión excluyen la UE.)
 export const MODEL = '@cf/google/gemma-4-26b-a4b-it';
 
-export function request(image: string, text: string, kinds: string[], today: string) {
+export function request(image: string, text: string, kinds: string[], topics: string[], today: string) {
   return {
     model: MODEL,
     temperature: 0,
@@ -23,12 +23,13 @@ Responde solo con un objeto JSON con estas claves; pon null en lo que no se lea 
 "last_date": "AAAA-MM-DD", solo si dura varios días seguidos
 "starts_at" y "ends_at": "HH:MM", en 24 horas
 "mode": "in_person", "online" o "hybrid"
-"address": sitio y calle
+"address": sitio, calle y barrio, separados por comas aunque en el cartel vayan en líneas distintas
 "town": municipio o localidad
-"island": isla
+"island": isla, solo si está escrita; no la deduzcas del municipio
 "cost": "free", "donation" o "paid", solo si lo dice
 "price": el precio tal como está escrito
-"kind": uno de estos, el que mejor encaje: ${kinds.join(' | ')}` },
+"kind": uno de estos, el que mejor encaje: ${kinds.join(' | ')}
+"topic": de qué trata, uno de estos: ${topics.join(' | ')}` },
       { role: 'user', content: [
         { type: 'text', text: text ? `Texto que acompaña al cartel:\n"""\n${text.slice(0, 3000)}\n"""` : 'Este es el cartel.' },
         { type: 'image_url', image_url: { url: image } }
@@ -39,7 +40,7 @@ Responde solo con un objeto JSON con estas claves; pon null en lo que no se lea 
 
 /** La respuesta del modelo → borrador; null si no se entiende. */
 // deno-lint-ignore no-explicit-any
-export function readAnswer(body: any, kinds: string[], today: string): Draft | null {
+export function readAnswer(body: any, kinds: string[], topics: string[], today: string): Draft | null {
   const r = body?.result ?? body;
   const said = r?.choices?.[0]?.message?.content ?? r?.response;
   // deno-lint-ignore no-explicit-any
@@ -62,7 +63,7 @@ export function readAnswer(body: any, kinds: string[], today: string): Draft | n
     ends_at: validTime(a.starts_at) && validTime(a.ends_at) ? a.ends_at : undefined,
     mode: one(a.mode, ['in_person', 'online', 'hybrid']), address: plain(a.address, 200),
     place: plain([a.town, a.island].filter((x) => typeof x === 'string').join(', '), 300),
-    ...(cost === 'paid' && !price ? {} : { cost, price }), kind: one(a.kind, kinds),
+    ...(cost === 'paid' && !price ? {} : { cost, price }), kind: one(a.kind, kinds), topic: one(a.topic, topics),
     // Con «last_date» es un solo evento de varios días, no varias fechas.
     // deno-lint-ignore no-explicit-any
     other_dates: near(a.last_date) ? [] : dates.slice(1).map((d: any) => [d.date, plain(d.title, 120)].filter(Boolean).join(' '))

@@ -41,12 +41,17 @@ export function rowAt(lat, lon, features, locations, scope) {
 }
 
 let zones = null;
-export async function placeAt(lat, lon, locations) {
+const load = () => {
   zones ||= fetch(new URL('../map/municipios.geojson', import.meta.url)).then((r) => {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
-  });
-  try { return rowAt(lat, lon, (await zones).features, locations, window.AVScope); } catch { zones = null; return null; }
+  }).catch((e) => { zones = null; throw e; });
+  return zones;
+};
+// Todos los municipios, [{ name, island }]; vacío si no se puede leer.
+export const allTowns = () => load().then((z) => z.features.map((f) => f.properties).filter((p) => p.level === 'municipality'), () => []);
+export async function placeAt(lat, lon, locations) {
+  try { return rowAt(lat, lon, (await load()).features, locations, window.AVScope); } catch { return null; }
 }
 
 // «28.46,-16.25» → [28.46, -16.25] o null.
