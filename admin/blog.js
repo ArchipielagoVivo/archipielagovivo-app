@@ -65,7 +65,8 @@ export function initBlog({ sb, cfg, esc, norm, flash, getSession }) {
   // ---------- Editor ----------
   const toLocalInput = (iso) => {
     if (!iso) return '';
-    const d = new Date(iso);
+    // De 5 en 5 minutos (step=300), redondeando hacia atrás.
+    const d = new Date(Math.floor(new Date(iso).getTime() / 300000) * 300000);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   };
 
