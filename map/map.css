@@ -11,8 +11,15 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-stage { grid-area: 2 / 1; position: relative; isolation: isolate; min-width: 0; }
 #map { height: 100%; }
 
-.mv-marker { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--mv-primary); background: #fff center/cover no-repeat; box-shadow: 0 1px 4px rgba(0,0,0,.35); position: relative; }
-.mv-marker.no-img { display: grid; place-items: center; font-weight: 700; color: var(--mv-primary); }
+.mv-pin { width: var(--mv-pin, 40px); height: var(--mv-pin, 40px); margin: calc(var(--mv-pin, 40px) / -2) 0 0 calc(var(--mv-pin, 40px) / -2); }
+.mv-marker { display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; border: calc(var(--mv-pin, 40px) * .07) solid var(--mv-primary); background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.mv-marker img { display: block; object-fit: cover; }
+.mv-more { background: var(--mv-primary); color: #fff; font-weight: 700; font-size: calc(var(--mv-pin, 40px) * .4); }
+/* Línea y punto que llevan a su sitio a los marcadores que se apartan para no taparse */
+.mv-lead { stroke: #17343c; stroke-width: 1.25; stroke-opacity: .55; }
+.mv-lead-approx { stroke-dasharray: 3 3; }
+.mv-lead-dot { fill: #17343c; fill-opacity: 1; stroke: #fff; stroke-width: 1.5; }
+.mv-marker.no-img { font-weight: 700; color: var(--mv-primary); }
 
 .mv-card .mv-img { position: relative; margin: .6rem 0; }
 .mv-card .mv-img img { width: 100%; max-height: 240px; object-fit: contain; background: #f4f4f4; border-radius: 6px; display: block; }
@@ -24,7 +31,7 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-card h4 { margin: .7rem 0 .2rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--mv-primary); }
 .mv-card .mv-about { font-size: .8rem; color: #555; }
 .mv-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .2rem; vertical-align: middle; }
-.mv-marker.no-img { font-size: 1.1rem; }
+.mv-marker.no-img { font-size: calc(var(--mv-pin, 40px) * .44); }
 
 /* Marcador de la ficha abierta */
 .mv-selected { z-index: 10000 !important; }
@@ -64,7 +71,7 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-items button:hover { background: #f3f7f8; }
 .mv-items .mv-meta { display: block; margin: .1rem 0; }
 .mv-thumb { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; overflow: hidden; background: #eef4f5; font-size: 1.3rem; }
-.mv-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.mv-thumb img { object-fit: cover; }
 
 /* El menú del mapa comparte fila con el buscador: enlaces algo más juntos. */
 @container menu (min-width: 740.1px) { .mv-header .main-nav { font-size: .9rem; } .mv-header .main-nav a:not(.nav-cta) { padding-inline: .4rem; } }

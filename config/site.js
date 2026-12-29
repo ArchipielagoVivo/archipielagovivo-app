@@ -58,7 +58,6 @@ window.MAPA_CONFIG = {
       { key: 'offers', label: 'Ofrecimientos' },
       { key: 'tags', label: 'Etiquetas', closed: true }
     ],
-    spreadMeters: { locality: 350, area: 3000, region: 15000 },
     // Zona que se dibuja al abrir una ficha, según su «Territorio».
     // radius: metros del círculo aproximado, si la ficha publica su punto exacto.
     // partial: la zona real es más pequeña, así que solo se traza el borde.
