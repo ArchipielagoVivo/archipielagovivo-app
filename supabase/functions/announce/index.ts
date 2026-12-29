@@ -31,6 +31,9 @@
  *                                       (solo fichas con imagen: Pixelfed exige foto)
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID opcional · bot (de @BotFather) administrador del canal o
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
+ *   TELEGRAM_WELCOME_CHAT_ID            opcional · grupo «Bienvenida»: las bienvenidas salen también allí,
+ *                                       con el mismo bot (@nombre, id o enlace de un mensaje del grupo).
+ *                                       En SOCIAL_NO_MENTIONS se llama telegram_welcome.
  *   TELEGRAM_AGENDA_CHAT_ID             opcional · grupo de la agenda, con el mismo bot: @nombre, id o
  *                                       enlace de uno de sus mensajes (https://t.me/c/…)
  *   PUBLISH_TOKEN, PUBLISH_REPO         opcional · clave de GitHub que solo puede lanzar workflows, para
@@ -311,9 +314,10 @@ async function postPixelfed(body: string, ownHandle: string | null, others: stri
 /* Telegram (canal o grupo)                                            */
 /* ------------------------------------------------------------------ */
 
-async function postTelegram(body: string, ownHandle: string | null, others: string[], img?: string | null) {
+async function postTelegram(body: string, ownHandle: string | null, others: string[], img?: string | null,
+  chatEnv = 'TELEGRAM_CHAT_ID') {
   const send = telegram(env('TELEGRAM_BOT_TOKEN'));
-  const chat_id = chatId(env('TELEGRAM_CHAT_ID'));
+  const chat_id = chatId(env(chatEnv));
   const call = (method: string, payload: Record<string, unknown>) => send(method, { chat_id, ...payload });
 
   let text = body;
@@ -387,16 +391,21 @@ async function publishSocial() {
       ['pixelfed', () => !!(env('PIXELFED_URL') && env('PIXELFED_TOKEN')),
         (b, own, o) => postPixelfed(b, own, o, picture, alt)],
       ['telegram', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')),
-        (b, own, o) => postTelegram(b, own, o, picture)]
+        (b, own, o) => postTelegram(b, own, o, picture)],
+      // El grupo «Bienvenida» de la comunidad, con el mismo bot. Cuenta como
+      // red aparte: un fallo aquí no repite el canal ni al revés.
+      ['telegram_welcome', () => !!(env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_WELCOME_CHAT_ID')),
+        (b, own, o) => postTelegram(b, own, o, picture, 'TELEGRAM_WELCOME_CHAT_ID')]
     ];
 
     for (const [network, enabled, post] of networks) {
       if (!enabled() || results[network]) continue; // ya publicado en un intento anterior
       try {
-        const { data: own } = await db.rpc('social_handle', { network, raw: e.data?.[network] ?? null });
+        const field = network === 'telegram_welcome' ? 'telegram' : network; // misma cuenta de Telegram
+        const { data: own } = await db.rpc('social_handle', { network: field, raw: e.data?.[field] ?? null });
         const others = NO_MENTIONS.has(network)
           ? []
-          : (await mentionsFor(network, a.item_id)).map((m) => m.handle);
+          : (await mentionsFor(field, a.item_id)).map((m) => m.handle);
         results[network] = DRY
           ? { dry_run: true, own, mentions: others.length, share: share?.url ?? null }
           : await post(text, (own as string | null) ?? null, others);

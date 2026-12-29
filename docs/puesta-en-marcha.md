@@ -47,7 +47,7 @@ Nueva aplicación, permiso `write:statuses`), `PIXELFED_URL` + `PIXELFED_TOKEN`
 publica fichas con imagen), `SOCIAL_NO_MENTIONS` (variable, no secreto: redes donde no se mencionan las otras fichas, p. ej. `pixelfed`), `TELEGRAM_BOT_TOKEN` +
 `TELEGRAM_CHAT_ID` (bot de @BotFather añadido como administrador del canal;
 el id es `@nombre_del_canal`), `TELEGRAM_AGENDA_CHAT_ID` (el grupo donde el mismo bot
-publica la agenda; pasos en `inscripcion-y-verificacion.md`, «La agenda en Telegram»), `VERIFIER_EMAILS` (si no, se avisa al
+publica la agenda; pasos en `inscripcion-y-verificacion.md`, «La agenda en Telegram»), `TELEGRAM_WELCOME_CHAT_ID` (el grupo «Bienvenida»: las bienvenidas salen también allí con el mismo bot, que debe estar en el grupo y poder escribir; vale el enlace copiado de un mensaje del grupo; solo las que se publiquen desde entonces), `VERIFIER_EMAILS` (si no, se avisa al
 equipo con rol admin o verifier).
 
 Variables (pestaña **Variables**): `SEND_CONFIRMATION=true` para mandar el
