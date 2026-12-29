@@ -18,7 +18,8 @@ export function ics(a, A, publicUrl, stamp = new Date()) {
     `UID:actividad-${a.id}@archipielagovivo.org`, `DTSTAMP:${stamp.toISOString().replace(/[-:]|\.\d+/g, '')}`,
     ...(whole ? [`DTSTART;VALUE=DATE:${day(a.starts_on)}`, `DTEND;VALUE=DATE:${day(A.addDays(a.ends_on, 1))}`]
       : [`DTSTART:${utc(a.starts_on, a.starts_at)}`, ...(a.ends_at ? [`DTEND:${utc(a.ends_on, a.ends_at)}`] : [])]),
-    `SUMMARY:${text(a.title)}`, `LOCATION:${text(a.mode === 'online' ? a.join_url || a.url || 'En línea' : [a.address, A.town(a)].filter(Boolean).join(', '))}`,
+    `SUMMARY:${text(a.title)}`, `LOCATION:${text(a.mode === 'online' ? a.join_url || a.url || 'Online' : [a.address, A.town(a)].filter(Boolean).join(', '))}`,
+    ...(a.mode !== 'online' && typeof a.lat === 'number' ? [`GEO:${a.lat};${a.lon}`] : []),
     `DESCRIPTION:${text([`${A.when(a)}. Organiza ${a.item_name}. ${A.cost(a)}.`, a.description, a.join_url && 'Videoconferencia: ' + a.join_url, a.contact && 'Contacto: ' + a.contact, url].filter(Boolean).join('\n\n'))}`,
     `URL:${url}`, 'END:VEVENT', 'END:VCALENDAR'];
   // Cada línea, de 75 bytes como mucho; se corta sin partir una letra.

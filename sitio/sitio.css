@@ -77,3 +77,6 @@
   .footer-content > section:first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) { .footer-content { gap: 1.75rem 1.25rem; } }
+
+/* Agenda sin actividades: menu.js la enseña cuando haya alguna. */
+[data-agenda][hidden] { display: none !important; }

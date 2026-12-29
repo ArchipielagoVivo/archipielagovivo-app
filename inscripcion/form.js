@@ -446,6 +446,7 @@
       if (fs) { const err = fs.querySelector('.av-error'); if (err) err.hidden = true; }
       e.target.removeAttribute('aria-invalid');
       updateConditionals();
+      if (e.target.name !== 'public_fields') refreshPrivateOptions();
     });
     form.addEventListener('input', updateConditionals);
     updateConditionals();
@@ -529,17 +530,25 @@
     return true;
   }
 
-  // En «¿Qué no quieres que se publique?» solo se ofrecen los datos que se
-  // han rellenado (la ubicación siempre, porque es obligatoria).
+  // En «Marcar los datos que pueden publicarse» solo se ofrecen los datos
+  // rellenados con un valor válido. Lo que no se marca queda privado.
   function refreshPrivateOptions() {
     const form = root.querySelector('form.av-form');
-    const box = form && form.querySelector('[data-field="private_fields"]');
+    const box = form && form.querySelector('[data-field="public_fields"]');
     if (!box) return;
     const filled = (key) => {
-      if (key === 'location') return true;
+      if (key === 'location') {
+        // Municipio o punto: con solo la isla no hay nada más que publicar.
+        const label = String(form.elements.location?.value || '');
+        const row = (formConfig.locations || []).find((l) => l.label === label);
+        return (!!row && row.level === 'locality') || !!String(form.elements.point?.value || '').trim()
+          || (!!editing && !!editing.item.locality);
+      }
       if (key === 'img') return !!imageState.blob || (!!editing && !!editing.item.img && !imageState.removed) || !!String(form.elements.img_url?.value || '').trim();
-      const els = [...form.querySelectorAll(`[name="${CSS.escape(key)}"]`)];
-      return els.some((e) => (e.type === 'checkbox' || e.type === 'radio') ? e.checked : String(e.value || '').trim() !== '');
+      const els = [...form.querySelectorAll(`[name="${CSS.escape(key)}"]`)].filter((e) => !e.disabled);
+      return els.some((e) => (e.type === 'checkbox' || e.type === 'radio')
+        ? e.checked
+        : String(e.value || '').trim() !== '' && (!e.checkValidity || e.checkValidity()));
     };
     box.querySelectorAll('.av-option input').forEach((input) => {
       const show = filled(input.value);
@@ -599,7 +608,7 @@
    */
   function buildPayload(form) {
     const data = new FormData(form);
-    const payload = { type: currentType.slug, data: {}, consents: {}, private_fields: [] };
+    const payload = { type: currentType.slug, data: {}, consents: {}, public_fields: [], private_fields: [] };
 
     for (const field of allFields()) {
       if (field.type === 'image') continue;
@@ -631,11 +640,18 @@
       switch (field.target) {
         case 'top': payload[field.name] = value; break;
         case 'consent': payload.consents[field.name.replace(/^consent_/, '')] = value; break;
-        case 'private': payload.private_fields = value; break;
+        case 'public': payload.public_fields = value; break;
         case 'none': break;
         default: payload.data[field.name] = value;
       }
     }
+
+    // Solo es público lo marcado entre lo que se ofrecía. El resto, privado
+    // (también se manda así, para las partes que aún leen private_fields).
+    const offered = (formConfig.publishable || []).map((o) => o.value);
+    const visible = new Set([...form.querySelectorAll('[data-field="public_fields"] .av-option:not([hidden]) input')].map((i) => i.value));
+    payload.public_fields = payload.public_fields.filter((k) => visible.has(k));
+    payload.private_fields = offered.filter((k) => !payload.public_fields.includes(k));
 
     // Texto exacto que se mostró en cada permiso enviado (se guarda con la versión).
     payload.consent_texts = {};
@@ -864,10 +880,11 @@
       }
     }
 
-    const privatizable = [
-      { value: 'location', label: 'Ubicación exacta (se mostrará solo la zona general)' },
+    // Datos que se pueden publicar. Nombre, tipo e isla salen siempre.
+    const publishable = [
+      { value: 'location', label: 'Municipio y punto en el mapa' },
       { value: 'img', label: 'Imagen' },
-      ...fields.filter((f) => f && f.key && f.public !== false && f.can_be_private)
+      ...fields.filter((f) => f && f.key && f.public !== false && f.submit !== false)
         .map((f) => ({ value: f.key, label: f.label || f.key }))
     ];
 
@@ -882,7 +899,7 @@
     if (type.requires_publication_consent !== false) {
       required.push({
         name: 'consent_publication', target: 'consent', type: forEdit ? 'switch' : 'consent', required: !forEdit,
-        label: consentTexts.publication || 'Pueden publicar esta información en el mapa, sin lo que he marcado como privado.'
+        label: consentTexts.publication || 'Pueden publicar en el mapa los datos que he marcado como públicos.'
       });
     }
     // «He leído cómo cuidan mis datos»: el enlace va dentro de la frase.
@@ -928,15 +945,16 @@
             disabled: forEdit, help: forEdit
               ? 'Con este correo entras a editar la ficha. No se publica. Para cambiarlo, escríbenos.'
               : 'Para avisarte y poder verificar la ficha, y para que puedas editarla. No se publica.' },
-          { name: 'private_fields', target: 'private', type: 'checkboxes', options: privatizable,
-            label: CFG.privateFieldsTitle || '¿Hay alguna información que nos has dado que no te gustaría que fuese pública?',
-            help: CFG.privateFieldsHelp || (forEdit ? 'Lo que marques deja de verse en cuanto guardes. ' : '') + `Marca lo que prefieras mantener en privado. Ten en cuenta que puede limitar las formas de contacto de las personas que visitan y usan ${CFG.name || 'el mapa'}.` },
+          { name: 'public_fields', target: 'public', type: 'checkboxes', options: publishable,
+            label: CFG.publicFieldsTitle || 'Marcar los datos que pueden publicarse en la ficha del mapa',
+            help: CFG.publicFieldsHelp || 'Lo que no marques queda privado. El nombre, el tipo y la isla se publican siempre.' +
+              (forEdit ? ' Lo que desmarques deja de verse en cuanto guardes.' : '') },
           ...consentFields
         ]
       }
     ];
 
-    return { title: type.label, steps };
+    return { title: type.label, steps, publishable, locations };
   }
 
   function showChooser(types) {
@@ -970,7 +988,8 @@
     const form = root.querySelector('form.av-form');
     const values = { ...item.data, name: item.name, location: item.location,
       contributor_name: item.contributor_name, contributor_email: item.contributor_email,
-      private_fields: item.private_fields };
+      public_fields: item.public_fields
+        || (formConfig.publishable || []).map((o) => o.value).filter((k) => !(item.private_fields || []).includes(k)) };
     for (const [purpose, given] of Object.entries(item.consents || {})) {
       if (purpose !== 'accuracy') values['consent_' + purpose] = given; // se confirma en cada cambio
     }

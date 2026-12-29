@@ -86,6 +86,17 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-add svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
 .mv-card .mv-own { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid #e3eaec; }
 
+/* Añadir una actividad: se marca el sitio en el mapa */
+.mv-add-activity { bottom: 5.1rem; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+.mv-pick { position: absolute; z-index: 600; top: .75rem; left: 50%; transform: translateX(-50%); width: min(30rem, calc(100% - 1.5rem)); padding: .8rem 1rem; border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.mv-pick p { margin: 0 0 .5rem; font-weight: 600; line-height: 1.4; }
+.mv-pick p:focus { outline: none; }
+.mv-pick button { margin-right: 1.2rem; min-height: 2rem; }
+.mv-picking .mv-add { display: none; }
+.mv-picking .leaflet-container { cursor: crosshair; }
+/* Un toque sobre una ficha también marca el sitio */
+.mv-picking .leaflet-marker-pane, .mv-picking .leaflet-marker-pane * { pointer-events: none !important; }
+
 /* Dentro de la portada (?vista=portada) */
 .mv-embedded :is(.mv-header, .mv-add) { display: none; }
 .mv-embedded .leaflet-container { cursor: pointer; }

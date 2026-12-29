@@ -1067,6 +1067,38 @@
     filtersToggle.focus();
   });
 
+  // ---------- Añadir una actividad en un sitio ----------
+  // Solo se ofrece a quien ha entrado en mi-ficha/ y puede anunciar; allí se
+  // vuelve a comprobar. El punto elegido va en la dirección: ?punto=lat,lon.
+  const addActivity = document.getElementById('mv-add-activity');
+  const pick = document.getElementById('mv-pick');
+  const canAnnounce = function () {
+    try {
+      return localStorage.getItem('av-actividades') === '1' &&
+        !!localStorage.getItem('sb-' + new URL(cfg.supabaseUrl).hostname.split('.')[0] + '-auth-token');
+    } catch (err) { return false; }
+  };
+  const setPicking = function (on) {
+    if (on) closeAll();
+    document.body.classList.toggle('mv-picking', on);
+    pick.hidden = !on;
+    addActivity.hidden = on;
+    if (on) document.getElementById('mv-pick-text').focus(); else addActivity.focus();
+  };
+  const picked = function (latlng) {
+    location.href = '../mi-ficha/?para=actividad&punto=' + latlng.lat.toFixed(5) + ',' + latlng.lng.toFixed(5);
+  };
+  if (!embedded && canAnnounce()) {
+    addActivity.hidden = false;
+    addActivity.addEventListener('click', function () { setPicking(true); });
+    document.getElementById('mv-pick-cancel').addEventListener('click', function () { setPicking(false); });
+    document.getElementById('mv-pick-center').addEventListener('click', function () { picked(map.getCenter()); });
+    map.on('click', function (ev) { if (!pick.hidden) picked(ev.latlng.wrap()); });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !pick.hidden) setPicking(false); });
+    // Al volver atrás desde el formulario, el navegador puede recuperar la página tal como quedó.
+    window.addEventListener('pageshow', function (ev) { if (ev.persisted && !pick.hidden) setPicking(false); });
+  }
+
   searchInput.addEventListener('input', render);
 
   // Sin los límites el mapa funciona igual, así que no se les espera más de la cuenta.

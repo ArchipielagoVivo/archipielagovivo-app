@@ -4,7 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { vaEnMenu } from './agenda.mjs';
+import { agendaActiva } from './agenda.mjs';
 import { montar } from './montar.mjs';
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
@@ -53,24 +53,35 @@ test('en la portada, los enlaces a sus secciones no recargan la página', async 
   for (const url of ['/inscripcion/', '/mi-ficha/', '/boletin/']) assert.ok(participar.includes(`href="${url}"`), url);
 });
 
-test('la agenda solo se enlaza cuando tiene actividades', async () => {
+test('la agenda solo se enseña cuando tiene actividades', async () => {
   const paginas = [['web/index.html', '/'], ['map/index.html', '/map/'], ['web/agenda.html', '/agenda.html']];
   for (const [archivo, url] of paginas) {
     const html = await leer(archivo);
-    assert.doesNotMatch(montar(html, piezas, url), /href="\/agenda\.html"|<!-- sitio:/, archivo);
+    const sin = montar(html, piezas, url);
+    assert.match(sin, /<a href="\/agenda\.html"[^>]* data-agenda hidden>Agenda/, archivo);
+    // Ningún enlace a la agenda a la vista.
+    assert.doesNotMatch(sin.replace(/<(a|li)\b[^>]* data-agenda hidden>[\s\S]*?<\/\1>/g, ''), /href="\/agenda\.html"|data-agenda/, archivo);
     const con = montar(html, piezas, url, true);
     assert.match(con, /<a href="\/agenda\.html"( aria-current="page")?>Agenda/, archivo);
-    assert.doesNotMatch(con, /<!-- sitio:/, archivo);
+    assert.doesNotMatch(con, /<!-- sitio:|data-agenda/, archivo);
   }
   const agenda = await leer('web/agenda.html');
   assert.match(montar(agenda, piezas, '/agenda.html'), /noindex/);
   assert.doesNotMatch(montar(agenda, piezas, '/agenda.html', true), /noindex/);
 });
 
-test('la agenda entra en el menú con tres publicadas y alguna por venir', () => {
-  assert.equal(vaEnMenu(['2027-01-01', '2027-02-01'], '2027-01-15', 3), false);
-  assert.equal(vaEnMenu(['2026-12-01', '2027-01-01', '2027-02-01'], '2027-01-15', 3), true);
-  assert.equal(vaEnMenu(['2026-12-01', '2027-01-01', '2027-01-02'], '2027-01-15', 3), false);
+test('la agenda va en el menú desde que haya una actividad', async (t) => {
+  const cfg = { supabaseUrl: 'https://x' };
+  let filas = [{ id: 1 }], status = 200;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.match(url, /public_activities\?select=id&limit=1$/);
+    return new Response(JSON.stringify(filas), { status });
+  });
+  assert.equal(await agendaActiva(cfg), true);
+  filas = [];
+  assert.equal(await agendaActiva(cfg), false);
+  status = 404;
+  assert.equal(await agendaActiva(cfg), false);
 });
 
 test('una pieza que no existe detiene la publicación', () => {

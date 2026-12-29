@@ -97,12 +97,12 @@ window.MAPA_CONFIG = {
   },
 
   // Agenda: la entidad elige un tema por actividad y la agenda filtra por él.
-  // Vuelve al menú, al pie y a la portada cuando hay menuFrom actividades
-  // publicadas y alguna por venir (scripts/sitio/montar.mjs, al publicar).
+  // Está en el menú, el pie y la portada desde que haya una publicada,
+  // futura o pasada
+  // (scripts/sitio/agenda.mjs y sitio/menu.js).
   agenda: {
     publicUrl: 'https://archipielagovivo.org/agenda.html',
     timeZone: 'Atlantic/Canary',
-    menuFrom: 3,
     topics: ['Arte y cultura', 'Música y escena', 'Cine y audiovisual', 'Medioambiente', 'Defensa del territorio',
       'Huerta y alimentación', 'Talleres y formación', 'Charlas y encuentros', 'Asambleas y vecindad',
       'Infancia y familias', 'Salud y cuidados', 'Deporte y caminatas', 'Ferias y mercados', 'Voluntariado', 'Otros']
@@ -117,12 +117,12 @@ window.MAPA_CONFIG = {
 
   // Si la ficha trae videopresentación, el permiso de publicación lo dice.
   consentsWithVideo: {
-    publication: 'Pueden publicar esta información en el mapa y mi videopresentación en Archipiélago Vivo TV, sin lo que he marcado como privado.'
+    publication: 'Pueden publicar en el mapa los datos que he marcado como públicos y mi videopresentación en Archipiélago Vivo TV.'
   },
 
   // Textos de los permisos del formulario (en «ustedes», como en Canarias).
   consents: {
-    publication: 'Pueden publicar esta información en el mapa, sin lo que he marcado como privado.',
+    publication: 'Pueden publicar en el mapa los datos que he marcado como públicos.',
     contact: 'Escríbanme si tienen dudas sobre mi ficha.',
     telegram: 'Quiero entrar en la comunidad de Telegram de Archipiélago Vivo.',
     newsletter: 'Quiero recibir las novedades por correo cada dos semanas.',

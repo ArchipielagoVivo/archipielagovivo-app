@@ -7,6 +7,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { renderChanges } from './changes.js';
 import { initActivities, BLOCKED } from './actividades.js';
+import { readPoint } from '../agenda/punto.js';
 
 const cfg = window.MAPA_CONFIG;
 // Se lee antes de crear el cliente, que limpia la dirección.
@@ -22,6 +23,12 @@ const wantsDelete = new URLSearchParams(location.search).get('para') === 'elimin
 const claimToken = (location.hash.match(/^#reclamo=([0-9a-f-]{36})$/i) || [])[1] || null;
 // Desde la agenda o la portada, para anunciar una actividad: ?para=actividad.
 let wantsActivity = new URLSearchParams(location.search).get('para') === 'actividad';
+// Y dónde será, si se marcó en el mapa: &punto=latitud,longitud.
+let wantsPoint = readPoint(new URLSearchParams(location.search).get('punto'));
+// Para que el mapa ofrezca «Añadir actividad» solo a quien puede (map/map.js).
+const rememberActivities = (can) => {
+  try { if (can) localStorage.setItem('av-actividades', '1'); else localStorage.removeItem('av-actividades'); } catch { /* sin almacenamiento, el mapa no lo ofrece */ }
+};
 const askLink = !teamToken && !claimToken && /^[A-Z0-9-]{4,32}$/.test(teamId);
 const view = document.getElementById('mf-view');
 const formRoot = document.getElementById('inscripcion-form');
@@ -113,6 +120,9 @@ async function load(openId = null, message = '') {
   types = ty.data;
   const target = items.find((i) => i.id === openId);
   if (target) return openItem(target, message);
+  const organizers = items.filter((i) => activities.reason(i.id) === null);
+  rememberActivities(organizers.length > 0);
+  if (wantsActivity && organizers.length === 1) return showHome(organizers[0]);
   if (items.length === 1) return showHome(items[0]);
   showList();
 }
@@ -293,8 +303,10 @@ view.addEventListener('submit', async (ev) => {
 
 function showList() {
   hideForm();
+  // Si vienen a anunciar una actividad, solo las que pueden.
+  const organizers = wantsActivity ? items.filter((i) => activities.reason(i.id) === null) : [];
   view.innerHTML = sessionBar() + (items.length
-    ? `<h2>Tus fichas</h2><ul class="mf-list">${items.map((it) =>
+    ? `<h2>${organizers.length ? '¿Quién organiza la actividad?' : 'Tus fichas'}</h2><ul class="mf-list">${(organizers.length ? organizers : items).map((it) =>
         `<li><button type="button" data-act="open" data-id="${esc(it.id)}"><strong>${esc(it.name)}</strong>
          <span class="mf-state">${esc(stateText(it))}</span></button></li>`).join('')}</ul>`
     : `<div class="mf-card"><h2>Este correo no es el de contacto de ninguna ficha</h2>
@@ -318,7 +330,9 @@ function showHome(it) {
   if (reason === undefined || unclaimed(it)) return openItem(it);
   if (wantsActivity) {
     wantsActivity = false;
-    if (!reason) { hideForm(); return activities.open(it); }
+    const at = wantsPoint;
+    wantsPoint = null;
+    if (!reason) { hideForm(); return activities.open(it, at); }
   }
   hideForm();
   const n = activities.upcoming(it.id);
@@ -330,7 +344,7 @@ function showHome(it) {
         <span>Corregir los datos, la imagen, los permisos o lo que necesitas y ofreces.</span></button>
       ${reason ? `<div><strong>Anunciar actividades</strong><span>${esc(BLOCKED[reason] || BLOCKED.hidden)}</span></div>`
         : `<button type="button" data-act="activities" data-id="${esc(it.id)}"><strong>${n ? `Actividades (${n} por venir)` : 'Anunciar actividades'}</strong>
-        <span>${n ? 'Añadir, cambiar o cancelar lo que sale en la agenda.' : 'Talleres, encuentros, charlas… Salen en la agenda cuando el equipo las aprueba.'}</span></button>`}
+        <span>${n ? 'Añadir, cambiar o cancelar lo que sale en la agenda.' : 'Talleres, encuentros, charlas… Salen en la agenda al momento.'}</span></button>`}
     </div>`;
   document.getElementById('mf-home').focus({ preventScroll: true });
 }
@@ -411,7 +425,7 @@ async function save(it, payload) {
 view.addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
-  if (b.dataset.act === 'logout') sb.auth.signOut();
+  if (b.dataset.act === 'logout') { rememberActivities(false); sb.auth.signOut(); }
   if (b.dataset.act === 'reload') load();
   if (b.dataset.act === 'list') showList();
   const it = items.find((i) => i.id === b.dataset.id);

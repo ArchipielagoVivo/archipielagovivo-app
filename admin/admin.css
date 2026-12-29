@@ -210,3 +210,11 @@ div.item-pick { display: grid; gap: .3rem; align-content: start; }
 .ag-facts dl > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .5rem; }
 .ag-facts dt { color: #555; font-size: .9rem; } .ag-facts dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .ag-facts { flex-direction: column; } .ag-facts dl > div { grid-template-columns: 1fr; gap: 0; } }
+
+/* Formulario de una actividad (agenda/formulario.js), con la letra y los botones del panel */
+#ag-form { max-width: 46rem; --color-primary-dark: #0f5c6e; }
+#ag-form label { font-size: 1rem; color: inherit; }
+#ag-form .av-option input { width: auto; margin-bottom: 0; }
+#ag-form .av-option { display: flex; width: auto; }
+#ag-form .button-primary { background: var(--color-primary-dark); border-color: var(--color-primary-dark); color: #fff; }
+#ag-form .button-secondary { background: #fff; border: 1px solid #ccc; }
