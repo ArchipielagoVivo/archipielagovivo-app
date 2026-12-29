@@ -1,7 +1,7 @@
 // node --experimental-strip-types --test supabase/functions/announce/newsletter.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { imageUrl, letterHtml, newsletterHtml } from './newsletter.ts';
+import { activityWhen, imageUrl, letterHtml, newsletterHtml } from './newsletter.ts';
 
 test('las imágenes guardadas como ruta salen con su dirección completa', () => {
   assert.equal(imageUrl('ABCD/logo 1.png', 'https://x.supabase.co/'),
@@ -29,4 +29,16 @@ test('todos los boletines llevan la baja y la invitación', () => {
     assert.match(html, /item-images\/A\/logo\.jpg/);
     assert.match(html, /&lt;b&gt;/);
   }
+});
+
+test('las próximas actividades salen con su enlace, también sin fichas nuevas', () => {
+  const n = { site: 'S', siteUrl: 'https://e.org', mapUrl: null, signupUrl: '', formUrl: '', contactEmail: '', intervalDays: 14,
+    supabaseUrl: 'https://x.supabase.co', intro: null, entities: [], typeLabel: {}, agendaUrl: 'https://e.org/agenda.html',
+    activities: [{ id: 7, title: 'Taller <b>', item_name: 'La Huerta', mode: 'in_person', area: 'Tenerife', starts_on: '2027-02-01', ends_on: '2027-02-01', starts_at: '10:00:00' }] };
+  const html = newsletterHtml(n);
+  assert.match(html, /href="https:\/\/e\.org\/agenda\.html#actividad-7"[^>]*>Taller &lt;b&gt;</);
+  assert.match(html, /Lunes, 1 de febrero, a las 10:00/);
+  assert.doesNotMatch(html, /Nuevas incorporaciones/);
+  assert.doesNotMatch(newsletterHtml({ ...n, activities: [] }), /Próximas actividades/);
+  assert.equal(activityWhen({ starts_on: '2027-02-27', ends_on: '2027-03-01' }), 'Del 27 de febrero al 1 de marzo');
 });

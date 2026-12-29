@@ -7,19 +7,27 @@
  * Se hace al publicar, y no en el navegador, para que los enlaces estén en el
  * HTML: se ven sin JavaScript y Mastodon puede verificar la web.
  *
+ * Lo que va entre <!-- sitio:si-agenda --> y <!-- sitio:fin --> solo sale cuando
+ * la agenda tiene actividades suficientes (agenda.mjs), y lo que va tras
+ * <!-- sitio:sin-agenda -->, cuando no.
+ *
  *   node scripts/sitio/montar.mjs _site
+ *   node scripts/sitio/montar.mjs _site --agenda si     sin preguntar a la base de datos (si | no)
  */
 import { createHash } from 'node:crypto';
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leerConfig } from '../fichas/generar.mjs';
+import { agendaActiva } from './agenda.mjs';
 
 const MARCA = /<!-- sitio:([\w-]+) -->/g;
+const SEGUN_AGENDA = /[ \t]*<!-- sitio:(si|sin)-agenda -->\n([\s\S]*?)[ \t]*<!-- sitio:fin -->\n/g;
 
 // `url` es la dirección de la página en la web: /map/, /blog.html…
-export function montar(html, piezas, url) {
+export function montar(html, piezas, url, agenda = false) {
   const conPie = html.includes('<!-- sitio:pie -->');
-  const poner = (texto) => texto.replace(MARCA, (_, nombre) => {
+  const poner = (texto) => texto.replace(SEGUN_AGENDA, (_, cual, dentro) => ((cual === 'si') === agenda ? dentro : '')).replace(MARCA, (_, nombre) => {
     if (!(nombre in piezas)) throw new Error(`${url}: no existe sitio/${nombre}.html`);
     return adaptar(poner(piezas[nombre].trimEnd()), url, conPie);
   });
@@ -50,7 +58,7 @@ async function conHuella(html, sitio, archivo) {
   return html;
 }
 
-export async function montarSitio(sitio) {
+export async function montarSitio(sitio, agenda = false) {
   const carpeta = path.join(sitio, 'sitio');
   const piezas = {};
   for (const f of (await readdir(carpeta)).filter((n) => n.endsWith('.html'))) {
@@ -63,7 +71,7 @@ export async function montarSitio(sitio) {
     const archivo = path.join(sitio, f);
     const html = await readFile(archivo, 'utf8');
     const url = '/' + f.split(path.sep).join('/').replace(/(^|\/)index\.html$/, '$1');
-    const listo = montar(html, piezas, url);
+    const listo = montar(html, piezas, url, agenda);
     if (listo === html) continue;
     await writeFile(archivo, await conHuella(listo, sitio, archivo));
     n++;
@@ -73,5 +81,7 @@ export async function montarSitio(sitio) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!process.argv[2]) throw new Error('Falta la carpeta: node scripts/sitio/montar.mjs _site');
-  console.log(`${await montarSitio(process.argv[2])} páginas con la cabecera y el pie comunes.`);
+  const i = process.argv.indexOf('--agenda');
+  const agenda = i > 0 ? process.argv[i + 1] === 'si' : await agendaActiva(await leerConfig());
+  console.log(`${await montarSitio(process.argv[2], agenda)} páginas con la cabecera y el pie comunes. Agenda en el menú: ${agenda ? 'sí' : 'no'}.`);
 }

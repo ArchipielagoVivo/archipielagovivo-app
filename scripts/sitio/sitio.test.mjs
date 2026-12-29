@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { vaEnMenu } from './agenda.mjs';
 import { montar } from './montar.mjs';
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
@@ -14,7 +15,7 @@ for (const f of await readdir(path.join(RAIZ, 'sitio'))) {
 }
 
 const CON_PIE = {
-  '/': 'web/index.html', '/blog.html': 'web/blog.html',
+  '/': 'web/index.html', '/agenda.html': 'web/agenda.html', '/blog.html': 'web/blog.html',
   '/aviso-legal.html': 'web/aviso-legal.html', '/privacidad.html': 'web/privacidad.html', '/cookies.html': 'web/cookies.html',
   '/inscripcion/': 'inscripcion/index.html', '/mi-ficha/': 'mi-ficha/index.html', '/boletin/': 'boletin/index.html',
   '/404.html': '404.html'
@@ -22,7 +23,7 @@ const CON_PIE = {
 
 for (const [url, archivo] of Object.entries(CON_PIE)) {
   test(`${url} lleva menú, contacto y estilos comunes`, async () => {
-    const html = montar(await leer(archivo), piezas, url);
+    const html = montar(await leer(archivo), piezas, url, true);
     assert.doesNotMatch(html, /<!-- sitio:|data-sin-pie/);
     assert.equal(html.match(/id="main-nav"/g).length, 1);
     assert.equal(html.match(/id="contacto"/g).length, 1);
@@ -51,10 +52,24 @@ test('en la portada, los enlaces a sus secciones no recargan la página', async 
   for (const url of ['/inscripcion/', '/mi-ficha/', '/boletin/']) assert.ok(participar.includes(`href="${url}"`), url);
 });
 
-test('la agenda, retirada, no se enlaza y su dirección lleva a la portada', async () => {
-  const portada = montar(await leer('web/index.html'), piezas, '/');
-  assert.doesNotMatch(portada + montar(await leer('map/index.html'), piezas, '/map/'), /agenda/i);
-  assert.match(await leer('web/agenda.html'), /noindex[\s\S]*location\.replace\("\/"\)/);
+test('la agenda solo se enlaza cuando tiene actividades', async () => {
+  const paginas = [['web/index.html', '/'], ['map/index.html', '/map/'], ['web/agenda.html', '/agenda.html']];
+  for (const [archivo, url] of paginas) {
+    const html = await leer(archivo);
+    assert.doesNotMatch(montar(html, piezas, url), /href="\/agenda\.html"|<!-- sitio:/, archivo);
+    const con = montar(html, piezas, url, true);
+    assert.match(con, /<a href="\/agenda\.html"( aria-current="page")?>Agenda/, archivo);
+    assert.doesNotMatch(con, /<!-- sitio:/, archivo);
+  }
+  const agenda = await leer('web/agenda.html');
+  assert.match(montar(agenda, piezas, '/agenda.html'), /noindex/);
+  assert.doesNotMatch(montar(agenda, piezas, '/agenda.html', true), /noindex/);
+});
+
+test('la agenda entra en el menú con tres publicadas y alguna por venir', () => {
+  assert.equal(vaEnMenu(['2027-01-01', '2027-02-01'], '2027-01-15', 3), false);
+  assert.equal(vaEnMenu(['2026-12-01', '2027-01-01', '2027-02-01'], '2027-01-15', 3), true);
+  assert.equal(vaEnMenu(['2026-12-01', '2027-01-01', '2027-01-02'], '2027-01-15', 3), false);
 });
 
 test('una pieza que no existe detiene la publicación', () => {

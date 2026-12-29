@@ -20,6 +20,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { agendaActiva } from '../sitio/agenda.mjs';
 import { ALTO, ANCHO, ajustar, esc, lugar, tarjetaHtml } from './tarjeta.mjs';
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
@@ -214,7 +215,8 @@ export async function generar({ salida, cfg, datos, version = '' }) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const opcion = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
   const cfg = await leerConfig();
-  const version = process.env.GITHUB_SHA ?? '';
+  // También se publica cuando la agenda entra en el menú o sale de él.
+  const version = (process.env.GITHUB_SHA ?? '') + (!opcion('--datos') && await agendaActiva(cfg) ? '+agenda' : '');
   const datos = await leerDatos(cfg, opcion('--datos'));
 
   if (process.argv.includes('--comprobar')) {

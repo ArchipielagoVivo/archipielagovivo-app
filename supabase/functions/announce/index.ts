@@ -12,7 +12,8 @@
  *     verificadas con perfil en esa red.
  *  2. Correo periódico: cada newsletter_interval_days (14 por defecto)
  *     crea en Brevo un BORRADOR de campaña con las fichas verificadas desde
- *     el último envío y, si hay una nueva, la carta de Ajustes. No lo envía:
+ *     el último envío, las próximas actividades de la agenda y, si hay una
+ *     nueva, la carta de Ajustes. No lo envía:
  *     alguien lo revisa y lo envía desde Brevo. Desde el panel se puede ver y
  *     rehacer ese borrador mientras no se haya enviado.
  *
@@ -436,13 +437,14 @@ async function publishSocial() {
 type NewsletterMode = 'auto' | 'force' | 'preview' | 'redo';
 
 // Borrador anterior: la campaña a la que fueron las últimas fichas.
-async function lastCampaign(): Promise<{ id: number; status: string } | null> {
+async function lastCampaign(saved: number | null): Promise<{ id: number; status: string } | null> {
   const { data, error } = await db.from('announcements').select('results')
     .eq('channel', 'newsletter').eq('status', 'published')
     .not('results->>brevo_campaign_id', 'is', null)
     .order('published_at', { ascending: false }).limit(1).maybeSingle();
   if (error) throw error;
-  const id = Number(data?.results?.brevo_campaign_id);
+  // Un boletín solo con actividades no deja fichas: su número está en los ajustes.
+  const id = Number(saved ?? data?.results?.brevo_campaign_id);
   if (!id) return null;
   const res = await brevo(env('BREVO_API_KEY'), 'GET', `/emailCampaigns/${id}`);
   if (res.status === 404) return { id, status: 'deleted' };
@@ -476,7 +478,7 @@ async function buildNewsletter(
   const key = env('BREVO_API_KEY');
   let campaign: { id: number; status: string } | null = null;
   if (key && (mode === 'redo' || mode === 'preview')) {
-    campaign = await lastCampaign();
+    campaign = await lastCampaign(settings.newsletter_last_campaign_id);
     const reusable = !campaign || campaign.status === 'draft' || campaign.status === 'deleted';
     if (!reusable && mode === 'redo') {
       return { skipped: 'El último boletín ya se envió o está programado en Brevo: no se puede rehacer' };
@@ -498,13 +500,20 @@ async function buildNewsletter(
     if (be) throw be;
     rows.push(...(before ?? []));
   }
-  if (!rows.length) return { skipped: 'No hay fichas nuevas' };
+  // Actividades de las próximas semanas: hasta el boletín siguiente y dos más.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format(new Date());
+  const until = new Date(Date.now() + (intervalDays + 14) * 86400000).toISOString().slice(0, 10);
+  const { data: activities, error: ace } = await db.from('public_activities').select('*')
+    .eq('cancelled', false).gte('ends_on', today).lte('starts_on', until)
+    .order('starts_on').order('starts_at', { nullsFirst: true }).limit(12);
+  if (ace) throw ace;
+  if (!rows.length && !activities?.length) return { skipped: 'No hay fichas ni actividades nuevas' };
 
   const ids = rows.map((q) => q.item_id);
   const { data: entities, error: ee } = await db.from('public_items').select('*').in('id', ids).order('name');
   if (ee) throw ee;
   const { data: types } = await db.from('item_types').select('slug, label');
-  if (!entities?.length) return { skipped: 'Las fichas en cola ya no son públicas' };
+  if (!entities?.length && !activities?.length) return { skipped: 'Las fichas en cola ya no son públicas' };
 
   // La carta sale en un solo boletín: el primero que se prepara tras escribirla.
   const usedIn = settings.newsletter_intro_campaign_id;
@@ -518,7 +527,9 @@ async function buildNewsletter(
   const site = env('SITE_NAME', 'Archipiélago Vivo');
   const subject = intro && introSubject
     ? introSubject
-    : entities.length === 1
+    : !entities.length
+      ? `${site}: próximas actividades`
+      : entities.length === 1
       ? `${site}: damos la bienvenida a ${entities[0].name}`
       : `${site}: ${entities.length} nuevas incorporaciones al mapa`;
 
@@ -537,6 +548,8 @@ async function buildNewsletter(
     supabaseUrl: env('SUPABASE_URL'),
     intro,
     entities,
+    activities: activities ?? [],
+    agendaUrl: `${env('SITE_URL', 'https://archipielagovivo.org').replace(/\/+$/, '')}/agenda.html`,
     // deno-lint-ignore no-explicit-any
     typeLabel: Object.fromEntries((types ?? []).map((t: any) => [t.slug, t.label]))
   });
@@ -575,6 +588,7 @@ async function buildNewsletter(
   if (ae) throw ae;
   const { error: ue } = await db.from('settings').update({
     newsletter_last_sent_at: now,
+    newsletter_last_campaign_id: id,
     ...(intro ? { newsletter_intro_campaign_id: id } : {})
   }).eq('id', true);
   if (ue) throw ue;

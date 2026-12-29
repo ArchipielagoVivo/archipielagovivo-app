@@ -69,7 +69,37 @@ export type NewsletterInput = {
   // deno-lint-ignore no-explicit-any
   entities: Record<string, any>[];
   typeLabel: Record<string, string>;
+  // Próximas de la agenda (public_activities), ya ordenadas.
+  // deno-lint-ignore no-explicit-any
+  activities?: Record<string, any>[];
+  agendaUrl?: string;
 };
+
+// Las fechas son días de Canarias: en UTC no cambian.
+const DAY = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const SHORT = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+// deno-lint-ignore no-explicit-any
+export function activityWhen(a: Record<string, any>): string {
+  const date = (d: string) => new Date(d + 'T00:00:00Z');
+  const time = (t: string) => t.slice(0, 5);
+  const next = (date(a.ends_on).getTime() - date(a.starts_on).getTime()) / 86400000;
+  // De noche a la madrugada siguiente es un solo día.
+  const one = next === 0 || (next === 1 && a.starts_at && a.ends_at && time(a.ends_at) <= time(a.starts_at));
+  const day = one ? DAY.format(date(a.starts_on)) : `del ${SHORT.format(date(a.starts_on))} al ${SHORT.format(date(a.ends_on))}`;
+  const hours = !a.starts_at ? '' : a.ends_at ? `, de ${time(a.starts_at)} a ${time(a.ends_at)}` : `, a las ${time(a.starts_at)}`;
+  return day.charAt(0).toUpperCase() + day.slice(1) + hours;
+}
+
+function agenda(n: NewsletterInput, first: boolean): string {
+  if (!n.activities?.length || !n.agendaUrl) return '';
+  return `<h2 style="margin:${first ? '0' : '32px'} 0 16px;font-size:19px;line-height:1.3">Próximas actividades</h2>
+${n.activities.map((a) => {
+    const place = a.mode === 'online' ? 'En línea' : [a.locality, a.area].filter(Boolean).join(', ');
+    return `<p style="margin:0 0 16px"><a href="${escapeHtml(n.agendaUrl)}#actividad-${escapeHtml(a.id)}" style="${LINK}">${escapeHtml(a.title)}</a><br>
+${escapeHtml(activityWhen(a))}<br><span style="color:#5f665f;font-size:14px">${escapeHtml([place, a.item_name].filter(Boolean).join(' · '))}</span></p>`;
+  }).join('\n')}
+<p style="margin:0 0 20px"><a href="${escapeHtml(n.agendaUrl)}" style="${LINK}">Ver toda la agenda</a></p>`;
+}
 
 // deno-lint-ignore no-explicit-any
 function entityCard(e: Record<string, any>, n: NewsletterInput): string {
@@ -119,9 +149,10 @@ export function newsletterHtml(n: NewsletterInput): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px"><tr><td align="left" style="font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#1d2b2f">
 <p style="margin:0 0 24px;padding:0 0 16px;border-bottom:3px solid #0f5c6e;font-size:22px;font-weight:700"><a href="${escapeHtml(n.siteUrl)}" style="color:#0f5c6e;text-decoration:none">${escapeHtml(n.site)}</a></p>
 ${letter}
-<h2 style="margin:${letter ? '32px' : '0'} 0 8px;font-size:19px;line-height:1.3">${n.intro ? 'En el mapa' : 'Nuevas incorporaciones al mapa'}</h2>
+${count ? `<h2 style="margin:${letter ? '32px' : '0'} 0 8px;font-size:19px;line-height:1.3">${n.intro ? 'En el mapa' : 'Nuevas incorporaciones al mapa'}</h2>
 <p style="margin:0 0 20px">${lead}</p>
-${n.entities.map((e) => entityCard(e, n)).join('\n')}
+${n.entities.map((e) => entityCard(e, n)).join('\n')}` : ''}
+${agenda(n, !letter && !count)}
 ${footer(n)}
 </td></tr></table>
 </td></tr></table>

@@ -3,21 +3,47 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+
   <title>Agenda | Archipiélago Vivo</title>
-  <!-- La agenda está retirada hasta que tenga actividades. Esta página mantiene vivos los
-       enlaces antiguos. Para reponerla, basta con revertir el cambio que la retiró. -->
+  <meta name="description" content="Talleres, encuentros, charlas y otras actividades de las entidades de Archipiélago Vivo, por isla y tema." />
+  <!-- sitio:sin-agenda -->
   <meta name="robots" content="noindex" />
-  <script>
-    location.replace("/");
-  </script>
-  <noscript><meta http-equiv="refresh" content="0; url=/" /></noscript>
-  <link rel="stylesheet" href="styles.css" />
+  <!-- sitio:fin -->
+  <link rel="canonical" href="https://archipielagovivo.org/agenda.html" />
+
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#ffffff" />
+  <script src="/analytics.js" defer></script>
+
+  <link rel="stylesheet" href="/sitio/sitio.css" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/agenda/agenda.css" />
 </head>
+
 <body>
-  <main class="section">
-    <div class="container narrow">
-      <p>La agenda no está disponible por ahora. Sigue en <a href="/">archipielagovivo.org</a>.</p>
-    </div>
+  <!-- sitio:cabecera -->
+
+  <main>
+    <section class="section">
+      <div class="container">
+        <div class="ag-head">
+          <h1>Agenda</h1>
+          <p>Lo que organizan las entidades de Archipiélago Vivo.</p>
+        </div>
+        <div id="agenda"><p>Cargando…</p>
+          <noscript>Para ver la agenda hace falta activar JavaScript.</noscript>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- sitio:pie -->
+  <script src="/config/site.js"></script>
+  <script src="/agenda/comun.js"></script>
+  <script type="module" src="/agenda/agenda.js"></script>
 </body>
 </html>

@@ -247,6 +247,20 @@
       '<a class="mv-claim-delete" href="' + esc(url + '&para=eliminar') + '">Eliminarla</a></section>';
   };
 
+  // Próximas actividades de cada entidad, de la agenda. Llegan aparte: si fallan,
+  // la ficha se ve igual.
+  const activities = new Map();
+  const agendaHtml = function (e) {
+    const own = activities.get(e.id) || [];
+    if (!own.length) return '';
+    const page = '../agenda.html';
+    return '<h4>Próximas actividades</h4><ul class="mv-agenda">' + own.slice(0, 3).map(function (a) {
+      return '<li><a href="' + page + '#actividad-' + a.id + '">' + esc(a.title) + '</a>' +
+        (a.cancelled ? ' <strong>(cancelada)</strong>' : '') + '<br>' + esc(window.AVAgenda.when(a)) + '</li>';
+    }).join('') + '</ul>' +
+      (own.length > 3 ? '<p><a href="' + page + '">Y ' + (own.length - 3) + ' más en la agenda</a></p>' : '');
+  };
+
   const cardHtml = function (e) {
     const t = types[e.type] || { fields: [], label: '' };
     const data = e.data || {};
@@ -298,6 +312,7 @@
       '<p class="mv-meta"><em>' + esc((t.icon ? t.icon + ' ' : '') + t.label) + '</em></p>' +
       (place ? '<p class="mv-meta">📍 ' + esc(place) + '</p>' : '') +
       (team ? teamNote(e) : '') +
+      agendaHtml(e) +
       sections.map(function (s) {
         return (s.name ? '<h4>' + esc(s.name) + '</h4>' : '') + s.rows.join('');
       }).join('') +
@@ -549,6 +564,14 @@
       rest('public_items?select=*&order=name')
     ]).then(function (r) { return { types: r[0], items: r[1] }; });
   };
+
+  if (!mapCfg.dataUrl && !embedded && window.AVAgenda) {
+    rest('public_activities?select=id,item_id,title,starts_on,starts_at,ends_on,ends_at,cancelled&ends_on=gte.' +
+      window.AVAgenda.today() + '&order=starts_on,starts_at.nullsfirst').then(function (rows) {
+      rows.forEach(function (a) { activities.set(a.item_id, (activities.get(a.item_id) || []).concat(a)); });
+      if (selected && activities.has(selected.e.id)) paintCard();
+    }).catch(function () {});
+  }
 
   const all = [];
   let shown = [];

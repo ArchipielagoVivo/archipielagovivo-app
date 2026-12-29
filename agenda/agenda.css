@@ -1,0 +1,72 @@
+/* ARCHIPIÉLAGO VIVO · AGENDA. Colores y letra: sitio/sitio.css. */
+.ag-head { margin-bottom: 1.5rem; }
+.ag-head h1 { margin-bottom: .75rem; }
+.ag-head p { margin: 0; color: var(--color-muted); }
+#agenda button, #agenda select { font: inherit; }
+#agenda a { color: var(--color-primary-dark); }
+.ag-bar { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin-bottom: 2rem; }
+.ag-bar label { display: grid; gap: .25rem; font-weight: 650; font-size: .95rem; }
+.ag-bar select { min-height: 44px; min-width: 11rem; max-width: 100%; padding: 0 .7rem; border: 1px solid var(--color-border); border-radius: .6rem; background: #fff; color: inherit; }
+.ag-views { display: flex; margin-left: auto; border: 1px solid var(--color-primary-dark); border-radius: 999px; overflow: hidden; }
+.ag-views button { min-height: 42px; padding: 0 1.1rem; border: 0; background: #fff; color: var(--color-primary-dark); font-weight: 650; cursor: pointer; }
+.ag-views button[aria-pressed="true"] { background: var(--color-primary-dark); color: #fff; }
+#agenda .ag-views button:focus-visible { outline-offset: -5px; }
+#agenda .ag-views button[aria-pressed="true"]:focus-visible { outline-color: #fff; }
+
+.ag-month { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; margin: 2.25rem 0 .25rem; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
+.ag-bar + section .ag-month { margin-top: 0; }
+.ag-card { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: 0 1.25rem; padding: 1.5rem 0; border-bottom: 1px solid var(--color-border); scroll-margin-top: 90px; }
+.ag-card:focus { outline: none; }
+.ag-card:target, .ag-card:focus-visible { background: var(--color-soft); box-shadow: 0 0 0 1rem var(--color-soft); }
+.ag-day { display: grid; align-content: start; justify-items: center; margin: 0; color: var(--color-muted); font-size: .85rem; line-height: 1.3; }
+.ag-day strong { color: var(--color-primary-dark); font-size: 2.1rem; line-height: 1.05; letter-spacing: -.03em; }
+.ag-body > * { margin: 0 0 .3rem; }
+.ag-body h3 { font-size: 1.3rem; line-height: 1.25; overflow-wrap: anywhere; }
+.ag-when { font-weight: 650; }
+.ag-meta { color: var(--color-muted); }
+.ag-off { display: inline-block; padding: 0 .5rem; border-radius: .4rem; background: #fde7e5; color: #8c1d18; font-size: .95rem; }
+.is-cancelled .ag-title, .is-cancelled .ag-when { text-decoration: line-through; color: var(--color-muted); }
+.ag-card details { margin: .5rem 0; }
+.ag-card summary { width: fit-content; padding: .3rem 0; color: var(--color-primary-dark); font-weight: 650; cursor: pointer; }
+.ag-card details img { display: block; max-width: 100%; max-height: 30rem; margin: .5rem 0 1rem; border-radius: .6rem; }
+.ag-text { margin: .25rem 0; max-width: 65ch; white-space: pre-line; overflow-wrap: anywhere; }
+.ag-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; }
+.ag-links a, .ag-links button, .ag-link { padding: .4rem 0; border: 0; background: none; color: var(--color-primary-dark); font-size: 1rem; font-weight: 500; letter-spacing: 0; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.ag-links .ag-main { font-weight: 700; }
+
+.ag-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
+.ag-cal-head h2 { margin: 0; font-size: 1.5rem; letter-spacing: -.02em; }
+.ag-cal-head button { width: 44px; height: 44px; border: 1px solid var(--color-border); border-radius: 50%; background: #fff; color: var(--color-primary-dark); cursor: pointer; }
+.ag-cal-head button:disabled { opacity: .35; cursor: default; }
+.ag-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: solid var(--color-border); border-width: 1px 0 0 1px; }
+.ag-week { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: .35rem 0; border: solid var(--color-border); border-width: 0 1px 1px 0; color: var(--color-muted); font-size: .85rem; text-align: center; }
+.ag-cell { display: flex; flex-direction: column; gap: .2rem; min-height: 6.2rem; min-width: 0; padding: .35rem; border: solid var(--color-border); border-width: 0 1px 1px 0; border-radius: 0; background: #fff; color: var(--color-muted); text-align: left; }
+.ag-cell.is-blank { background: var(--color-soft); }
+.ag-cell.has { background: var(--color-primary); color: var(--color-text); cursor: pointer; }
+.ag-cell.has:hover { background: #c2dfe5; }
+.ag-cell[aria-pressed="true"], .ag-cell[aria-pressed="true"]:hover { background: var(--color-primary-dark); color: #fff; }
+#agenda .ag-cell:focus-visible { outline-offset: -3px; }
+.is-today .ag-n { width: 1.7em; border-radius: 1em; background: var(--color-text); color: #fff; text-align: center; font-weight: 700; }
+.ag-names { display: grid; gap: .15rem; font-size: .82rem; line-height: 1.25; }
+.ag-names > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.ag-names .off { text-decoration: line-through; }
+.ag-names .more { font-weight: 650; }
+.ag-dot { display: none; }
+.ag-empty { padding: 1.5rem 0; color: var(--color-muted); }
+.ag-none { padding: clamp(1.25rem, 4vw, 2.25rem); border-radius: var(--radius); background: var(--color-primary); }
+.ag-none h2 { font-size: 1.5rem; margin-bottom: .5rem; }
+.ag-none p, .ag-invite p { margin: 0; }
+.ag-invite { margin-top: 2.5rem; }
+
+@media (max-width: 640px) {
+  .ag-bar label { flex: 1 1 8rem; }
+  .ag-bar select { width: 100%; min-width: 0; }
+  .ag-views { width: 100%; margin: 0; }
+  .ag-views button { flex: 1; }
+  .ag-card { grid-template-columns: 2.9rem minmax(0, 1fr); gap: 0 .9rem; }
+  .ag-day strong { font-size: 1.7rem; }
+  .ag-cell { min-height: 3.4rem; align-items: center; padding: .3rem 0; }
+  .ag-names { display: none; }
+  .ag-dot { display: block; min-width: 1.4em; border-radius: 1em; background: var(--color-primary-dark); color: #fff; font-size: .8rem; font-weight: 700; text-align: center; }
+  .ag-cell[aria-pressed="true"] .ag-dot { background: #fff; color: var(--color-primary-dark); }
+}

@@ -1,0 +1,61 @@
+/*
+ * ARCHIPIÉLAGO VIVO · AGENDA · Cómo se escribe una actividad
+ * Fecha, lugar, coste y modalidad en palabras. Lo usan la agenda, el mapa,
+ * mi-ficha/ y el panel. Las fechas y horas son las de Canarias, tal como se
+ * guardan: «2027-02-01» y «10:00». Devuelve texto sin escapar, salvo contactHtml.
+ */
+window.AVAgenda = (() => {
+  'use strict';
+
+  const cfg = window.MAPA_CONFIG || {};
+  const zone = (cfg.agenda || {}).timeZone || 'Atlantic/Canary';
+  const locale = cfg.locale || 'es';
+  // Se trabaja en UTC para que la zona de quien mira no cambie el día.
+  const date = (d) => new Date(d + 'T00:00:00Z');
+  const fmt = (options) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options });
+  const long = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
+  const dayMonth = fmt({ day: 'numeric', month: 'long' });
+
+  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const time = (t) => (t ? String(t).slice(0, 5) : '');
+  const addDays = (d, n) => new Date(date(d).getTime() + n * 86400000).toISOString().slice(0, 10);
+  const lastDay = (a) => a.ends_on || a.starts_on;
+  // Empieza por la noche y acaba de madrugada: cuenta como un solo día.
+  const overnight = (a) => Boolean(a.starts_at && a.ends_at) && lastDay(a) === addDays(a.starts_on, 1) && time(a.ends_at) <= time(a.starts_at);
+  const several = (a) => lastDay(a) !== a.starts_on && !overnight(a);
+  const year = (d) => (d.slice(0, 4) === today().slice(0, 4) ? '' : ' de ' + d.slice(0, 4));
+
+  function hours(a) {
+    if (!a.starts_at) return '';
+    return a.ends_at ? `de ${time(a.starts_at)} a ${time(a.ends_at)}` : `a las ${time(a.starts_at)}`;
+  }
+  function when(a) {
+    const end = lastDay(a);
+    const days = several(a)
+      ? `Del ${a.starts_on.slice(0, 7) === end.slice(0, 7) ? date(a.starts_on).getUTCDate() : dayMonth.format(date(a.starts_on)) + (a.starts_on.slice(0, 4) === end.slice(0, 4) ? '' : year(a.starts_on))} al ${dayMonth.format(date(end))}${year(end)}`
+      : long.format(date(a.starts_on)).replace(/^./, (c) => c.toUpperCase()) + year(a.starts_on);
+    return [days, hours(a)].filter(Boolean).join(', ');
+  }
+
+  const MODES = { in_person: 'Presencial', online: 'En línea', hybrid: 'Híbrida' };
+  const COSTS = { free: 'Gratis', donation: 'Aportación voluntaria', paid: 'De pago' };
+  const cost = (a) => (a.cost === 'paid' ? a.price || COSTS.paid : COSTS[a.cost] || '');
+  // De public_activities (area, locality) o de my_activities (location: «Isla > Municipio»).
+  const town = (a) => (a.location ? String(a.location).split(' > ').reverse().join(', ') : [a.locality, a.area].filter(Boolean).join(', '));
+  function where(a) {
+    if (a.mode === 'online') return MODES.online;
+    return [a.address, town(a)].filter(Boolean).join(', ') + (a.mode === 'hybrid' ? ' · También en línea' : '');
+  }
+
+  // Contacto público, en HTML: correo, teléfono, enlace o, si no se reconoce, texto.
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function contactHtml(value) {
+    const v = String(value || '').trim();
+    if (/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(v)) return `<a href="mailto:${esc(v)}">${esc(v)}</a>`;
+    if (/^\+?[\d\s.-]{9,20}$/.test(v)) return `<a href="tel:${esc(v.replace(/[^\d+]/g, ''))}">${esc(v)}</a>`;
+    if (/^https?:\/\/\S+$/i.test(v)) return `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https?:\/\/(www\.)?|\/$/gi, ''))}</a>`;
+    return esc(v);
+  }
+
+  return { contactHtml, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
+})();
