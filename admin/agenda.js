@@ -9,7 +9,7 @@ import { renderChanges } from '../mi-ficha/changes.js';
 const A = window.AVAgenda;
 
 // Los datos de una actividad, en el orden y con los nombres en que se comparan.
-const FIELDS = [['title', 'Título'], ['when', 'Cuándo'], ['mode', 'Modalidad'], ['place', 'Lugar'], ['join_url', 'Videoconferencia'],
+const FIELDS = [['title', 'Título'], ['when', 'Cuándo'], ['mode', 'Modalidad'], ['place', 'Lugar'], ['point', 'Punto en el mapa'], ['join_url', 'Videoconferencia'],
   ['cost', 'Coste'], ['topic', 'Tema'], ['url', 'Página web del evento'], ['contact', 'Contacto público'], ['description', 'Descripción']].map(([key, label]) => ({ key, label }));
 
 export function initAgenda({ sb, cfg, esc, flash, bucket, open }) {
@@ -32,6 +32,7 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, open }) {
 
   const values = (a) => ({
     title: a.title, when: A.when(a), mode: A.MODES[a.mode], place: [a.address, a.location && A.town(a)].filter(Boolean).join(', '),
+    point: a.mode !== 'online' && typeof a.lat === 'number' ? A.mapUrl(a) : '',
     join_url: a.mode === 'in_person' ? '' : a.join_url || 'Se da al apuntarse', contact: a.contact, cost: A.cost(a), topic: a.topic, url: a.url, description: a.description
   });
   const changesOf = (a) => {

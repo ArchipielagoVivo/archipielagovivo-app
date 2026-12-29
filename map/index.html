@@ -31,6 +31,12 @@
   <main class="mv-stage">
     <div id="map" role="region" aria-label="Mapa"></div>
     <a id="mv-add" class="mv-add" href="../inscripcion/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Añadir ficha</a>
+    <button type="button" id="mv-add-activity" class="mv-add mv-add-activity" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Añadir actividad</button>
+    <div id="mv-pick" class="mv-pick" role="group" aria-label="Marcar dónde será la actividad" hidden>
+      <p id="mv-pick-text" tabindex="-1">Toquen el sitio donde será la actividad. Pueden acercar el mapa antes; luego se puede corregir.</p>
+      <button type="button" id="mv-pick-center" class="mv-link">Usar el centro del mapa</button>
+      <button type="button" id="mv-pick-cancel" class="mv-link">Cancelar</button>
+    </div>
     <section id="mv-filters" class="mv-filters" aria-label="Filtros" hidden>
       <div id="mv-filter-groups"></div>
       <div class="mv-filters-foot">

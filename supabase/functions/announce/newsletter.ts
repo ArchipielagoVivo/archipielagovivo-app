@@ -94,7 +94,7 @@ function agenda(n: NewsletterInput, first: boolean): string {
   if (!n.activities?.length || !n.agendaUrl) return '';
   return `<h2 style="margin:${first ? '0' : '32px'} 0 16px;font-size:19px;line-height:1.3">Próximas actividades</h2>
 ${n.activities.map((a) => {
-    const place = a.mode === 'online' ? 'En línea' : [a.locality, a.area].filter(Boolean).join(', ');
+    const place = a.mode === 'online' ? 'Online' : [a.locality, a.area].filter(Boolean).join(', ');
     return `<p style="margin:0 0 16px"><a href="${escapeHtml(n.agendaUrl)}#actividad-${escapeHtml(a.id)}" style="${LINK}">${escapeHtml(a.title)}</a><br>
 ${escapeHtml(activityWhen(a))}<br><span style="color:#5f665f;font-size:14px">${escapeHtml([place, a.item_name].filter(Boolean).join(' · '))}</span></p>`;
   }).join('\n')}

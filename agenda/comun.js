@@ -37,15 +37,19 @@ window.AVAgenda = (() => {
     return [days, hours(a)].filter(Boolean).join(', ');
   }
 
-  const MODES = { in_person: 'Presencial', online: 'En línea', hybrid: 'Híbrida' };
+  const MODES = { in_person: 'Presencial', online: 'Online', hybrid: 'Híbrida' };
   const COSTS = { free: 'Gratis', donation: 'Aportación voluntaria', paid: 'De pago' };
   const cost = (a) => (a.cost === 'paid' ? a.price || COSTS.paid : COSTS[a.cost] || '');
   // De public_activities (area, locality) o de my_activities (location: «Isla > Municipio»).
   const town = (a) => (a.location ? String(a.location).split(' > ').reverse().join(', ') : [a.locality, a.area].filter(Boolean).join(', '));
   function where(a) {
     if (a.mode === 'online') return MODES.online;
-    return [a.address, town(a)].filter(Boolean).join(', ') + (a.mode === 'hybrid' ? ' · También en línea' : '');
+    return [a.address, town(a)].filter(Boolean).join(', ') + (a.mode === 'hybrid' ? ' · También online' : '');
   }
+
+  // El punto exacto, si lo hay; si no, se busca la dirección.
+  const mapUrl = (a) => (typeof a.lat === 'number' ? `https://www.openstreetmap.org/?mlat=${a.lat}&mlon=${a.lon}#map=17/${a.lat}/${a.lon}`
+    : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent([a.address, town(a)].filter(Boolean).join(', ')));
 
   // Contacto público, en HTML: correo, teléfono, enlace o, si no se reconoce, texto.
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -57,5 +61,5 @@ window.AVAgenda = (() => {
     return esc(v);
   }
 
-  return { contactHtml, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
+  return { contactHtml, mapUrl, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
 })();

@@ -4,6 +4,8 @@
  * aprueba en el panel. Quién puede y qué se admite lo decide la base de datos
  * (my_activities y save_activity, migración de la agenda), no esta página.
  */
+import { placeAt } from '../agenda/punto.js';
+
 const A = window.AVAgenda;
 const LIMIT = 1.9 * 1024 * 1024;      // el almacén admite 2 MB
 
@@ -76,14 +78,16 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
   const radios = (name, title, options, value) => `<fieldset class="av-field"><legend>${title}</legend><div class="mf-radios">${options.map(([v, text]) =>
     `<label class="av-option"><input type="radio" name="${name}" value="${v}"${v === value ? ' checked' : ''}> ${text}</label>`).join('')}</div></fieldset>`;
 
-  // a: la que se cambia o se copia; copy: es una nueva a partir de otra.
-  async function form(a = null, copy = false) {
+  // a: la que se cambia o se copia; copy: es una nueva a partir de otra;
+  // at: [lat, lon] marcado en el mapa de la web para una nueva.
+  async function form(a = null, copy = false, at = null) {
     if (!locations) {
       const { data, error } = await sb.from('locations').select('label,area,locality,level');
       if (error) { list('No se ha podido abrir el formulario. Vuelve a probar en un momento.'); return; }
       locations = data;
     }
     const v = a ? shown(a) : { mode: 'in_person', cost: 'free' };
+    if (at) Object.assign(v, { lat: at[0], lon: at[1], location: (await placeAt(at[0], at[1], locations))?.label });
     const words = window.AVPlace.words();
     const topics = [...new Set([...(cfg.agenda.topics || []), ...(v.topic ? [v.topic] : [])])];
     const url = 'type="url" inputmode="url" maxlength="500" placeholder="https://"';
@@ -104,6 +108,13 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
           <div class="av-field" id="ac-town-box"><label for="ac-town">${esc(words.locality)}</label><select id="ac-town"></select></div></div>
         <input type="hidden" name="location" value="${esc(v.location ?? '')}">
         ${field('address', 'Dirección', input('address', v.address, 'type="text" maxlength="200" aria-describedby="ac-address-help"'), 'Todo el mundo la verá en la agenda. Si no quieres publicarla, pon un punto de encuentro o «se dirá al apuntarse».')}
+        <div class="av-field av-point"><p class="av-point-title">Punto en el mapa (opcional)</p>
+          <p class="av-help">También es público. Al marcarlo se ponen solas la isla y el municipio.</p>
+          <div class="av-point-map" id="ac-point" role="group" aria-label="Mapa para marcar el punto"></div>
+          <p class="av-help" id="ac-point-status" role="status"></p>
+          <div class="av-point-actions"><button type="button" class="av-link-button" id="ac-point-mark">Marcar el centro del mapa</button>
+            <button type="button" class="av-link-button" id="ac-point-clear" hidden>Quitar el punto</button></div>
+          <input type="hidden" name="point" value="${typeof v.lat === 'number' ? v.lat + ',' + v.lon : ''}"></div>
       </div>
       <div id="ac-join">${radios('join', 'Enlace de videoconferencia', [['later', 'Se da al apuntarse'], ['public', 'Mostrarlo en la agenda']], v.join_url ? 'public' : 'later')}
         <div id="ac-join-url">${field('join_url', 'Enlace', input('join_url', v.join_url, url + ' aria-describedby="ac-join_url-help"'), 'Cualquiera que vea la agenda podrá entrar.')}</div></div>
@@ -122,6 +133,22 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
     window.AVPlace.connect({
       area: $('#ac-area'), town: $('#ac-town'), townBox: $('#ac-town-box'), input: f.elements.location,
       locations, valueOf: (l) => l.label, placeholder: 'Elige una opción…'
+    });
+    // Si se elige otro sitio a mano, el punto anterior deja de valer; si es el
+    // punto el que cambia el sitio, no.
+    let chosen = 0;
+    for (const s of ['#ac-area', '#ac-town']) $(s).addEventListener('change', () => { chosen++; });
+    window.AVPoint.connect({
+      box: $('#ac-point'), input: f.elements.point, status: $('#ac-point-status'), mark: $('#ac-point-mark'), clear: $('#ac-point-clear'), radius: 40,
+      place: () => ({ ...locations.find((l) => l.label === f.elements.location.value), label: String(chosen) }),
+      onChange: async (lat, lon) => {
+        const point = f.elements.point.value;
+        const row = lat === null ? null : await placeAt(lat, lon, locations);
+        if (!row || !f.isConnected || f.elements.point.value !== point) return;
+        f.elements.location.value = row.label;
+        f.elements.location.dispatchEvent(new Event('av-sync'));
+        $('#ac-area').removeAttribute('aria-invalid');
+      }
     });
     // Al copiar, la imagen no se comparte: si se borra una actividad, se borra la suya.
     let img = copy ? null : v.img;
@@ -192,6 +219,7 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
         const payload = Object.fromEntries(['title', 'description', 'topic', 'starts_on', 'starts_at', 'ends_on', 'ends_at', 'mode',
           'location', 'address', 'join_url', 'cost', 'price', 'url', 'contact'].map((k) => [k, e[k].value]));
         if (e.join.value === 'later') payload.join_url = '';
+        [payload.lat, payload.lon] = e.point.value ? e.point.value.split(',') : ['', ''];
         payload.img = uploaded || img;
         const { data, error } = await sb.rpc('save_activity', { p_item: item.id, p_id: a && !copy ? a.id : null, payload });
         if (error) throw new Error(error.message || 'No se ha podido guardar.');
@@ -261,5 +289,5 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
     }
   });
 
-  return { load, reason, upcoming, open: (it) => { item = it; list(); } };
+  return { load, reason, upcoming, open: (it, at = null) => { item = it; if (at) form(null, false, at); else list(); } };
 }

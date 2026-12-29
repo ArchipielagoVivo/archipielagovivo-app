@@ -21,8 +21,8 @@ test('las fechas se leen bien', () => {
 
 test('lugar y coste', () => {
   assert.equal(A.where(base), 'Plaza 1, Teguise, Lanzarote');
-  assert.equal(A.where({ mode: 'hybrid', address: 'Plaza 1', location: 'Lanzarote > Teguise' }), 'Plaza 1, Teguise, Lanzarote · También en línea');
-  assert.equal(A.where({ mode: 'online' }), 'En línea');
+  assert.equal(A.where({ mode: 'hybrid', address: 'Plaza 1', location: 'Lanzarote > Teguise' }), 'Plaza 1, Teguise, Lanzarote · También online');
+  assert.equal(A.where({ mode: 'online' }), 'Online');
   assert.equal(A.cost({ cost: 'paid', price: '5 €' }), '5 €');
   assert.equal(A.cost({ cost: 'donation' }), 'Aportación voluntaria');
 });
