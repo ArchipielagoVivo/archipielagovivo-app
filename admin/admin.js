@@ -61,13 +61,13 @@ const imageUrl = (img) => {
 // Solo lo que se le preguntó: lo que no consta no sale (salvo publicar),
 // YouTube y TV solo con vídeo y WhatsApp solo si lo dio en su día.
 const PERMIT_SAYS = {
-  publication: { yes: 'Se puede publicar en el mapa.', no: 'No quiere salir en el mapa.', withdrawn: 'Retiró el permiso para salir en el mapa.', none: 'No consta permiso para publicarla en el mapa.' },
-  contact: { yes: 'Se le puede escribir si hay dudas.', no: 'No quiere que le escriban con dudas.', withdrawn: 'Ya no quiere que le escriban con dudas.' },
-  newsletter: { yes: 'Recibe las novedades por correo.', no: 'No pidió recibir las novedades por correo.', withdrawn: 'Se dio de baja de las novedades.' },
-  telegram: { yes: 'Pidió entrar en la comunidad de Telegram.', no: 'No pidió entrar en Telegram.', withdrawn: 'Ya no quiere estar en Telegram.' },
+  publication: { yes: 'Se puede publicar en el mapa.', no: 'No marcó el permiso para salir en el mapa: no se puede publicar.', withdrawn: 'Retiró el permiso para salir en el mapa.', none: 'No consta permiso para publicarla en el mapa.' },
+  contact: { yes: 'Se le puede escribir si hay dudas.', no: 'No marcó que le escriban si hay dudas: sin permiso para escribirle.', withdrawn: 'Ya no quiere que le escriban con dudas.' },
+  newsletter: { yes: 'Recibe las novedades por correo.', no: 'No marcó recibir las novedades por correo: no se le mandan.', withdrawn: 'Se dio de baja de las novedades.' },
+  telegram: { yes: 'Pidió entrar en la comunidad de Telegram.', no: 'No marcó entrar en la comunidad de Telegram: no se le invita.', withdrawn: 'Ya no quiere estar en Telegram.' },
   whatsapp: { yes: 'Pidió entrar en la comunidad de WhatsApp (la antigua).', withdrawn: 'Retiró el permiso para WhatsApp.' },
-  youtube: { yes: 'Se puede subir una copia de su vídeo a YouTube.', no: 'No quiere su vídeo en YouTube.', withdrawn: 'Retiró el permiso para YouTube.' },
-  tv: { yes: 'Su vídeo puede salir en Archipiélago Vivo TV.', no: 'No quiere su vídeo en Archipiélago Vivo TV.', withdrawn: 'Retiró el permiso para la TV.' }
+  youtube: { yes: 'Se puede subir una copia de su vídeo a YouTube.', no: 'No marcó subir su vídeo a YouTube: no se sube.', withdrawn: 'Retiró el permiso para YouTube.' },
+  tv: { yes: 'Su vídeo puede salir en Archipiélago Vivo TV.', no: 'No marcó poner su vídeo en Archipiélago Vivo TV: no sale.', withdrawn: 'Retiró el permiso para la TV.' }
 };
 function permitFacts(item) {
   const title = item.source === 'team' ? 'Permisos (ficha añadida por el equipo)'
