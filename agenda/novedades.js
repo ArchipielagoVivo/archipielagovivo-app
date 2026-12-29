@@ -14,6 +14,15 @@ export async function followInfo(sb) {
   return new Map(error ? [] : data.map((r) => [r.id, r]));
 }
 
+/** Qué tal fue, según quienes la seguían. Es privado. */
+export function feedbackHtml(esc, info) {
+  const b = info?.feedback;
+  if (!b) return '';
+  const went = [b.yes && (b.yes === 1 ? '1 persona dice que fue' : `${b.yes} personas dicen que fueron`), b.no && (b.no === 1 ? '1 no pudo ir' : `${b.no} no pudieron ir`)].filter(Boolean).join(' y ');
+  return `<div class="ac-feedback"><p><strong>Qué tal fue:</strong> ${went}.${b.rated ? ` Nota media: ${String(b.average).replace('.', ',')} de 5 (${b.rated === 1 ? '1 valoración' : `${b.rated} valoraciones`}).` : ''} <small>Solo lo ven quien organiza y el equipo.</small></p>
+    ${b.comments.length ? `<details><summary>Comentarios (${b.comments.length})</summary><ul>${b.comments.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}</div>`;
+}
+
 /** El añadido que reciben solo quienes la siguen, igual aquí que al cancelar o aplazar. */
 export const extraField = (id) => `<div class="av-field ac-extra"><label for="${id}">Solo para quienes la siguen (opcional)</label>
   <p class="av-help" id="${id}-help">Por ejemplo, un teléfono o el enlace a un grupo. No sale en la web ni en el grupo de Telegram, pero cualquiera puede seguir la actividad y recibirlo.</p>

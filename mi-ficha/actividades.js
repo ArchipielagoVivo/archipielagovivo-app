@@ -6,7 +6,7 @@
  */
 import { initActivityForm } from '../agenda/formulario.js';
 import { clearNotice, setNotice } from '../agenda/aviso.js';
-import { afterSave, followInfo, followersText, sendNews } from '../agenda/novedades.js';
+import { afterSave, feedbackHtml, followInfo, followersText, sendNews } from '../agenda/novedades.js';
 
 const A = window.AVAgenda;
 
@@ -49,10 +49,11 @@ export function initActivities({ sb, cfg, esc, view, bar }) {
       <p><strong>${esc(A.when(a))}</strong><br>${esc(A.where(a))}</p>
       <p class="mf-state">${esc(state(a))}</p>
       ${followers(a) ? `<p>${followersText(followers(a))}</p>` : ''}
+      ${feedbackHtml(esc, follows.get(a.id))}
       ${a.review_note ? `<p>Nota del equipo: ${esc(a.review_note)}</p>` : ''}
       <p class="mf-actions">${button('editar', 'Cambiar')}
         ${button('repetir', 'Copiar en otra fecha')}
-        ${a.status === 'published' && follows.has(a.id) ? button('novedad', 'Mandar una novedad') : ''}
+        ${a.status === 'published' && follows.get(a.id)?.open ? button('novedad', 'Mandar una novedad') : ''}
         ${a.status === 'published' && !a.past ? button('avisar', a.cancelled ? 'Cambiar el aviso' : 'Cancelar o aplazar') + (a.cancelled ? button('reanudar', 'Quitar el aviso') : '') : ''}
         ${a.status === 'published' ? `<a href="/agenda.html#actividad-${a.id}">Ver en la agenda</a>` : ''}
         ${button('borrar', 'Borrar')}</p></li>`;

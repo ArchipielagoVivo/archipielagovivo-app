@@ -227,6 +227,12 @@ equipo mandan novedades desde «Mandar una novedad» (migración `20261229190000
   «Ver evento» y «Dejar de seguir» son solo de ese.
 - **En el bot:** `/mis_eventos` enseña los próximos, con los aplazados, y en
   «Pasados», los del último mes. `/parar` los deja todos. En los grupos no contesta.
+- **Qué tal fue** (migración `20261229193000_agenda_valorar.sql`): al día siguiente
+  de terminar, desde las 10:00, el bot pregunta a quienes la seguían si fueron. Si
+  fueron, de 1 a 5 estrellas y un comentario opcional. No pregunta por las
+  canceladas, las aplazadas ni las que no tienen fin. La entidad y el equipo ven
+  los totales, la media y los comentarios, sin nombres, en «Mi ficha» y en el
+  panel. No es público.
 - **Quién sigue:** la entidad y el equipo ven cuántas personas, no quiénes. Se
   guarda solo el número del chat con el bot.
 - **Se borra** quién la sigue un mes después de la actividad, con los añadidos; si

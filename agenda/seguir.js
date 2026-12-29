@@ -23,7 +23,7 @@ export async function loadBot(a, dialog) {
   if (!/^\w{3,}$/.test(name || '') || !box || dialog.dataset.activity !== String(a.id)) return;   // ya se abrió otra
   box.className = 'ag-bot';
   box.innerHTML = `<a class="ag-open" href="https://t.me/${name}?start=a${a.id}" target="_blank" rel="noopener">Seguir por Telegram</a>
-    <p>Pulsa «Iniciar» y te escribiremos por privado si hay novedades, o si se cancela o se aplaza. Quien organiza ve cuántas personas la siguen, no quiénes son.${cfg.privacyUrl ? ` <a href="${esc(cfg.privacyUrl)}">Cómo cuidamos tus datos</a>.` : ''}</p>`;
+    <p>Pulsa «Iniciar» y te escribiremos por privado si hay novedades, o si se cancela o se aplaza. Cuando termine, te preguntaremos qué tal. Quien organiza ve cuántas personas la siguen, no quiénes son.${cfg.privacyUrl ? ` <a href="${esc(cfg.privacyUrl)}">Cómo cuidamos tus datos</a>.` : ''}</p>`;
   box.hidden = false;
 }
 

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TelegramError } from '../_shared/telegram.ts';
-import { answer, sendEvent, unreachable, updateMessage } from './bot.ts';
+import { answer, askMessage, sendEvent, unreachable, updateMessage } from './bot.ts';
 
 const activity = {
   id: 5, path: 'canarias/tenerife/2027-01-20/taller', title: 'Taller <b>', item_name: 'Huerta', mode: 'in_person',
@@ -11,16 +11,18 @@ const activity = {
 const site = { agendaUrl: 'https://e.org/agenda.html', supabaseUrl: 'https://s.org' };
 const other = (id, more) => ({ ...activity, id, title: `Otro ${id}`, ...more });
 function bench(following = []) {
-  const calls = [], all = new Map(following.map((a) => [a.id, a])), last = [];
+  const calls = [], all = new Map(following.map((a) => [a.id, a])), last = [], rated = [];
   const follows = {
     activity: async (id) => (id === 5 ? activity : null), add: async (id) => { all.set(id, activity); return true; },
     sent: async (...a) => { last.push(a); },
     drop: async (_chat, id) => { if (id === undefined) all.clear(); else all.delete(id); },
-    list: async () => [...all.values()]
+    list: async () => [...all.values()],
+    rate: async (id, _chat, attended, stars) => { rated.push([id, attended, stars]); return all.has(id); },
+    awaitComment: async (...a) => { last.push(a); }, comment: async (_chat, message, text) => { if (message !== 77) return false; rated.push(text); return true; }
   };
   const go = (u) => answer(u, { call: async (m, p) => { calls.push([m, p]); return { message_id: 77 }; }, follows, site, today: '2027-01-10' });
   const chat = { id: 9, type: 'private' };
-  return { calls, all, last, go, write: (text, type = 'private') => go({ message: { text, chat: { id: 9, type } } }), press: (data) => go({ callback_query: { id: 'q', data, message: { message_id: 1, chat } } }) };
+  return { calls, all, last, rated, go, write: (text, type = 'private') => go({ message: { text, chat: { id: 9, type } } }), press: (data) => go({ callback_query: { id: 'q', data, message: { message_id: 1, chat } } }) };
 }
 const news = (more) => ({ id: 1, activity_id: 5, kind: 'news', body: 'Traigan <guantes>', extra: null, ...more });
 
@@ -107,4 +109,29 @@ test('si Telegram no admite el cartel, sale sin él; si bloqueó el bot, no insi
   await assert.rejects(no, unreachable);
   assert.equal(once.length, 1);
   assert.ok(!unreachable(new TelegramError('Too Many Requests', 429)));
+});
+
+test('al terminar pregunta si fue; si fue, estrellas y comentario opcional', async () => {
+  const m = askMessage(activity, site);
+  assert.match(m.text, /^<b>Taller[\s\S]*¿Qué tal fue\?/);
+  assert.deepEqual(m.reply_markup.inline_keyboard[0].map((x) => x.callback_data), ['went:5', 'missed:5']);
+  const b = bench([activity]);
+  await b.press('went:5');
+  assert.equal(b.calls.at(-1)[1].reply_markup.inline_keyboard[0].length, 5);
+  await b.press('star:5:4');
+  assert.ok(b.calls.at(-1)[1].reply_markup.force_reply);
+  assert.deepEqual(b.last, [[5, 9, 77]]);
+  const reply = (id, text) => b.go({ message: { text, chat: { id: 9, type: 'private' }, reply_to_message: { message_id: id } } });
+  await reply(77, 'Muy bien');
+  assert.match(b.calls.at(-1)[1].text, /^Guardado/);
+  await reply(3, 'otra cosa');
+  assert.match(b.calls.at(-1)[1].text, /Próximos/);
+  await b.press('star:5:9');
+  assert.deepEqual(b.rated, [[5, true, undefined], [5, true, 4], 'Muy bien']);
+});
+
+test('no guarda la respuesta de quien ya no lo sigue', async () => {
+  const b = bench();
+  await b.press('missed:5');
+  assert.match(b.calls.at(-1)[1].text, /Ya no puedo guardar/);
 });
