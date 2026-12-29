@@ -301,6 +301,55 @@ async function notifyReview(c: ItemChange): Promise<void> {
   await sendMail([c.contributor_email], `${SITE_NAME}: ${approved ? 'cambios aprobados' : 'cambios no publicados'}`, html, text);
 }
 
+// Ficha devuelta para corregir, o ya corregida.
+type ItemReturn = {
+  id: string;
+  name?: string | null;
+  contributor_email?: string | null;
+  contributor_name?: string | null;
+  event?: 'returned' | 'resubmitted';
+  review_note?: string | null;
+};
+
+async function notifyReturn(r: ItemReturn): Promise<void> {
+  const name = r.name || '(sin nombre)';
+  if (r.event === 'resubmitted') {
+    const to = await verifierEmails();
+    const link = adminLink(r.id);
+    const text = [
+      `Han corregido la ficha "${name}" que devolvieron con observaciones.`,
+      'Vuelve a estar en «Por verificar».',
+      r.review_note ? `Lo que pedían: ${r.review_note}` : '',
+      link ? `Revisarla: ${link}` : ''
+    ].filter(Boolean).join('\n');
+    const html = `
+      <p>Han corregido la ficha <strong>${escapeHtml(name)}</strong> que devolvieron con observaciones. Vuelve a estar en «Por verificar».</p>
+      ${r.review_note ? `<p>Lo que pedían:</p><blockquote>${escapeHtml(r.review_note)}</blockquote>` : ''}
+      ${link ? `<p><a href="${escapeHtml(link)}">Revisarla</a></p>` : ''}`;
+    await sendMail(to, `[${SITE_NAME}] Ficha corregida: ${name}`, html, text);
+    return;
+  }
+  // Devuelta: siempre se escribe a quien la inscribió (es una petición del equipo).
+  if (!r.contributor_email) return;
+  const owner = env('OWNER_URL');
+  const hello = r.contributor_name ? `Hola, ${r.contributor_name}:` : 'Hola:';
+  const intro = `Hemos revisado la ficha "${name}" y antes de verificarla necesitamos que corrijas algunas cosas. No está rechazada: sigue en el mapa como pendiente de verificación.`;
+  const text = [
+    hello, '', intro, '',
+    'Nuestras observaciones:', r.review_note || '', '',
+    owner ? `Puedes corregirla en ${owner} (entra con este mismo correo). Cuando guardes los cambios, la volveremos a revisar.` : 'Cuando la corrijas, la volveremos a revisar.',
+    '', SITE_NAME
+  ].join('\n');
+  const html = `
+    <p>${escapeHtml(hello)}</p>
+    <p>${escapeHtml(intro)}</p>
+    <p>Nuestras observaciones:</p>
+    <blockquote>${escapeHtml(r.review_note || '').replace(/\n/g, '<br>')}</blockquote>
+    ${owner ? `<p>Puedes corregirla en <a href="${escapeHtml(owner)}">Mi ficha</a> (entra con este mismo correo). Cuando guardes los cambios, la volveremos a revisar.</p>` : '<p>Cuando la corrijas, la volveremos a revisar.</p>'}
+    <p>${escapeHtml(SITE_NAME)}</p>`;
+  await sendMail([r.contributor_email], `${SITE_NAME}: tu ficha "${name}" está pendiente de corregir`, html, text);
+}
+
 type Activity = {
   id: string;
   name?: string | null;
@@ -379,6 +428,15 @@ Deno.serve(async (req) => {
       return Response.json({ ok: true });
     } catch (err) {
       console.error('notify-verifiers actividad', e.id, err);
+      return Response.json({ ok: false }, { status: 502 });
+    }
+  }
+  if (e?.id && body.table === 'item_returns') {
+    try {
+      await notifyReturn(e as unknown as ItemReturn);
+      return Response.json({ ok: true });
+    } catch (err) {
+      console.error('notify-verifiers devolución', e.id, err);
       return Response.json({ ok: false }, { status: 502 });
     }
   }

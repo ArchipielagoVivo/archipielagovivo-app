@@ -158,7 +158,7 @@
           'data-required': field.required ? '1' : null,
           'data-show-if-filled': field.showIfFilled || null
         },
-          el('legend', {}, field.label, req),
+          el('legend', {}, field.consentText ? el('span', { class: 'av-consent-text', text: field.label }) : field.label, req),
           help,
           el('div', { class: 'av-options av-options-inline' },
             el('label', { class: 'av-option' },
@@ -900,7 +900,7 @@
     if (type.requires_publication_consent !== false) {
       required.push({
         name: 'consent_publication', target: 'consent', type: forEdit ? 'switch' : 'consent', required: !forEdit,
-        label: consentTexts.publication || 'Pueden publicar en el mapa los datos que he marcado como públicos.'
+        label: consentTexts.publication || 'Pueden publicar en el mapa los datos que he marcado como públicos y escribirme si tienen dudas sobre mi ficha.'
       });
     }
     // «He leído cómo cuidan mis datos»: el enlace va dentro de la frase.
@@ -910,16 +910,28 @@
       label: CFG.privacyUrl ? privacy : privacy.replace(/[\[\]]/g, ''),
       inlineLink: CFG.privacyUrl || null
     });
+    // Comunidad (novedades, Telegram): al inscribirse, sí o no obligatorio y
+    // sin respuesta puesta; en «Mi ficha», interruptores para cambiarlo.
+    const questions = CFG.consentQuestions || {};
+    const community = [];
     const optional = [];
     for (const [key, text] of Object.entries(consentTexts)) {
-      if (['publication', 'accuracy'].includes(key)) continue;
-      optional.push({ name: 'consent_' + key, target: 'consent', type: 'switch', label: text,
-        showIf: key === 'youtube' ? 'video_not_youtube' : null });
+      if (['publication', 'accuracy', 'contact'].includes(key)) continue;
+      if (questions[key] && !forEdit) {
+        community.push({ name: 'consent_' + key, target: 'consent', type: 'yesno', required: true,
+          label: questions[key], consentText: true, help: (CFG.consentHelp || {})[key] || null });
+      } else {
+        (questions[key] ? community : optional).push({ name: 'consent_' + key, target: 'consent', type: 'switch', label: text,
+          showIf: key === 'youtube' ? 'video_not_youtube' : null });
+      }
     }
     const consentFields = [
       { type: 'section', label: 'Para publicar tu ficha', fields: required,
         help: forEdit && type.requires_publication_consent !== false
           ? 'Si apagas el permiso de publicación, tu ficha deja de verse enseguida. Puedes volver a encenderlo cuando quieras.' : null },
+      ...(community.length ? [{ type: 'section', label: 'Comunidad', fields: community,
+        help: (CFG.communityIntro || 'Queremos crear comunidad, no solo un mapa.') +
+          (forEdit ? ' Puedes cambiarlo cuando quieras.' : ' Puedes cambiarlo cuando quieras en «Mi ficha».') }] : []),
       ...(optional.length ? [{ type: 'section', label: 'Si te apetece', help: forEdit ? 'Es opcional.' : 'Es opcional. Puedes cambiarlo cuando quieras en «Mi ficha».', fields: optional }] : [])
     ];
 

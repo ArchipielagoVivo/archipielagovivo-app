@@ -60,6 +60,7 @@
         <input id="list-search" type="search" placeholder="Buscar por nombre, lugar, correo…">
         <select id="list-filter" aria-label="Filtrar">
           <option value="pending">Por verificar</option>
+          <option value="returned">Pendientes de corregir</option>
           <option value="verified">Verificadas</option>
           <option value="hidden">Ocultas o archivadas</option>
           <option value="rejected">Rechazadas</option>
@@ -344,6 +345,7 @@
         <button type="button" id="ed-delete" class="danger" hidden>Eliminar para siempre…</button>
         <button type="button" id="ed-merge" hidden>Fusionar…</button>
         <button type="button" id="ed-reject" class="danger">Rechazar ficha</button>
+        <button type="button" id="ed-return">Devolver para corregir…</button>
         <button type="button" id="ed-hide">Ocultar ficha</button>
         <button type="button" id="ed-save">Guardar</button>
         <button type="button" id="ed-verify" class="primary">✓ Verificar y publicar</button>
@@ -381,6 +383,23 @@
       <span id="mg-msg" class="msg" role="status"></span>
       <button type="button" data-close>Cancelar</button>
       <button type="button" id="mg-go" class="primary" disabled>Fusionar</button>
+    </footer>
+  </dialog>
+
+  <dialog id="ret-dialog" aria-labelledby="ret-title">
+    <header class="ed-head">
+      <h2 id="ret-title">Devolver para corregir</h2>
+      <button type="button" class="ghost" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="ti-body">
+      <p>Le llegará un correo a <strong id="ret-to"></strong> con estas observaciones y el enlace a «Mi ficha», donde también las verá. No es un rechazo: la ficha sigue en el mapa como pendiente de verificación. Cuando guarde los cambios, volverá a «Por verificar» y les avisaremos.</p>
+      <label>Qué hay que corregir
+        <textarea id="ret-note" rows="6" maxlength="4000" required placeholder="Por ejemplo: falta una imagen de al menos 600 px; la descripción está cortada…"></textarea></label>
+    </div>
+    <footer class="ed-foot">
+      <span id="ret-msg" class="msg" role="status"></span>
+      <button type="button" data-close>Cancelar</button>
+      <button type="button" id="ret-go" class="primary">Enviar observaciones</button>
     </footer>
   </dialog>
 

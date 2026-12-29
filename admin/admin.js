@@ -58,15 +58,31 @@ const imageUrl = (img) => {
   return sb.storage.from(BUCKET).getPublicUrl(img).data.publicUrl;
 };
 
-// Permisos de la ficha abierta, con el mismo criterio que la tabla «Todas».
-const PERMIT_TEXT = { yes: 'Sí', withdrawn: 'Retirado', no: 'No', none: 'No consta' };
+// Lo que aceptó la ficha, en frases que dicen qué puede hacer el equipo.
+// Solo lo que se le preguntó: lo que no consta no sale (salvo publicar),
+// YouTube y TV solo con vídeo y WhatsApp solo si lo dio en su día.
+const PERMIT_SAYS = {
+  publication: { yes: 'Se puede publicar en el mapa.', no: 'No marcó el permiso para salir en el mapa: no se puede publicar.', withdrawn: 'Retiró el permiso para salir en el mapa.', none: 'No consta permiso para publicarla en el mapa.' },
+  newsletter: { yes: 'Recibe las novedades por correo.', no: 'No marcó recibir las novedades por correo: no se le mandan.', withdrawn: 'Se dio de baja de las novedades.' },
+  telegram: { yes: 'Pidió entrar en la comunidad de Telegram.', no: 'No marcó entrar en la comunidad de Telegram: no se le invita.', withdrawn: 'Ya no quiere estar en Telegram.' },
+  whatsapp: { yes: 'Pidió entrar en la comunidad de WhatsApp (la antigua).', withdrawn: 'Retiró el permiso para WhatsApp.' },
+  youtube: { yes: 'Se puede subir una copia de su vídeo a YouTube.', no: 'No marcó subir su vídeo a YouTube: no se sube.', withdrawn: 'Retiró el permiso para YouTube.' },
+  tv: { yes: 'Su vídeo puede salir en Archipiélago Vivo TV.', no: 'No marcó poner su vídeo en Archipiélago Vivo TV: no sale.', withdrawn: 'Retiró el permiso para la TV.' }
+};
 function permitFacts(item) {
-  if (!consents) return '<dt>Permisos</dt><dd>No se han podido leer: recarguen la página.</dd>';
+  const title = item.source === 'team' ? 'Permisos (ficha añadida por el equipo)'
+    : item.source === 'import' ? 'Lo que aceptó en el formulario anterior'
+    : 'Lo que aceptó al inscribirse';
+  if (!consents) return `<dt>${title}</dt><dd>No se han podido leer: recarguen la página.</dd>`;
   const rows = consents.get(item.id) || [];
-  return '<dt>Permisos</dt><dd><ul class="ed-permits">' + PERMITS.map((p) => {
+  const video = !!String(item.data?.video || '').trim();
+  // Escribir por dudas sobre la ficha va con estar en el mapa: no se enseña.
+  const lines = PERMITS.filter((p) => p.key !== 'contact' && (video || !['youtube', 'tv'].includes(p.key))).map((p) => {
     const st = permit(rows, p);
-    return `<li><span>${esc(p.title)}:</span> <strong class="it-${st}">${PERMIT_TEXT[st]}</strong></li>`;
-  }).join('') + '</ul></dd>';
+    const text = PERMIT_SAYS[p.key]?.[st];
+    return text ? `<li class="it-${st === 'yes' ? 'yes' : st === 'none' ? 'none' : 'no'}">${esc(text)}</li>` : '';
+  }).join('');
+  return `<dt>${title}</dt><dd><ul class="ed-permits">${lines}</ul></dd>`;
 }
 
 const show = (id) => {
@@ -301,6 +317,10 @@ function matchesFilter(e, f) {
   if (f === 'pending' && proposals.has(e.id)) return true;
   // Sin respuesta de la entidad no hay nada que verificar (Fichas de oficio).
   if (f === 'pending' && noAnswer(e)) return false;
+  // Pendiente de corregir: espera a quien la inscribió, no al equipo.
+  const returned = !!e.returned_at && e.status === 'active' && e.verification_status !== 'rejected';
+  if (f === 'returned') return returned;
+  if (f === 'pending' && returned) return false;
   if (f === 'rejected') return e.verification_status === 'rejected';
   return e.status === 'active' && e.verification_status === f;
 }
@@ -310,6 +330,7 @@ function statusBadge(e) {
   if (e.status !== 'active') return `<span class="badge b-hidden">${e.status === 'hidden' ? 'Oculta' : 'Archivada'}</span>`;
   if (e.team_state === 'unclaimed') return '<span class="badge b-team">De oficio</span>';
   if (e.team_state === 'declined') return '<span class="badge b-hidden">Respondió sin permiso: no sale</span>';
+  if (e.returned_at) return '<span class="badge b-returned">Pendiente de corregir</span>';
   if (e.verification_status === 'verified') return '<span class="badge b-verified">Verificada</span>';
   return '<span class="badge b-pending">Por verificar</span>';
 }
@@ -566,7 +587,9 @@ function openEditor(item) {
     ['Origen', item.source === 'team' ? 'De oficio (la añadió el equipo)' : item.source],
     ['Fuente', item.source === 'team' ? item.source_reference : ''],
     ['Alta', new Date(item.created_at).toLocaleString(cfg.locale || 'es')],
-    ['Verificado', item.verified_at ? new Date(item.verified_at).toLocaleString(cfg.locale || 'es') : '']
+    ['Verificado', item.verified_at ? new Date(item.verified_at).toLocaleString(cfg.locale || 'es') : ''],
+    ['Pendiente de corregir', item.returned_at
+      ? `Devuelta el ${new Date(item.returned_at).toLocaleString(cfg.locale || 'es')}. Observaciones: ${item.return_note || ''}` : '']
   ].filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') +
     permitFacts(item) +
     `<dt>Cerca (2 km)</dt><dd><button type="button" id="ed-near" class="linklike">Ver qué hay cerca</button><span id="ed-near-out"></span></dd>` : '';
@@ -575,6 +598,9 @@ function openEditor(item) {
   flash($('#ed-msg'), '');
   $('#ed-verify').hidden = noAnswer(current) || current.verification_status === 'verified' && current.status === 'active';
   $('#ed-reject').hidden = !item || current.verification_status === 'rejected';
+  // Solo si hay a quién devolverla (las de oficio sin reclamar no tienen).
+  $('#ed-return').hidden = !item || noAnswer(current) || !String(current.contributor_email || '').trim()
+    || current.verification_status === 'rejected';
   $('#ed-hide').textContent = current.status === 'active' ? 'Ocultar ficha' : 'Volver a mostrar';
   $('#ed-hide').hidden = !item;
   $('#ed-delete').hidden = !item || me?.role !== 'admin' || !isHidden(item);
@@ -779,7 +805,7 @@ $('#ed-close').onclick = () => $('#editor').close();
 $('#editor').addEventListener('close', () => { tv.close(); if (/^#\/(item|entity)\//.test(location.hash)) history.replaceState(null, '', location.pathname); });
 $('#ed-save').onclick = async () => { if (await save()) closeAndRefresh(); };
 $('#ed-verify').onclick = async () => {
-  if (!(await save({ verification_status: 'verified', status: 'active' }))) return;
+  if (!(await save({ verification_status: 'verified', status: 'active', returned_at: null }))) return;
   await adoptPendingImage(current.id);
   closeAndRefresh();
 };
@@ -790,7 +816,25 @@ $('#ed-delete').onclick = () => actions.openDelete([current]);
 $('#ed-merge').onclick = () => actions.openMerge(current);
 $('#ed-reject').onclick = async () => {
   if (!confirm('¿Rechazar esta alta? No aparecerá en el mapa. Puedes cambiarlo después.')) return;
-  if (await save({ verification_status: 'rejected' })) closeAndRefresh();
+  if (await save({ verification_status: 'rejected', returned_at: null })) closeAndRefresh();
+};
+$('#ed-return').onclick = () => {
+  $('#ret-to').textContent = current.contributor_email;
+  $('#ret-note').value = current.returned_at ? current.return_note || '' : '';
+  flash($('#ret-msg'), '');
+  $('#ret-dialog').showModal();
+  $('#ret-note').focus();
+};
+$('#ret-dialog').addEventListener('click', (ev) => { if (ev.target.closest('[data-close]')) $('#ret-dialog').close(); });
+$('#ret-go').onclick = async () => {
+  const note = $('#ret-note').value.trim();
+  if (!note) { flash($('#ret-msg'), 'Escriban qué hay que corregir.', 'err'); return; }
+  $('#ret-go').disabled = true;
+  const { error } = await sb.rpc('return_item', { p_item: current.id, p_note: note });
+  $('#ret-go').disabled = false;
+  if (error) { flash($('#ret-msg'), error.message, 'err'); return; }
+  $('#ret-dialog').close();
+  closeAndRefresh();
 };
 
 // ---------- Ubicaciones ----------

@@ -41,7 +41,7 @@ form > * + * { margin-top: .75rem; }
 .item h3 { margin: 0; font-size: 1rem; }
 .item .sub { font-size: .82rem; color: #666; }
 .badge { display: inline-block; font-size: .72rem; padding: .05rem .45rem; border-radius: 999px; margin-top: .3rem; }
-.b-pending { background: #fff1dc; color: #7a4b00; } .b-verified { background: #e2f4e8; color: var(--ok); }
+.b-pending { background: #fff1dc; color: #7a4b00; } .b-returned { background: #fde8e8; color: #8a2b2b; } .b-verified { background: #e2f4e8; color: var(--ok); }
 .b-rejected { background: #fde7e5; color: var(--danger); } .b-hidden { background: #eceff1; color: #555; }
 .empty { color: #666; padding: 2rem; text-align: center; grid-column: 1 / -1; }
 
@@ -64,7 +64,7 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .ed-img img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #eef1ef; border-radius: 10px; }
 .file input { margin-top: .3rem; font-size: .8rem; }
 .ed-facts { font-size: .8rem; color: #555; } .ed-facts dt { font-weight: 600; margin-top: .4rem; } .ed-facts dd { margin: 0; word-break: break-word; }
-.ed-permits { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+.ed-permits { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; } .ed-permits li { font-weight: 400; }
 .ed-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .8rem; }
 .ed-fields .wide { grid-column: 1 / -1; }
 .ed-fields fieldset { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 10px; }
