@@ -14,7 +14,7 @@ for (const f of await readdir(path.join(RAIZ, 'sitio'))) {
 }
 
 const CON_PIE = {
-  '/': 'web/index.html', '/agenda.html': 'web/agenda.html', '/blog.html': 'web/blog.html',
+  '/': 'web/index.html', '/blog.html': 'web/blog.html',
   '/aviso-legal.html': 'web/aviso-legal.html', '/privacidad.html': 'web/privacidad.html', '/cookies.html': 'web/cookies.html',
   '/inscripcion/': 'inscripcion/index.html', '/mi-ficha/': 'mi-ficha/index.html', '/boletin/': 'boletin/index.html',
   '/404.html': '404.html'
@@ -49,6 +49,12 @@ test('en la portada, los enlaces a sus secciones no recargan la página', async 
   assert.match(html, /href="#que-es">Qué es/);
   const participar = html.match(/id="participar"[\s\S]*?<\/section>/)[0];
   for (const url of ['/inscripcion/', '/mi-ficha/', '/boletin/']) assert.ok(participar.includes(`href="${url}"`), url);
+});
+
+test('la agenda, retirada, no se enlaza y su dirección lleva a la portada', async () => {
+  const portada = montar(await leer('web/index.html'), piezas, '/');
+  assert.doesNotMatch(portada + montar(await leer('map/index.html'), piezas, '/map/'), /agenda/i);
+  assert.match(await leer('web/agenda.html'), /noindex[\s\S]*location\.replace\("\/"\)/);
 });
 
 test('una pieza que no existe detiene la publicación', () => {
