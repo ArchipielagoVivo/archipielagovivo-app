@@ -7,9 +7,10 @@
  * Se hace al publicar, y no en el navegador, para que los enlaces estén en el
  * HTML: se ven sin JavaScript y Mastodon puede verificar la web.
  *
- * Lo que va entre <!-- sitio:si-agenda --> y <!-- sitio:fin --> solo sale cuando
- * la agenda tiene actividades suficientes (agenda.mjs), y lo que va tras
- * <!-- sitio:sin-agenda -->, cuando no.
+ * Los enlaces con data-agenda quedan ocultos si no hay actividades por venir
+ * (agenda.mjs); sitio/menu.js los enseña en cuanto haya una, sin esperar a la
+ * siguiente publicación. Lo que va entre <!-- sitio:sin-agenda --> y
+ * <!-- sitio:fin --> solo sale cuando no hay actividades.
  *
  *   node scripts/sitio/montar.mjs _site
  *   node scripts/sitio/montar.mjs _site --agenda si     sin preguntar a la base de datos (si | no)
@@ -22,16 +23,16 @@ import { leerConfig } from '../fichas/generar.mjs';
 import { agendaActiva } from './agenda.mjs';
 
 const MARCA = /<!-- sitio:([\w-]+) -->/g;
-const SEGUN_AGENDA = /[ \t]*<!-- sitio:(si|sin)-agenda -->\n([\s\S]*?)[ \t]*<!-- sitio:fin -->\n/g;
+const SIN_AGENDA = /[ \t]*<!-- sitio:sin-agenda -->\n([\s\S]*?)[ \t]*<!-- sitio:fin -->\n/g;
 
 // `url` es la dirección de la página en la web: /map/, /blog.html…
 export function montar(html, piezas, url, agenda = false) {
   const conPie = html.includes('<!-- sitio:pie -->');
-  const poner = (texto) => texto.replace(SEGUN_AGENDA, (_, cual, dentro) => ((cual === 'si') === agenda ? dentro : '')).replace(MARCA, (_, nombre) => {
+  const poner = (texto) => texto.replace(SIN_AGENDA, (_, dentro) => (agenda ? '' : dentro)).replace(MARCA, (_, nombre) => {
     if (!(nombre in piezas)) throw new Error(`${url}: no existe sitio/${nombre}.html`);
     return adaptar(poner(piezas[nombre].trimEnd()), url, conPie);
   });
-  return poner(html);
+  return poner(html).replaceAll(' data-agenda>', agenda ? '>' : ' data-agenda hidden>');
 }
 
 function adaptar(html, url, conPie) {

@@ -19,7 +19,6 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, open }) {
   const files = sb.storage.from(bucket);
   const imageUrl = (img) => files.getPublicUrl(img).data.publicUrl;
   let rows = [];
-  $('#ag-min').textContent = cfg.agenda?.menuFrom ?? '';
 
   const last = (a) => a.ends_on || a.starts_on;
   const toReview = (a) => last(a.proposed ? { ...a, ...a.proposed } : a) >= A.today() && (a.status === 'pending' || a.proposed);

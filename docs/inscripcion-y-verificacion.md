@@ -172,10 +172,11 @@ Todo está en la migración `20261229003000_agenda.sql`.
 - **Dónde salen:** `agenda.html` (por fecha, en lista o calendario, con selector de isla u online y filtro
   por tema; lo que es online sale en todas las islas), la ficha
   de la entidad en el mapa y el boletín. En Telegram y en las redes, no.
-- **En el menú**, el pie y la portada solo aparece con al menos
-  `agenda.menuFrom` (3) publicadas y alguna por venir. Se decide al publicar la
-  web (`scripts/sitio/agenda.mjs`), así que tarda hasta un cuarto de hora. La
-  dirección `agenda.html` funciona siempre.
+- **En el menú**, el pie y la portada solo aparece mientras haya alguna
+  por venir sin cancelar. Aparece al aprobar la primera (`sitio/menu.js` lo mira
+  en cada página) y desaparece en la siguiente publicación de la web tras pasar
+  la última (`scripts/sitio/agenda.mjs`). La dirección `agenda.html` funciona
+  siempre.
 - **Desde el mapa:** quien ya ha entrado en `mi-ficha/` y puede anunciar ve
   «Añadir actividad»; pulsa el sitio y se abre el formulario con el punto, la
   isla y el municipio puestos (`agenda/punto.js`, con `map/municipios.geojson`).
