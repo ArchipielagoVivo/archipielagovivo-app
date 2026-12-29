@@ -24,6 +24,7 @@
       <button data-view="all">Todas</button>
       <button data-view="team-items" data-admin>Fichas de oficio <span id="ad-n-claims" class="pill"></span></button>
       <button data-view="subscribers">Suscriptores</button>
+      <button data-view="form-feedback">Encuesta</button>
       <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
       <button data-view="types" data-admin>Tipos</button>
       <button data-view="agenda">Agenda</button>
@@ -208,6 +209,12 @@
         <p id="sub-msg" class="msg" role="status"></p>
         <div class="imp-scroll"><table class="table"><thead><tr><th>Correo</th><th>Boletín</th><th>Comunidad de Telegram</th><th>Ficha</th><th></th></tr></thead><tbody id="sub-body"></tbody></table></div>
       </div>
+    </section>
+
+    <section id="view-form-feedback" class="stack" hidden>
+      <p class="hint">Al terminar una inscripción o guardar cambios en «Mi ficha», preguntamos si ha sido fácil, del 1 al 5. Contestar es opcional y no se guarda quién lo hace, solo el mes. Quien deja el formulario a medias no llega a la pregunta.</p>
+      <p id="fb-msg" class="msg" role="status"></p>
+      <div id="fb-body" class="stack" aria-live="polite"></div>
     </section>
 
     <section id="view-team-items" class="stack" hidden>
