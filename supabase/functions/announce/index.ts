@@ -16,6 +16,9 @@
  *     nueva, la carta de Ajustes. No lo envía:
  *     alguien lo revisa y lo envía desde Brevo. Desde el panel se puede ver y
  *     rehacer ese borrador mientras no se haya enviado.
+ *  3. Agenda (?only=agenda): publica cada actividad en su grupo de Telegram y
+ *     corrige o retira el mensaje cuando cambia. La llama la base de datos
+ *     cada 5 minutos (migración 20261229030000_agenda_telegram.sql).
  *
  * Instagram, X y WhatsApp no permiten publicar así de forma gratuita y
  * sencilla: el panel ofrece el texto y las menciones para copiar.
@@ -28,6 +31,8 @@
  *                                       (solo fichas con imagen: Pixelfed exige foto)
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID opcional · bot (de @BotFather) administrador del canal o
  *                                       grupo; CHAT_ID como @nombrecanal o id numérico
+ *   TELEGRAM_AGENDA_CHAT_ID             opcional · grupo de la agenda, con el mismo bot: @nombre, id o
+ *                                       enlace de uno de sus mensajes (https://t.me/c/…)
  *   BREVO_API_KEY, MAIL_FROM            para el borrador del correo
  *   SITE_NAME, SITE_URL                 nombre y web que aparecen en el correo
  *   SIGNUP_URL, FORM_URL                páginas boletin/ e inscripcion/
@@ -40,6 +45,8 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { brevo, removeWithdrawn, syncItemContacts, syncSignups } from '../_shared/brevo.ts';
+import { chatId, telegram } from '../_shared/telegram.ts';
+import { type Activity, canaryNow, type Post, syncAgenda } from './agenda.ts';
 import { altText, imageUrl, newsletterHtml } from './newsletter.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
@@ -303,18 +310,9 @@ async function postPixelfed(body: string, ownHandle: string | null, others: stri
 /* ------------------------------------------------------------------ */
 
 async function postTelegram(body: string, ownHandle: string | null, others: string[], img?: string | null) {
-  const api = `https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}`;
-  const chat_id = env('TELEGRAM_CHAT_ID');
-  const call = async (method: string, payload: Record<string, unknown>) => {
-    const res = await fetch(`${api}/${method}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id, ...payload })
-    });
-    const json = await res.json() as { ok: boolean; result?: { message_id: number }; description?: string };
-    if (!json.ok) throw new Error(`Telegram ${method}: ${json.description}`);
-    return json.result!;
-  };
+  const send = telegram(env('TELEGRAM_BOT_TOKEN'));
+  const chat_id = chatId(env('TELEGRAM_CHAT_ID'));
+  const call = (method: string, payload: Record<string, unknown>) => send(method, { chat_id, ...payload });
 
   let text = body;
   if (ownHandle) text = `${text}\n\n@${ownHandle}`;
@@ -597,6 +595,39 @@ async function buildNewsletter(
 }
 
 /* ------------------------------------------------------------------ */
+/* 3. Agenda en Telegram                                               */
+/* ------------------------------------------------------------------ */
+
+async function publishAgenda() {
+  const token = env('TELEGRAM_BOT_TOKEN');
+  const chat = chatId(env('TELEGRAM_AGENDA_CHAT_ID'));
+  if (!token || !chat) return { skipped: 'sin TELEGRAM_BOT_TOKEN o TELEGRAM_AGENDA_CHAT_ID' };
+  if (DRY) return { dry_run: true };
+
+  const site = env('SITE_URL', 'https://archipielagovivo.org').replace(/\/+$/, '');
+  const today = canaryNow().slice(0, 10);
+  const monthAgo = canaryNow(new Date(Date.now() - 30 * 86400000)).slice(0, 10);
+  const posts = () => db.from('activity_posts');
+  const shown = () => db.from('public_activities').select('*');
+  // deno-lint-ignore no-explicit-any
+  const ok = <T>({ data, error }: { data: T; error: any }) => { if (error) throw new Error(error.message); return data; };
+  const report = await syncAgenda({
+    call: telegram(token), chat, supabaseUrl: env('SUPABASE_URL'),
+    agendaUrl: `${site}/agenda.html`, blankImage: `${site}/android-chrome-512x512.png`,
+    store: {
+      posts: async () => ok(await posts().select('*').gte('ends_on', monthAgo).order('ends_on', { ascending: false }).limit(300)) as Post[],
+      upcoming: async () => ok(await shown().gte('ends_on', today).order('starts_on').order('id')) as Activity[],
+      byId: async (ids) => ok(await shown().in('id', ids)) as Activity[],
+      claim: async (p) => (ok(await posts().upsert(p, { onConflict: 'activity_id', ignoreDuplicates: true }).select('activity_id')) ?? []).length > 0,
+      update: async (id, patch) => { ok(await posts().update(patch).eq('activity_id', id)); },
+      remove: async (id) => { ok(await posts().delete().eq('activity_id', id)); }
+    }
+  });
+  if (report.errors.length) console.error('agenda', report.errors.join('; '));
+  return report;
+}
+
+/* ------------------------------------------------------------------ */
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -642,7 +673,12 @@ if (import.meta.main) {
         }
         return Response.json(out, { headers: CORS });
       }
-      const only = url.searchParams.get('only'); // 'social' | 'newsletter'
+      const only = url.searchParams.get('only'); // 'social' | 'newsletter' | 'agenda'
+      if (only === 'agenda') {
+        // Solo a petición: dos pasadas a la vez podrían avisar dos veces.
+        out.agenda = await publishAgenda();
+        return Response.json(out, { headers: CORS });
+      }
       if (only !== 'newsletter') out.social = await publishSocial();
       if (only !== 'social') {
         if (!DRY) {

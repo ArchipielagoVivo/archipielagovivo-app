@@ -177,7 +177,8 @@ y `…020000_agenda_directa.sql`.
   verse; si vuelve, reaparecen.
 - **Dónde salen:** `agenda.html` (por fecha, en lista o calendario, con selector de isla u online y filtro
   por tema; lo que es online sale en todas las islas), la ficha
-  de la entidad en el mapa y el boletín. En Telegram y en las redes, no.
+  de la entidad en el mapa, el boletín y, si está configurado, el grupo de
+  Telegram de la agenda (abajo). En las redes, no.
 - **En el menú**, el pie y la portada sale desde que hay una publicada, futura
   o pasada (`scripts/sitio/agenda.mjs`). Con la primera aparece al momento
   (`sitio/menu.js`).
@@ -190,6 +191,42 @@ y `…020000_agenda_directa.sql`.
 - Las imágenes van al almacén de las fichas, en `actividades/<ficha>/`.
 - El equipo recibe un correo por cada actividad nueva. La entidad, si el equipo
   cambia u oculta una suya y `SEND_CONFIRMATION` es `true`.
+
+### La agenda en Telegram
+
+El bot publica cada actividad en un grupo, con su imagen, fecha, lugar y enlace
+(`announce?only=agenda`, `supabase/functions/announce/agenda.ts`). La base de
+datos lo llama cada 5 minutos con `pg_cron`; sin esa extensión, o para probar,
+**Actions → Difusión de fichas verificadas → Run workflow** con `agenda`.
+
+- **Nueva:** sale cuando lleva 10 minutos sin cambios, para juntar las
+  correcciones. Las pasadas y las canceladas no se publican.
+- **Cambia:** se corrige el mismo mensaje. Si cambia la fecha, la hora, el
+  lugar, la modalidad o el enlace para conectarse, además se responde al
+  mensaje con lo que cambia. Una errata no avisa.
+- **Se cancela:** se marca y se avisa sin esperar los 10 minutos.
+- **Se oculta o se borra:** se borra el mensaje. Telegram solo deja a los bots
+  borrar los de menos de 48 horas; si es más antiguo, se cambia por «Esta
+  actividad se ha retirado de la agenda», sin su imagen.
+- Los mensajes se corrigen hasta 30 días después de la actividad. Si alguien
+  borra uno a mano en Telegram, no se vuelve a publicar.
+- El enlace de videoconferencia sale solo si quien organiza eligió mostrarlo.
+
+Para conectarlo (sin los dos secretos no hace nada):
+
+1. En Telegram, `@BotFather` → `/newbot`. Da la clave del bot. Si ya hay uno
+   en `TELEGRAM_BOT_TOKEN`, vale el mismo.
+2. Añadir el bot al grupo. Si solo pueden escribir los administradores,
+   hacerlo administrador.
+3. En el grupo, sobre cualquier mensaje, **Copiar enlace**. Si no aparece esa
+   opción, activar antes en el grupo **Historial del chat: visible** y usar un
+   mensaje nuevo: así pasa a ser supergrupo, que es lo que tiene enlaces.
+4. En GitHub, *Settings → Secrets and variables → Actions*, dos secretos:
+   `TELEGRAM_BOT_TOKEN` (la clave) y `TELEGRAM_AGENDA_CHAT_ID` (el enlace del
+   mensaje, `@nombre` o el id). No se escriben en ningún otro sitio.
+5. **Actions → Desplegar Supabase → Run workflow**, para que lleguen a la función.
+6. Para probarlo, **Actions → Difusión de fichas verificadas → Run workflow**
+   con `agenda`: el registro dice cuántas ha publicado o qué ha fallado.
 
 ## Fichas de oficio
 

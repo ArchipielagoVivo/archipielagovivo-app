@@ -79,7 +79,7 @@ export type NewsletterInput = {
 const DAY = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const SHORT = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 // deno-lint-ignore no-explicit-any
-export function activityWhen(a: Record<string, any>): string {
+export function activityWhen(a: Record<string, any>, year = false): string {
   const date = (d: string) => new Date(d + 'T00:00:00Z');
   const time = (t: string) => t.slice(0, 5);
   const next = (date(a.ends_on).getTime() - date(a.starts_on).getTime()) / 86400000;
@@ -87,7 +87,7 @@ export function activityWhen(a: Record<string, any>): string {
   const one = next === 0 || (next === 1 && a.starts_at && a.ends_at && time(a.ends_at) <= time(a.starts_at));
   const day = one ? DAY.format(date(a.starts_on)) : `del ${SHORT.format(date(a.starts_on))} al ${SHORT.format(date(a.ends_on))}`;
   const hours = !a.starts_at ? '' : a.ends_at ? `, de ${time(a.starts_at)} a ${time(a.ends_at)}` : `, a las ${time(a.starts_at)}`;
-  return day.charAt(0).toUpperCase() + day.slice(1) + hours;
+  return day.charAt(0).toUpperCase() + day.slice(1) + (year ? ` de ${(one ? a.starts_on : a.ends_on).slice(0, 4)}` : '') + hours;
 }
 
 function agenda(n: NewsletterInput, first: boolean): string {
