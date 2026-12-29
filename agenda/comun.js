@@ -19,10 +19,11 @@ window.AVAgenda = (() => {
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const time = (t) => (t ? String(t).slice(0, 5) : '');
   const addDays = (d, n) => new Date(date(d).getTime() + n * 86400000).toISOString().slice(0, 10);
-  const lastDay = (a) => a.ends_on || a.starts_on;
+  // Sin fecha de fin, la misma fecha lejanísima que da public_activities.
+  const lastDay = (a) => (a.open_ended ? '9999-12-31' : a.ends_on || a.starts_on);
   // Empieza por la noche y acaba de madrugada: cuenta como un solo día.
   const overnight = (a) => Boolean(a.starts_at && a.ends_at) && lastDay(a) === addDays(a.starts_on, 1) && time(a.ends_at) <= time(a.starts_at);
-  const several = (a) => lastDay(a) !== a.starts_on && !overnight(a);
+  const several = (a) => !a.open_ended && lastDay(a) !== a.starts_on && !overnight(a);
   const year = (d) => (d.slice(0, 4) === today().slice(0, 4) ? '' : ' de ' + d.slice(0, 4));
 
   function hours(a) {
@@ -31,7 +32,7 @@ window.AVAgenda = (() => {
   }
   function when(a) {
     const end = lastDay(a);
-    const days = several(a)
+    const days = a.open_ended ? `Desde el ${dayMonth.format(date(a.starts_on))}${year(a.starts_on)}` : several(a)
       ? `Del ${a.starts_on.slice(0, 7) === end.slice(0, 7) ? date(a.starts_on).getUTCDate() : dayMonth.format(date(a.starts_on)) + (a.starts_on.slice(0, 4) === end.slice(0, 4) ? '' : year(a.starts_on))} al ${dayMonth.format(date(end))}${year(end)}`
       : long.format(date(a.starts_on)).replace(/^./, (c) => c.toUpperCase()) + year(a.starts_on);
     return [days, hours(a)].filter(Boolean).join(', ');
@@ -51,6 +52,10 @@ window.AVAgenda = (() => {
   const mapUrl = (a) => (typeof a.lat === 'number' ? `https://www.openstreetmap.org/?mlat=${a.lat}&mlon=${a.lon}#map=17/${a.lat}/${a.lon}`
     : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent([a.address, town(a)].filter(Boolean).join(', ')));
 
+  // La página de cada actividad, con su vista previa para las redes. Se crea al
+  // publicar la web (scripts/fichas/actividad.mjs); hasta entonces, 404.html lleva a la agenda.
+  const pageUrl = (a) => new URL(a.path ? `/agenda/${a.path}/` : `/agenda.html#actividad-${a.id}`, (cfg.agenda || {}).publicUrl).href;
+
   // Contacto público, en HTML: correo, teléfono, enlace o, si no se reconoce, texto.
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function contactHtml(value) {
@@ -61,5 +66,5 @@ window.AVAgenda = (() => {
     return esc(v);
   }
 
-  return { contactHtml, mapUrl, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
+  return { contactHtml, mapUrl, pageUrl, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
 })();

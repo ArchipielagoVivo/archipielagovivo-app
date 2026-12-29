@@ -1,15 +1,15 @@
 // node --experimental-strip-types --test supabase/functions/announce/agenda.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RETIRED, canaryNow, isOver, message, syncAgenda } from './agenda.ts';
+import { RETIRED, canaryNow, isOver, message, outdated, syncAgenda } from './agenda.ts';
 import { TelegramError, chatId, telegram } from '../_shared/telegram.ts';
 
 const NOW = new Date('2027-01-05T12:00:00Z');
 const AGENDA = 'https://e.org/agenda.html';
 const activity = (o = {}) => ({
-  id: 1, item_name: 'Huerta <A>', title: 'Taller & té', description: 'Traigan guantes', topic: 'Otros',
+  id: 1, path: 'canarias/tenerife/2027-01-09/taller-te', item_name: 'Huerta <A>', title: 'Taller & té', description: 'Traigan guantes', topic: 'Otros',
   starts_on: '2027-01-09', ends_on: '2027-01-09', starts_at: '10:00:00', ends_at: '12:00:00', mode: 'in_person',
-  address: 'Plaza', locality: 'La Laguna', area: 'Tenerife', join_url: null, cost: 'free', price: null,
+  address: 'Plaza', locality: 'La Laguna', area: 'Tenerife', join_url: null, call_link: 'none', cost: 'free', price: null,
   img: null, cancelled: false, updated_at: '2027-01-05T11:00:00Z', ...o
 });
 
@@ -66,9 +66,10 @@ test('el mensaje lleva lo que hace falta, sin HTML ajeno', () => {
   assert.match(text, /Sábado, 9 de enero de 2027, de 10:00 a 12:00/);
   assert.match(text, /Plaza, La Laguna, Tenerife/);
   assert.match(text, /Huerta &lt;A&gt;/);
-  assert.match(text, /agenda\.html#actividad-1"/);
-  assert.match(message(activity({ mode: 'online' }), AGENDA), /el enlace se da al apuntarse/);
-  assert.match(message(activity({ mode: 'online', join_url: 'https://v.org/1' }), AGENDA), /href="https:\/\/v\.org\/1"/);
+  assert.match(text, /agenda\/canarias\/tenerife\/2027-01-09\/taller-te\/"/);
+  assert.match(message(activity({ mode: 'online', call_link: 'later' }), AGENDA), /el enlace se da al apuntarse/);
+  assert.match(message(activity({ mode: 'online', call_link: 'public', join_url: 'https://v.org/1' }), AGENDA), /href="https:\/\/v\.org\/1"/);
+  assert.match(message(activity({ mode: 'online' }), AGENDA), /💻 Online\n/);
   const long = message(activity({ title: 'a'.repeat(120), address: 'b'.repeat(200), price: 'c'.repeat(80), cost: 'paid', description: 'd '.repeat(900) }), AGENDA);
   assert.ok(long.replace(/<[^>]+>/g, '').length <= 1024);
 });
@@ -165,4 +166,25 @@ test('si falla el envío, no queda apartada y se reintenta', async () => {
   assert.equal(s.posts.size, 0);
   down = false;
   assert.equal((await s.run()).posted, 1);
+});
+
+test('se pide publicar la web cuando una actividad es nueva, cambia o se retira', () => {
+  const now = NOW.getTime();
+  const at = '2027-01-05T11:00:00Z';
+  const row = { id: 1, updated_at: at };
+  assert.equal(outdated([row], { 1: at }, now), false);
+  assert.equal(outdated([row], {}, now), true);
+  assert.equal(outdated([row], { 1: 'antes' }, now), true);
+  assert.equal(outdated([], { 1: at }, now), true);
+  assert.equal(outdated([{ id: 1, updated_at: '2027-01-05T11:59:00Z' }], {}, now), false);
+});
+
+test('sin fecha de fin sale como «Desde el» y al ponerle fin se avisa', async () => {
+  const open = { starts_on: '2027-01-01', ends_on: '9999-12-31', open_ended: true, starts_at: null, ends_at: null, kind: 'Herramienta o recurso' };
+  const s = setup([activity(open)]);
+  assert.equal((await s.run()).posted, 1);
+  assert.match(s.calls[0][1].text, /Herramienta o recurso\n🗓 Desde el 1 de enero de 2027\n/);
+  s.rows = [activity({ ...open, open_ended: false, ends_on: '2027-01-20' })];
+  await s.run();
+  assert.match(s.calls[1][1].text, /Nueva fecha u hora: Del 1 de enero al 20 de enero de 2027/);
 });

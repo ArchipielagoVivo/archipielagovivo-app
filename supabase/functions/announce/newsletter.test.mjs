@@ -34,9 +34,9 @@ test('todos los boletines llevan la baja y la invitación', () => {
 test('las próximas actividades salen con su enlace, también sin fichas nuevas', () => {
   const n = { site: 'S', siteUrl: 'https://e.org', mapUrl: null, signupUrl: '', formUrl: '', contactEmail: '', intervalDays: 14,
     supabaseUrl: 'https://x.supabase.co', intro: null, entities: [], typeLabel: {}, agendaUrl: 'https://e.org/agenda.html',
-    activities: [{ id: 7, title: 'Taller <b>', item_name: 'La Huerta', mode: 'in_person', area: 'Tenerife', starts_on: '2027-02-01', ends_on: '2027-02-01', starts_at: '10:00:00' }] };
+    activities: [{ id: 7, path: 'canarias/tenerife/2027-02-01/taller-b', title: 'Taller <b>', item_name: 'La Huerta', mode: 'in_person', area: 'Tenerife', starts_on: '2027-02-01', ends_on: '2027-02-01', starts_at: '10:00:00' }] };
   const html = newsletterHtml(n);
-  assert.match(html, /href="https:\/\/e\.org\/agenda\.html#actividad-7"[^>]*>Taller &lt;b&gt;</);
+  assert.match(html, /href="https:\/\/e\.org\/agenda\/canarias\/tenerife\/2027-02-01\/taller-b\/"[^>]*>Taller &lt;b&gt;</);
   assert.match(html, /Lunes, 1 de febrero, a las 10:00/);
   assert.doesNotMatch(html, /Nuevas incorporaciones/);
   assert.doesNotMatch(newsletterHtml({ ...n, activities: [] }), /Próximas actividades/);

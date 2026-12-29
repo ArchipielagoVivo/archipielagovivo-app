@@ -176,7 +176,7 @@ y `…020000_agenda_directa.sql`.
 - Si la ficha deja de estar verificada o se oculta, sus actividades dejan de
   verse; si vuelve, reaparecen.
 - **Dónde salen:** `agenda.html` (por fecha, en lista o calendario, con selector de isla u online y filtro
-  por tema; lo que es online sale en todas las islas), la ficha
+  por uno o varios tipos, que quedan en la dirección de la página; lo que es online sale en todas las islas), la ficha
   de la entidad en el mapa, el boletín y, si está configurado, el grupo de
   Telegram de la agenda (abajo). En las redes, no.
 - **En el menú**, el pie y la portada sale desde que hay una publicada, futura
@@ -187,7 +187,13 @@ y `…020000_agenda_directa.sql`.
   isla y el municipio puestos (`agenda/punto.js`, con `map/municipios.geojson`).
   El punto es opcional y público, y se puede marcar también en el formulario
   (migración `20261229010000_agenda_punto.sql`).
-- Los temas se cambian en `config/site.js`, `agenda.topics`.
+- **Tipo** es qué es (taller, convocatoria, herramienta…) y **tema**, de qué
+  trata. Las listas están en `config/site.js`, `agenda.kinds` y `agenda.topics`.
+  Las actividades anteriores al tipo salen sin él hasta que se cambien.
+- **Sin fecha de fin** (`open_ended`): sale como «Desde el 1 de enero» y, una vez
+  empezada, en «En marcha», hasta que se le pone el último día. En el calendario
+  sale solo el día en que empieza y en el boletín, solo antes de empezar.
+  `public_activities` le da `ends_on` = 9999-12-31.
 - Las imágenes van al almacén de las fichas, en `actividades/<ficha>/`.
 - El equipo recibe un correo por cada actividad nueva. La entidad, si el equipo
   cambia u oculta una suya y `SEND_CONFIRMATION` es `true`.
@@ -211,6 +217,8 @@ datos lo llama cada 5 minutos con `pg_cron`; sin esa extensión, o para probar,
 - Los mensajes se corrigen hasta 30 días después de la actividad. Si alguien
   borra uno a mano en Telegram, no se vuelve a publicar.
 - El enlace de videoconferencia sale solo si quien organiza eligió mostrarlo.
+  Lo online no siempre es una videoconferencia (`activities.call_link`): si no la
+  hay, no se habla de ella ni de apuntarse.
 
 Para conectarlo (sin los dos secretos no hace nada):
 

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { carpetasAgenda, comun, paginaActividad, tarjetaActividad } from './actividad.mjs';
 import { huella, leerConfig, paginaHtml } from './generar.mjs';
 import { ambito, encuadre, tarjetaHtml } from './tarjeta.mjs';
 
@@ -68,4 +70,31 @@ test('cada territorio tiene su vista; con la ubicación privada, siempre el arch
     assert.equal(ambito(oculta, zones), null);
     assert.equal(tarjetaHtml(oculta, { zones }), tarjetaHtml({ ...oculta, data: {} }, { zones }));
   }
+});
+
+test('la página de una actividad lleva sus datos y a la agenda, sin HTML ajeno', async () => {
+  const web = { ...cfg, agenda: { publicUrl: 'https://ejemplo.org/agenda.html' } };
+  const A = await comun(web);
+  const plantilla = await readFile(new URL('../../web/agenda.html', import.meta.url), 'utf8');
+  const a = { id: 7, path: 'canarias/tenerife/2027-01-09/taller', title: '<b>Taller</b>"', item_name: '<i>Huerta', starts_on: '2027-01-09', ends_on: '2027-01-09', starts_at: '10:00:00', ends_at: null,
+    mode: 'in_person', area: 'Tenerife', locality: 'Arafo', address: 'Plaza', cancelled: true };
+  const html = paginaActividad(a, { cfg: web, A, plantilla, imagen: 'https://ejemplo.org/i.jpg?v=1' });
+  assert.match(html, /og:url" content="https:\/\/ejemplo\.org\/agenda\/canarias\/tenerife\/2027-01-09\/taller\/"/);
+  assert.match(html, /og:title" content="Cancelada: &lt;b&gt;Taller/);
+  assert.match(html, /og:description" content="Sábado, 9 de enero.*a las 10:00 · Plaza, Arafo, Tenerife/);
+  assert.equal(html.match(/og:title/g).length, 1);
+  assert.match(html, /agenda\/agenda\.js/);
+  assert.doesNotMatch(html, /agenda:|Cargando/);
+  assert.doesNotMatch(html + tarjetaActividad(a, { A }), /<b>|<i>/);
+});
+
+test('la huella cambia al modificar una actividad', () => {
+  const h = (actividades) => huella({ tipos: {}, fichas: [], actividades }, 'v', '2026-12-28');
+  assert.notEqual(h([{ id: 1, updated_at: 'a' }]), h([{ id: 1, updated_at: 'b' }]));
+});
+
+test('cada tramo de la dirección tiene su página', () => {
+  const layers = [{ slug: 'la-palma' }, { slug: 'canarias' }];
+  assert.deepEqual(carpetasAgenda([{ path: 'canarias/la-palma/2027-01-15/taller', old_paths: ['canarias/online/2027-01-14/taller'] }], { map: { layers } }),
+    ['', 'canarias', 'canarias/online', 'canarias/todas-las-islas', 'canarias/la-palma', 'canarias/la-palma/2027-01-15', 'canarias/online/2027-01-14']);
 });

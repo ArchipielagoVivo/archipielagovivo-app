@@ -16,7 +16,9 @@ export function initActivityForm({ sb, cfg, esc }) {
   const field = (id, label, control, help = '') => `<div class="av-field"><label for="ac-${id}">${label}</label>
     ${help ? `<p class="av-help" id="ac-${id}-help">${help}</p>` : ''}${control}</div>`;
   const input = (id, v, attrs = '') => `<input id="ac-${id}" name="${id}" value="${esc(v ?? '')}" ${attrs}>`;
-  const radios = (name, title, options, value) => `<fieldset class="av-field"><legend>${title}</legend><div class="ac-radios">${options.map(([v, text]) =>
+  const select = (id, options, value) => `<select id="ac-${id}" name="${id}" required aria-describedby="ac-${id}-help"><option value="">Elige una opción…</option>${options.map((t) =>
+    `<option${t === value ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const radios = (name, title, options, value, off = false) => `<fieldset class="av-field"${off ? ' disabled' : ''}><legend>${title}</legend><div class="ac-radios">${options.map(([v, text]) =>
     `<label class="av-option"><input type="radio" name="${name}" value="${v}"${v === value ? ' checked' : ''}> ${text}</label>`).join('')}</div></fieldset>`;
 
   // view    dónde se pinta; bar, HTML que va encima
@@ -38,18 +40,24 @@ export function initActivityForm({ sb, cfg, esc }) {
     const from = team || past ? '' : a && !copy && a.starts_on < A.today() ? a.starts_on : A.today();
     const words = window.AVPlace.words();
     const topics = [...new Set([...(cfg.agenda.topics || []), ...(v.topic ? [v.topic] : [])])];
+    const kinds = [...new Set([...cfg.agenda.kinds, ...(v.kind ? [v.kind] : [])])];
+    const duration = v.open_ended ? 'open' : v.ends_on && v.ends_on !== v.starts_on ? 'several' : 'one';
     const url = 'type="url" inputmode="url" maxlength="500" placeholder="https://"';
     view.innerHTML = `${bar}<form class="mf-card" id="ac-form" novalidate>
       <h2 tabindex="-1">${a && !copy ? 'Cambiar la actividad' : 'Nueva actividad'}</h2>
       ${field('title', 'Título', input('title', v.title, 'type="text" required maxlength="120"'))}
       ${field('description', 'Descripción', `<textarea id="ac-description" name="description" rows="5" maxlength="2000">${esc(v.description ?? '')}</textarea>`)}
-      ${field('topic', 'Tema', `<select id="ac-topic" name="topic" required><option value="">Elige una opción…</option>${topics.map((t) => `<option${t === v.topic ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`)}
+      ${field('kind', 'Tipo', select('kind', kinds, v.kind), 'Qué es')}
+      ${field('topic', 'Tema', select('topic', topics, v.topic), 'De qué trata')}
       <div class="ac-when">
         ${field('starts_on', 'Día', input('starts_on', copy ? '' : v.starts_on, `type="date" required min="${from}"${locked ? ' disabled' : ''}`))}
         ${field('starts_at', 'Empieza', input('starts_at', v.starts_at, 'type="time"'))}
         ${field('ends_at', 'Acaba', input('ends_at', v.ends_at, 'type="time"'))}
-        ${field('ends_on', 'Último día', input('ends_on', copy ? '' : v.ends_on, `type="date"${locked ? ' disabled' : ''}`), 'Solo si dura más de uno')}
       </div>
+      <p class="av-help">Las horas son opcionales. Si solo tiene fecha, déjalas vacías.</p>
+      ${radios('duration', '¿Cuánto dura?', [['one', 'Un día'], ['several', 'Varios días'], ['open', 'Sin fecha de fin']], duration, locked)}
+      <div id="ac-last">${field('ends_on', 'Último día', input('ends_on', copy ? '' : v.ends_on, `type="date"${locked ? ' disabled' : ''}`))}</div>
+      <p class="av-help" id="ac-open">En la agenda pondrá «Desde el…». Cuando termine, ponle el último día.</p>
       ${locked ? '<p class="av-help">Ya pasó, así que el día no se cambia. Para repetirla, usa «Copiar en otra fecha».</p>' : ''}
       ${radios('mode', 'Modalidad', Object.entries(A.MODES), v.mode)}
       <div id="ac-place">
@@ -65,7 +73,7 @@ export function initActivityForm({ sb, cfg, esc }) {
             <button type="button" class="av-link-button" id="ac-point-clear" hidden>Quitar el punto</button></div>
           <input type="hidden" name="point" value="${typeof v.lat === 'number' ? v.lat + ',' + v.lon : ''}"></div>
       </div>
-      <div id="ac-join">${radios('join', 'Enlace de videoconferencia', [['later', 'Se da al apuntarse'], ['public', 'Mostrarlo en la agenda']], v.join_url ? 'public' : 'later')}
+      <div id="ac-join">${radios('call_link', '¿Hay videoconferencia?', [['none', 'No'], ['later', 'Sí, el enlace se da al apuntarse'], ['public', 'Sí, mostrar el enlace en la agenda']], a && a.mode !== 'in_person' ? v.call_link : '')}
         <div id="ac-join-url">${field('join_url', 'Enlace', input('join_url', v.join_url, url + ' aria-describedby="ac-join_url-help"'), 'Cualquiera que vea la agenda podrá entrar.')}</div></div>
       ${radios('cost', 'Coste', [['free', 'Gratis'], ['donation', 'Aportación voluntaria'], ['paid', 'Precio']], v.cost)}
       <div id="ac-price-box">${field('price', 'Precio', input('price', v.price, 'type="text" maxlength="80" placeholder="Por ejemplo: 5 €"'))}</div>
@@ -111,8 +119,13 @@ export function initActivityForm({ sb, cfg, esc }) {
       const mode = f.elements.mode.value;
       $('#ac-place').hidden = mode === 'online';
       $('#ac-join').hidden = mode === 'in_person';
-      $('#ac-join-url').hidden = f.elements.join.value !== 'public';
+      $('#ac-join-url').hidden = f.elements.call_link.value !== 'public';
       $('#ac-price-box').hidden = f.elements.cost.value !== 'paid';
+      const long = f.elements.duration.value;
+      $('#ac-last').hidden = long !== 'several';
+      $('#ac-open').hidden = long !== 'open';
+      // Una que sigue abierta puede haber empezado antes; y al cerrarla, haber terminado ya.
+      f.elements.starts_on.min = long === 'open' || (v.open_ended && !copy) ? '' : from;
       f.elements.ends_on.min = f.elements.starts_on.value || from;
     };
     const fail = (text, el) => {
@@ -143,14 +156,15 @@ export function initActivityForm({ sb, cfg, esc }) {
       f.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
       const e = f.elements;
       const seen = (el) => !el.closest('[hidden]');
-      const missing = [[e.title, 'Falta el título.'], [e.topic, 'Elige un tema.'], [e.starts_on, 'Falta el día.'],
-        [$('#ac-area'), 'Elige la isla.'], [e.address, 'Falta la dirección o el punto de encuentro.'], [e.join_url, 'Pon el enlace de videoconferencia o elige que se da al apuntarse.'], [e.price, 'Escribe el precio.']]
+      const missing = [[e.title, 'Falta el título.'], [e.kind, 'Elige un tipo.'], [e.topic, 'Elige un tema.'], [e.starts_on, 'Falta el día.'], [e.ends_on, 'Falta el último día.'],
+        [$('#ac-area'), 'Elige la isla.'], [e.address, 'Falta la dirección o el punto de encuentro.'], [e.join_url, 'Pon el enlace de videoconferencia o elige otra opción.'], [e.price, 'Escribe el precio.']]
         .find(([el]) => seen(el) && !el.value.trim());
       if (missing) { fail(missing[1], missing[0]); return; }
+      if (e.mode.value !== 'in_person' && !e.call_link.value) { fail('Elige si hay videoconferencia.', e.call_link[0]); return; }
       for (const el of [e.url, e.join_url]) if (el.value.trim() && !/^[a-z]+:\/\//i.test(el.value.trim())) el.value = 'https://' + el.value.trim();
       const bad = [...f.querySelectorAll('input:not([type=hidden])')].find((el) => seen(el) && !el.checkValidity());
       if (bad) { fail(bad.validationMessage, bad); return; }
-      if (e.mode.value !== 'in_person' && e.join.value === 'later' && !e.url.value.trim() && !e.contact.value.trim()) {
+      if (e.mode.value !== 'in_person' && e.call_link.value === 'later' && !e.url.value.trim() && !e.contact.value.trim()) {
         fail('Para que puedan apuntarse y recibir el enlace, pon la página web del evento o un contacto.', e.url);
         return;
       }
@@ -166,9 +180,11 @@ export function initActivityForm({ sb, cfg, esc }) {
           const up = await files().upload(uploaded, blob, { contentType: blob.type });
           if (up.error) { uploaded = null; throw new Error('No se ha podido subir la imagen. Vuelve a probar o guarda sin ella.'); }
         }
-        const payload = Object.fromEntries(['title', 'description', 'topic', 'starts_on', 'starts_at', 'ends_on', 'ends_at', 'mode',
-          'location', 'address', 'join_url', 'cost', 'price', 'url', 'contact'].map((k) => [k, e[k].value]));
-        if (e.join.value === 'later') payload.join_url = '';
+        const payload = Object.fromEntries(['title', 'description', 'kind', 'topic', 'starts_on', 'starts_at', 'ends_on', 'ends_at', 'mode',
+          'location', 'address', 'call_link', 'join_url', 'cost', 'price', 'url', 'contact'].map((k) => [k, e[k].value]));
+        payload.open_ended = e.duration.value === 'open';
+        if (e.duration.value !== 'several') payload.ends_on = '';
+        if (e.call_link.value !== 'public') payload.join_url = '';
         [payload.lat, payload.lon] = e.point.value ? e.point.value.split(',') : ['', ''];
         payload.img = uploaded || img;
         const { data, error } = await save(payload);

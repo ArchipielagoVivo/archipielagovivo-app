@@ -4,7 +4,9 @@
  * Por cada ficha verificada y publicada escribe
  *   ficha/<ID>/index.html    etiquetas Open Graph; a quien la abre lo lleva al mapa
  *   ficha/<ID>/tarjeta.jpg   imagen de 1200 × 630
- * y ficha/estado.json, con la huella de lo que se ha dibujado.
+ * y ficha/estado.json, con la huella de lo que se ha dibujado. Lo mismo por cada
+ * actividad de la agenda, en agenda/<ruta>/ (actividad.mjs); agenda/estado.json
+ * dice qué versión de cada una está publicada.
  *
  * Se parte siempre de cero y solo de la vista public_items con la clave
  * pública: lo que se retira, se oculta o se marca como privado no llega aquí,
@@ -12,14 +14,15 @@
  *
  *   node generar.mjs --salida ../../_site
  *   node generar.mjs --comprobar        dice si lo publicado está al día
- *   --datos fichas.json                 usa { types, items } de un archivo
+ *   --datos fichas.json                 usa { types, items, activities } de un archivo
  */
 import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { carpetasAgenda, comun, paginaActividad, tarjetaActividad } from './actividad.mjs';
 import { agendaActiva } from '../sitio/agenda.mjs';
 import { ALTO, ANCHO, ajustar, esc, lugar, tarjetaHtml } from './tarjeta.mjs';
 
@@ -51,24 +54,27 @@ async function leerRest(cfg, ruta) {
 }
 
 async function leerDatos(cfg, archivo) {
-  const { types, items } = archivo
+  const { types, items, activities = [] } = archivo
     ? JSON.parse(await readFile(archivo, 'utf8'))
     : {
         types: await leerRest(cfg, 'item_types?select=slug,label&visibility=eq.public&order=slug'),
-        items: await leerRest(cfg, 'public_items?select=*&verification_status=eq.verified&order=id')
+        items: await leerRest(cfg, 'public_items?select=*&verification_status=eq.verified&order=id'),
+        activities: await leerRest(cfg, 'public_activities?select=*&order=id')
       };
   return {
     tipos: Object.fromEntries(types.map((t) => [t.slug, t.label])),
-    fichas: items.filter((f) => f.verification_status === 'verified' && /^[A-Z0-9-]{4,32}$/.test(f.id))
+    fichas: items.filter((f) => f.verification_status === 'verified' && /^[A-Z0-9-]{4,32}$/.test(f.id)),
+    // Sin dirección no hay dónde ponerla.
+    actividades: activities.filter((a) => /^canarias\/[a-z0-9/-]+$/.test(a.path ?? ''))
   };
 }
 
 // La fecha entra en la huella para rehacerlo todo una vez al día: así se
 // recupera una foto que falló al descargarse o que cambió sin cambiar de dirección.
-export function huella({ tipos, fichas }, version, dia = new Date().toISOString().slice(0, 10)) {
+export function huella({ tipos, fichas, actividades = [] }, version, dia = new Date().toISOString().slice(0, 10)) {
   const datos = fichas.map((f) => [f.id, f.type, f.name, f.img, f.layer, f.location_level, f.lat, f.lon,
     f.area, f.locality, f.data, f.content_updated_at]);
-  return createHash('sha256').update(JSON.stringify([version, dia, tipos, datos])).digest('hex').slice(0, 24);
+  return createHash('sha256').update(JSON.stringify([version, dia, tipos, datos, actividades])).digest('hex').slice(0, 24);
 }
 
 /* ---------- Imagen ---------- */
@@ -163,6 +169,8 @@ export async function generar({ salida, cfg, datos, version = '' }) {
   const carpeta = path.join(salida, 'ficha');
   await rm(carpeta, { recursive: true, force: true });
   await mkdir(carpeta, { recursive: true });
+  // En agenda/ está también el código de la agenda: aquí no se borra nada.
+  const carpetaAct = path.join(salida, 'agenda');
 
   const fuente = dataUri('font/woff2', await readFile(fileURLToPath(
     import.meta.resolve('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2'))));
@@ -175,38 +183,67 @@ export async function generar({ salida, cfg, datos, version = '' }) {
     // Todo va incrustado: nada de lo que escriba una ficha puede pedir algo fuera.
     await pagina.route('**/*', (r) => r.abort());
 
-    for (const ficha of datos.fichas) {
-      const tipo = [].concat(ficha.data?.format ?? [])[0] || datos.tipos[ficha.type] || '';
-      let imagen = await descargar(urlImagen(ficha.img, cfg));
+    // Dibuja la tarjeta y deja en `dir` la imagen y la página.
+    const compartir = async ({ id, img: suya, dir, url, html, paginaDe }) => {
+      let imagen = await descargar(urlImagen(suya, cfg));
       if (imagen?.error) {
-        console.warn(`${ficha.id}: sin su imagen (${imagen.error})`);
+        console.warn(`${id}: sin su imagen (${imagen.error})`);
         imagen = null;
       }
       const pintar = async (img) => {
-        await pagina.setContent(tarjetaHtml(ficha, { tipo, imagen: img, logo, fuente, zones: cfg.map?.zones, mundo }), { waitUntil: 'load' });
+        await pagina.setContent(html(img), { waitUntil: 'load' });
         await pagina.evaluate(() => document.fonts.ready);
         return pagina.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0));
       };
       if (!await pintar(imagen)) {
-        console.warn(`${ficha.id}: su imagen no se puede leer`);
+        console.warn(`${id}: su imagen no se puede leer`);
         await pintar(null);
       }
       await pagina.evaluate(ajustar);
       const jpg = await pagina.screenshot({ type: 'jpeg', quality: 86 });
 
-      const dir = path.join(carpeta, ficha.id);
-      await mkdir(dir);
+      await mkdir(dir, { recursive: true });
       await writeFile(path.join(dir, 'tarjeta.jpg'), jpg);
       // La marca de versión hace que las redes pidan la imagen nueva cuando cambia.
       const v = createHash('sha256').update(jpg).digest('hex').slice(0, 10);
-      await writeFile(path.join(dir, 'index.html'), paginaHtml(ficha, {
-        cfg, tipo, imagen: `${conBarra(cfg.shareUrl)}${ficha.id}/tarjeta.jpg?v=${v}`
-      }));
+      await writeFile(path.join(dir, 'index.html'), paginaDe(`${url}tarjeta.jpg?v=${v}`));
+    };
+
+    for (const ficha of datos.fichas) {
+      const tipo = [].concat(ficha.data?.format ?? [])[0] || datos.tipos[ficha.type] || '';
+      await compartir({
+        id: ficha.id, img: ficha.img, dir: path.join(carpeta, ficha.id), url: `${conBarra(cfg.shareUrl)}${ficha.id}/`,
+        html: (img) => tarjetaHtml(ficha, { tipo, imagen: img, logo, fuente, zones: cfg.map?.zones, mundo }),
+        paginaDe: (imagen) => paginaHtml(ficha, { cfg, tipo, imagen })
+      });
+    }
+    const A = await comun(cfg);
+    const actividades = datos.actividades ?? [];
+    const plantilla = await readFile(path.join(salida, 'agenda.html'), 'utf8');
+    for (const c of carpetasAgenda(actividades, cfg)) {
+      await mkdir(path.join(carpetaAct, c), { recursive: true });
+      await writeFile(path.join(carpetaAct, c, 'index.html'), plantilla);
+    }
+    for (const a of actividades) {
+      await compartir({
+        id: `actividad ${a.id}`, img: a.img, dir: path.join(carpetaAct, a.path), url: A.pageUrl(a),
+        html: (img) => tarjetaActividad(a, { A, imagen: img, logo, fuente }),
+        paginaDe: (imagen) => paginaActividad(a, { cfg, A, imagen, plantilla })
+      });
+      // Las direcciones que tuvo antes llevan a la misma: agenda.js pone la nueva.
+      for (const vieja of a.old_paths ?? []) {
+        await mkdir(path.join(carpetaAct, vieja), { recursive: true });
+        await copyFile(path.join(carpetaAct, a.path, 'index.html'), path.join(carpetaAct, vieja, 'index.html'));
+      }
     }
   } finally {
     await navegador.close();
   }
   await writeFile(path.join(carpeta, 'estado.json'), JSON.stringify({ huella: huella(datos, version) }) + '\n');
+  // Lo lee la función announce para saber si hay algo por publicar.
+  await mkdir(carpetaAct, { recursive: true });
+  await writeFile(path.join(carpetaAct, 'estado.json'),
+    JSON.stringify(Object.fromEntries((datos.actividades ?? []).map((a) => [a.id, a.updated_at]))) + '\n');
   return datos.fichas.length;
 }
 
@@ -227,6 +264,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cambios=${cambios}\n`);
   } else {
     const n = await generar({ salida: path.resolve(opcion('--salida') ?? path.join(RAIZ, '_site')), cfg, datos, version });
-    console.log(`${n} fichas preparadas para compartir.`);
+    console.log(`${n} fichas y ${datos.actividades.length} actividades preparadas para compartir.`);
   }
 }

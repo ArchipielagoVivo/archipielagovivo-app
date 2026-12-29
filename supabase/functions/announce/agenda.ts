@@ -1,7 +1,7 @@
 // La agenda en el grupo de Telegram: cada actividad es un mensaje que se
 // corrige cuando la actividad cambia, para que nunca quede un dato viejo.
 import { TelegramError, type TelegramCall } from '../_shared/telegram.ts';
-import { activityWhen, escapeHtml, imageUrl } from './newsletter.ts';
+import { activityUrl, activityWhen, escapeHtml, imageUrl } from './newsletter.ts';
 
 // deno-lint-ignore no-explicit-any
 export type Activity = Record<string, any>;     // fila de public_activities
@@ -37,21 +37,23 @@ export const facts = (a: Activity): Facts => ({
 
 export function message(a: Activity, agendaUrl: string): string {
   const cost = a.cost === 'paid' ? a.price : a.cost === 'donation' ? 'Aportación voluntaria' : 'Gratis';
-  const join = a.mode === 'in_person' ? ''
-    : a.join_url ? `<a href="${escapeHtml(a.join_url)}">Enlace para conectarse</a>` : 'el enlace se da al apuntarse';
+  // Online no siempre es una videoconferencia: puede ser una publicación o una convocatoria.
+  const join = a.call_link === 'public' ? `: <a href="${escapeHtml(a.join_url)}">enlace para conectarse</a>`
+    : a.call_link === 'later' ? ': el enlace se da al apuntarse' : '';
   const text = String(a.description ?? '').trim();
   // Con imagen, Telegram admite 1024 caracteres en total.
   const short = text.length > 350 ? text.slice(0, 350).replace(/\s+\S*$/, '') + '…' : text;
   return [
     a.cancelled && '❌ <b>CANCELADA</b>',
     `<b>${escapeHtml(a.title)}</b>`,
+    a.kind && escapeHtml(a.kind),
     `🗓 ${escapeHtml(activityWhen(a, true))}${a.starts_at && a.mode !== 'in_person' ? ' (hora de Canarias)' : ''}`,
     place(a) && `📍 ${escapeHtml(place(a))}`,
-    join && `💻 Online: ${join}`,
+    a.mode !== 'in_person' && `💻 ${a.mode === 'hybrid' ? 'También online' : 'Online'}${join}`,
     `🎟 ${escapeHtml(cost)}`,
     `Organiza: ${escapeHtml(a.item_name)}`,
     short && `\n${escapeHtml(short)}`,
-    `\n<a href="${escapeHtml(agendaUrl)}#actividad-${a.id}">Ver en la agenda</a>`
+    `\n<a href="${escapeHtml(activityUrl(agendaUrl, a.path))}">Ver en la agenda</a>`
   ].filter(Boolean).join('\n');
 }
 
@@ -76,6 +78,17 @@ export const isOver = (a: Activity, now: string) =>
 
 export const canaryNow = (d = new Date()) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Atlantic/Canary', dateStyle: 'short', timeStyle: 'short' }).format(d);
+
+/**
+ * ¿Hay que publicar la web para que cada actividad tenga al día su página para
+ * compartir? `built` es agenda/estado.json: { id: updated_at }.
+ */
+export function outdated(rows: Activity[], built: Record<string, string>, now = Date.now()): boolean {
+  const changed = rows.filter((a) => built[a.id] !== a.updated_at);
+  if (changed.some((a) => now - Date.parse(a.updated_at) < 2 * 60_000)) return false; // puede venir otra corrección
+  const ids = new Set(rows.map((a) => String(a.id)));
+  return changed.length > 0 || Object.keys(built).some((id) => !ids.has(id));
+}
 
 const same = (a: Facts, b: Facts) => (Object.keys(b) as (keyof Facts)[]).every((k) => a[k] === b[k]);
 const missing = (e: unknown) => e instanceof TelegramError && /message to (edit|be replied|reply|delete) not found|MESSAGE_ID_INVALID/i.test(e.message);

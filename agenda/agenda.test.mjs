@@ -5,10 +5,10 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { ics } from './ics.js';
 
-const window = { MAPA_CONFIG: { locale: 'es', agenda: { timeZone: 'Atlantic/Canary' } } };
-vm.runInNewContext(await readFile(new URL('./comun.js', import.meta.url), 'utf8'), { window, Intl, Date });
+const window = { MAPA_CONFIG: { locale: 'es', agenda: { publicUrl: 'https://e.org/agenda.html', timeZone: 'Atlantic/Canary' } } };
+vm.runInNewContext(await readFile(new URL('./comun.js', import.meta.url), 'utf8'), { window, Intl, Date, URL });
 const A = window.AVAgenda;
-const base = { id: 7, title: 'Taller; de semillas, 1', item_name: 'La Huerta', mode: 'in_person', cost: 'free', address: 'Plaza 1', locality: 'Teguise', area: 'Lanzarote' };
+const base = { id: 7, path: 'canarias/lanzarote/2027-02-01/taller-de-semillas-1', title: 'Taller; de semillas, 1', item_name: 'La Huerta', mode: 'in_person', cost: 'free', address: 'Plaza 1', locality: 'Teguise', area: 'Lanzarote' };
 
 test('las fechas se leen bien', () => {
   const y = Number(A.today().slice(0, 4)) + 1;
@@ -36,10 +36,19 @@ test('el contacto se enlaza sin dejar pasar HTML', () => {
 });
 
 test('el archivo de calendario lleva la hora de Canarias, en invierno y en verano', () => {
-  const out = (d) => ics({ ...base, starts_on: d, ends_on: d, starts_at: '10:00:00', ends_at: '12:00:00' }, A, 'https://e.org/agenda.html');
+  const out = (d) => ics({ ...base, starts_on: d, ends_on: d, starts_at: '10:00:00', ends_at: '12:00:00' }, A);
   assert.match(out('2027-02-01'), /DTSTART:20270201T100000Z\r\nDTEND:20270201T120000Z/);
   assert.match(out('2027-07-01'), /DTSTART:20270701T090000Z\r\nDTEND:20270701T110000Z/);
   assert.match(out('2027-07-01'), /SUMMARY:Taller\\; de semillas\\, 1\r\n/);
   assert.ok(out('2027-07-01').split('\r\n').every((l) => Buffer.byteLength(l) <= 75));
-  assert.match(ics({ ...base, starts_on: '2027-02-03', ends_on: '2027-02-04' }, A, 'https://e.org/a'), /DTSTART;VALUE=DATE:20270203\r\nDTEND;VALUE=DATE:20270205/);
+  assert.match(ics({ ...base, starts_on: '2027-02-03', ends_on: '2027-02-04' }, A), /DTSTART;VALUE=DATE:20270203\r\nDTEND;VALUE=DATE:20270205/);
+});
+
+test('sin fecha de fin', () => {
+  const y = Number(A.today().slice(0, 4)) + 1;
+  const a = { ...base, starts_on: `${y}-01-01`, ends_on: '9999-12-31', open_ended: true, starts_at: null };
+  assert.equal(A.when(a), `Desde el 1 de enero de ${y}`);
+  assert.equal(A.several(a), false);
+  assert.ok(A.lastDay({ ...a, ends_on: null }) > A.today());
+  assert.match(ics(a, A), new RegExp(`DTSTART;VALUE=DATE:${y}0101\r\nDTEND;VALUE=DATE:${y}0102`));
 });

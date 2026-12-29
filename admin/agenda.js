@@ -9,7 +9,7 @@ import { initActivityForm } from '../agenda/formulario.js';
 const A = window.AVAgenda;
 
 const FIELDS = [['when', 'Cuándo'], ['mode', 'Modalidad'], ['place', 'Lugar'], ['point', 'Punto en el mapa'], ['join_url', 'Videoconferencia'],
-  ['cost', 'Coste'], ['topic', 'Tema'], ['url', 'Página web del evento'], ['contact', 'Contacto público'], ['description', 'Descripción']];
+  ['cost', 'Coste'], ['kind', 'Tipo'], ['topic', 'Tema'], ['url', 'Página web del evento'], ['contact', 'Contacto público'], ['description', 'Descripción']];
 const DONE = {
   save: 'ya se ve con los cambios.', hide: 'ya no sale en la agenda.', show: 'vuelve a estar en la agenda.',
   cancel: 'sale como cancelada.', resume: 'ya no sale como cancelada.', delete: 'se ha borrado.'
@@ -38,8 +38,8 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, open }) {
     const v = {
       when: A.when(a), mode: A.MODES[a.mode], place: [a.address, a.location && A.town(a)].filter(Boolean).join(', '),
       point: a.mode !== 'online' && typeof a.lat === 'number' ? A.mapUrl(a) : '',
-      join_url: a.mode === 'in_person' ? '' : a.join_url || 'Se da al apuntarse', contact: a.contact, cost: A.cost(a),
-      topic: a.topic, url: a.url, description: a.description
+      join_url: { later: 'El enlace se da al apuntarse', public: a.join_url }[a.call_link], contact: a.contact, cost: A.cost(a),
+      kind: a.kind, topic: a.topic, url: a.url, description: a.description
     };
     return `<div class="ag-facts">${a.img ? `<a href="${esc(imageUrl(a.img))}" target="_blank" rel="noopener"><img src="${esc(imageUrl(a.img))}" alt="Imagen de la actividad" loading="lazy"></a>` : ''}
       <dl>${FIELDS.filter(([k]) => v[k]).map(([k, label]) => `<div><dt>${esc(label)}</dt><dd>${linked(v[k])}</dd></div>`).join('')}</dl></div>`;
