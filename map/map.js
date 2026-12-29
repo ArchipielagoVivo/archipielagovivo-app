@@ -37,6 +37,26 @@
     const s = map.getSize();
     return s.x > 960 ? [s.x * 0.44, 40] : [16, Math.max(0, s.y - 260)];
   };
+  // Pasos del mapa al acercarse: 1 por isla, 2 por comarca, 3 por municipio, 4 cada
+  // ficha suelta salvo donde no quepan y 5 todas sueltas. Se cuentan desde la vista
+  // inicial, que depende de la pantalla; map.steps dice a cuántos niveles empieza cada uno.
+  const steps = mapCfg.steps;
+  let firstZoom = 0;
+  const setFirstZoom = function () {
+    let z = mapCfg.zoom || 3;
+    if (mapCfg.bounds) {
+      map.options.zoomSnap = 0.25;
+      z = Math.min(mapCfg.boundsZoom || Infinity, map.getBoundsZoom(mapCfg.bounds, false, L.point(28, 28)));
+      map.options.zoomSnap = 1;
+    }
+    firstZoom = Math.round(z);
+  };
+  const stepAt = function (zoom) {
+    if (!steps) return 5;
+    if (embedded) return 1;
+    const closer = zoom - firstZoom;
+    return closer >= steps.all ? 5 : closer >= steps.item ? 4 : closer >= steps.municipality ? 3 : closer >= steps.comarca ? 2 : 1;
+  };
   const showAll = function () {
     if (!mapCfg.bounds) return map.setView(mapCfg.center || [0, 0], mapCfg.zoom || 3);
     // Solo aquí se admiten niveles intermedios: en un móvil, el 7 corta las islas de los extremos.
@@ -52,6 +72,7 @@
   } else {
     showAll();
   }
+  setFirstZoom();
   const openAt = function (latlng) {
     window.top.location.href = new URL('?en=' + latlng.lat.toFixed(3) + ',' + latlng.lng.toFixed(3), location.href).href;
   };
@@ -59,7 +80,15 @@
     map.on('resize', showAll);
     map.on('click', function (ev) { openAt(ev.latlng); });
     // Con el dedo, el toque lo recibe la portada (web/portada.js) y lo pasa por aquí.
-    window.openMapAt = function (x, y) { openAt(map.containerPointToLatLng([x, y])); };
+    window.openMapAt = function (x, y) {
+      const at = map.project(map.containerPointToLatLng([x, y]));
+      const res = placed(map.getZoom());
+      const hit = res.slots.find(function (s) {
+        return s.points[0].group && Math.hypot(s.x - at.x, s.y - at.y) <= res.size / 2;
+      });
+      if (hit) openGroup(hit.points[0].group);
+      else openAt(map.unproject(at));
+    };
     document.addEventListener('click', function (ev) {
       const a = ev.target.closest('a[href^="http"]');
       if (a) a.target = '_top';
@@ -77,6 +106,13 @@
   // Va antes que los marcadores para que se muevan a la vez que el zoom.
   map.on('zoomanim', function (ev) { arrange(ev.zoom, true); });
   map.on('zoomend', function () { arrange(map.getZoom()); });
+  window.addEventListener('resize', function () {
+    const before = firstZoom;
+    setFirstZoom();
+    if (firstZoom === before) return;
+    cache = {};
+    arrange(map.getZoom());
+  });
 
   const layerDefs = mapCfg.layers || [];
 
@@ -88,6 +124,7 @@
     attribution: zones && zones.attribution
   });
   let zoneData = null;
+  let zoneFeatures = [];
   const loadZones = function () {
     zoneData = zoneData || fetch(zones.url).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -544,6 +581,7 @@
   // Cada ficha se ve por separado desde el zoom más alejado en que quepa. Las que
   // comparten sitio se colocan alrededor; los marcadores encogen si hay muchas.
   const SIZES = [40, 34, 28, 24];
+  const GROUP_SIZES = [48, 42, 36, 30];  // los círculos por isla
   const mounted = new Map();     // item o «+N» → marcador puesto en el mapa
   let cache = {};
 
@@ -562,25 +600,172 @@
     })));
   };
 
+  // ---------- Sumadas por isla, comarca o municipio ----------
+  const itemBounds = function (items) {
+    return L.latLngBounds(items.map(function (i) { return [i.e.lat, i.e.lon]; }));
+  };
+
+  const featureOf = function (e, level) {
+    if (!window.AVScope || !zoneFeatures.length) return null;
+    const zone = window.AVScope.zoneOf({ area: e.area, locality: e.locality, data: { l: level } },
+      { field: 'l', levels: { [level]: { level: level } } }, zoneFeatures);
+    return zone && zone.feature;
+  };
+
+  // A qué isla, comarca y municipio pertenece. Si solo dice la isla, se queda en
+  // un círculo de su isla: no se cuenta en ningún municipio.
+  const setPlaces = function (item) {
+    const e = item.e;
+    const slug = e.layer || '';
+    const def = layerDefs.find(function (l) { return l.slug === slug; }) || { label: 'Otras' };
+    const group = function (id, name, feature) {
+      return { id: id, name: name, at: feature ? L.geoJSON(feature).getBounds().getCenter() : null };
+    };
+    item.island = def.at ? { id: slug, name: def.label, at: L.latLng(def.at), named: true }
+      : group(slug, def.label, featureOf(e, 'island'));
+    const rest = def.at ? item.island
+      : Object.assign(group(slug + '|', (cfg.placeLabels || {}).wholeArea || def.label), { named: true });
+    const town = e.location_level === 'region' || !e.locality ? null : featureOf(e, 'municipality');
+    const region = town && featureOf(e, 'comarca');
+    // La Graciosa es de un municipio de Lanzarote, pero se cuenta aparte.
+    const own = town && filterKey(town.properties.island) === filterKey(def.label);
+    item.town = own ? Object.assign(group(slug + '|m|' + town.properties.name, town.properties.name, town), { named: true })
+      : e.locality ? Object.assign(group(slug + '|m|' + filterKey(e.locality), e.locality), { named: true }) : rest;
+    item.region = own && region
+      ? Object.assign(group(slug + '|c|' + region.properties.name, region.properties.name, region), { named: true }) : item.town;
+  };
+
+  const groupsAt = function (step) {
+    const list = {};
+    const add = function (g, item) { (list[g.id] = list[g.id] || { place: g, items: [] }).items.push(item); };
+    if (step === 1) shown.forEach(function (i) { add(i.island, i); });
+    else if (step >= 3) shown.forEach(function (i) { add(i.town, i); });
+    else {
+      // Una isla con todas sus fichas en la misma comarca pasa ya a los municipios.
+      const regions = {};
+      shown.forEach(function (i) { (regions[i.island.id] = regions[i.island.id] || new Set()).add(i.region.id); });
+      shown.forEach(function (i) { add(regions[i.island.id].size > 1 ? i.region : i.town, i); });
+    }
+    return Object.keys(list).map(function (id) { return list[id]; });
+  };
+
+  const groupPoint = function (g, zoom) {
+    const p = map.project(g.place.at || itemBounds(g.items).getCenter(), zoom);
+    return { id: 'g:' + g.place.id, key: 'g:' + g.place.id, x: p.x, y: p.y, exact: true, group: g };
+  };
+
+  const moved = function (slot) { return Math.hypot(slot.x - slot.points[0].x, slot.y - slot.points[0].y); };
+
+  // Fichas sueltas donde quepan; en los municipios donde no, sigue el círculo. El
+  // que más se desborda se queda sumado hasta que el resto cabe cerca de su sitio.
+  const placedWhereFits = function (zoom, points) {
+    const size = SIZES[1];
+    const groups = groupsAt(3).filter(function (g) { return g.items.length > 1; });
+    const held = new Set();
+    for (;;) {
+      const inside = new Set();
+      held.forEach(function (g) { g.items.forEach(function (i) { inside.add(i); }); });
+      const all = points.filter(function (p) { return !inside.has(p.item); })
+        .concat(Array.from(held).map(function (g) { return groupPoint(g, zoom); }));
+      const res = window.AVPlace.place(all, { sizes: [size], gap: 3, far: 160 });
+      const worst = {};
+      res.slots.forEach(function (s) {
+        const far = s.points.length > 1 ? Infinity : moved(s);
+        if (far <= size * 2.4) return;
+        s.points.forEach(function (p) { if (p.item) worst[p.item.town.id] = (worst[p.item.town.id] || 0) + 1; });
+      });
+      const next = groups.filter(function (g) { return worst[g.place.id] && !held.has(g); })
+        .sort(function (a, b) { return worst[b.place.id] - worst[a.place.id] || b.items.length - a.items.length; })[0];
+      if (!next) return res;
+      held.add(next);
+    }
+  };
+
+  // El nombre va debajo del círculo o, si ahí pisa algo, encima; si tampoco cabe,
+  // no sale (queda al pasar el ratón). Primero, los de más fichas.
+  const nameSlots = function (res) {
+    const taken = res.slots.map(function (s) {
+      return [s.x - res.size / 2, s.y - res.size / 2, s.x + res.size / 2, s.y + res.size / 2];
+    });
+    res.slots.filter(function (s) { return s.points[0].group && s.points[0].group.place.named; })
+      .sort(function (a, b) { return b.points[0].group.items.length - a.points[0].group.items.length; })
+      .forEach(function (s) {
+        const half = s.points[0].group.place.name.length * 3.5 + 3;
+        const box = function (y) { return [s.x - half, y, s.x + half, y + 15]; };
+        const free = function (b) {
+          return !taken.some(function (t) { return b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]; });
+        };
+        const below = box(s.y + res.size / 2 + 1), above = box(s.y - res.size / 2 - 16);
+        s.name = free(below) ? 'below' : free(above) ? 'above' : '';
+        if (s.name) taken.push(s.name === 'below' ? below : above);
+      });
+  };
+
   const placed = function (zoom) {
     if (cache[zoom]) return cache[zoom];
+    const step = stepAt(zoom);
     const scale = map.getZoomScale(zoom, 0);
     const scaled = function (test) {
       return test && function (x, y) { return test(x / scale, y / scale); };
     };
-    const points = shown.map(function (item) {
+    const itemPoint = function (item) {
       const e = item.e;
       const p = map.project([e.lat, e.lon], zoom);
       return {
         id: e.id, item: item, x: p.x, y: p.y, key: e.lat + ',' + e.lon, exact: e.location_level === 'exact',
         inTown: scaled(item.inTown), inIsland: scaled(item.inIsland)
       };
-    });
-    // En el último nivel ya no se puede acercar más: se reparten todas, por lejos que queden.
-    const res = window.AVPlace.place(points, { sizes: SIZES, gap: 3, far: zoom >= map.getMaxZoom() ? 2000 : 160 });
+    };
+    let res;
+    if (step === 4) {
+      res = placedWhereFits(zoom, shown.map(itemPoint));
+      nameSlots(res);
+    }
+    else if (step < 4) {
+      // Una sola ficha no es una suma: sale con su marcador.
+      res = window.AVPlace.place(groupsAt(step).map(function (g) {
+        return g.items.length > 1 ? groupPoint(g, zoom) : itemPoint(g.items[0]);
+      }), { sizes: map.getSize().x < 640 ? GROUP_SIZES.slice(2) : GROUP_SIZES, gap: 2, far: 2000, reach: 0.35 });
+      nameSlots(res);
+    } else {
+      // En el último nivel ya no se puede acercar más: se reparten todas, por lejos que queden.
+      res = window.AVPlace.place(shown.map(itemPoint), { sizes: SIZES, gap: 3, far: zoom >= map.getMaxZoom() ? 2000 : 160 });
+    }
     res.alone = new Set();
-    res.slots.forEach(function (s) { if (s.points.length === 1) res.alone.add(s.points[0].item); });
+    res.slots.forEach(function (s) { if (s.points.length === 1 && s.points[0].item) res.alone.add(s.points[0].item); });
     return (cache[zoom] = res);
+  };
+
+  // Pasa al siguiente nivel en el que ese grupo se reparte; los que no lo cambian se saltan.
+  const openGroup = function (g, from, still) {
+    if (embedded) {
+      window.top.location.href = new URL('?isla=' + encodeURIComponent(g.place.id), location.href).href;
+      return;
+    }
+    const whole = function (z) {
+      return placed(z).slots.some(function (s) {
+        const other = s.points[0].group;
+        return other && other.items.length === g.items.length && other.items.indexOf(g.items[0]) !== -1;
+      });
+    };
+    let z = Math.floor(from) + 1;
+    while (z < map.getMaxZoom() && whole(z)) z++;
+    map.setView(itemBounds(g.items).getCenter(), Math.min(z, map.getMaxZoom()), { animate: !still });
+  };
+
+  const groupMarker = function (g, at, name) {
+    const marker = L.marker(at, {
+      icon: L.divIcon({
+        className: 'mv-pin',
+        html: '<div class="mv-marker mv-more">' + g.items.length + '</div>' +
+          (name ? '<span class="mv-more-name mv-more-' + name + '">' + esc(g.place.name) + '</span>' : ''),
+        iconSize: null
+      }),
+      title: g.place.name + ': ' + g.items.length + ' fichas'
+    });
+    marker.on('click', function () { openGroup(g, map.getZoom()); });
+    marker.on('keypress', function (ev) { if (ev.originalEvent.key === 'Enter') openGroup(g, map.getZoom()); });
+    return marker;
   };
 
   const moreMarker = function (slot, at, zoom) {
@@ -612,18 +797,18 @@
         if (item && mounted.has(item)) item.marker.setLatLng(at);
         return;
       }
-      const key = item || slot;
+      const p = slot.points[0];
+      const key = item || (p.group || slot);
       keep.add(key);
-      if (item) item.marker.setLatLng(at);
-      if (!mounted.has(key)) {
-        const marker = item ? item.marker : moreMarker(slot, at, zoom);
+      if (mounted.has(key)) mounted.get(key).setLatLng(at);
+      else {
+        const marker = item ? item.marker.setLatLng(at) : p.group ? groupMarker(p.group, at, slot.name) : moreMarker(slot, at, zoom);
         mounted.set(key, marker);
         pins.addLayer(marker);
       }
-      const p = slot.points[0];
       if (Math.hypot(slot.x - p.x, slot.y - p.y) < res.size * 0.4) return;
       const home = map.unproject([p.x, p.y], zoom);
-      leads.addLayer(L.polyline([home, at], { interactive: false, className: 'mv-lead' + (p.exact ? '' : ' mv-lead-approx') }));
+      leads.addLayer(L.polyline([home, at], { interactive: false, className: 'mv-lead' + (p.exact || p.group ? '' : ' mv-lead-approx') }));
       if (dots.has(p.key)) return;
       dots.add(p.key);
       leads.addLayer(L.circleMarker(home, { interactive: false, radius: 3.5, className: 'mv-lead-dot' }));
@@ -873,6 +1058,7 @@
   Promise.all([load(), loadLand()]).then(function (loaded) {
     const res = loaded[0];
     const features = loaded[1];
+    zoneFeatures = features;
     res.types.forEach(function (t) { types[t.slug] = t; });
 
     res.items.forEach(function (e) {
@@ -887,6 +1073,7 @@
         item.inTown = e.locality ? landOf(e, 'municipality', features) : null;
         item.inIsland = landOf(e, 'island', features);
       }
+      setPlaces(item);
       const show = function () {
         if (embedded) {
           window.top.location.href = new URL('?id=' + encodeURIComponent(e.id), location.href).href;
@@ -920,6 +1107,11 @@
         function (e) { return [e.layer]; }, true);
     }
     render();
+
+    // ?isla=…: desde el círculo de una isla en la portada.
+    const isla = new URLSearchParams(location.search).get('isla');
+    const chosen = isla && !embedded && groupsAt(1).find(function (g) { return g.place.id === isla; });
+    if (chosen) openGroup(chosen, firstZoom, true);
 
     // ?id=… (y los antiguos ?entity= / ?feature=) abren la ficha.
     const params = new URLSearchParams(location.search);
