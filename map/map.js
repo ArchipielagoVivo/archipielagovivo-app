@@ -24,7 +24,8 @@
   // ---------- Mapa ----------
   const mapCfg = cfg.map || {};
   // ?vista=portada: el mapa de fondo de la portada (web/index.html). No se mueve;
-  // al pulsar un marcador o un grupo se abre el mapa completo.
+  // al pulsar un marcador se abre su ficha en el mapa completo y, en cualquier
+  // otro punto, el mapa completo centrado ahí (?en=latitud,longitud).
   const embedded = new URLSearchParams(location.search).get('vista') === 'portada';
   document.documentElement.classList.toggle('mv-embedded', embedded);
   const map = L.map('map', {
@@ -45,9 +46,20 @@
       : { maxZoom: mapCfg.boundsZoom, padding: [14, 14], animate: false });
     map.options.zoomSnap = 1;
   };
-  showAll();
+  const at = (new URLSearchParams(location.search).get('en') || '').split(',').map(parseFloat);
+  if (!embedded && at.length === 2 && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180) {
+    map.setView(at, (mapCfg.boundsZoom || mapCfg.zoom || 3) + 1);
+  } else {
+    showAll();
+  }
+  const openAt = function (latlng) {
+    window.top.location.href = new URL('?en=' + latlng.lat.toFixed(3) + ',' + latlng.lng.toFixed(3), location.href).href;
+  };
   if (embedded) {
     map.on('resize', showAll);
+    map.on('click', function (ev) { openAt(ev.latlng); });
+    // Con el dedo, el toque lo recibe la portada (web/portada.js) y lo pasa por aquí.
+    window.openMapAt = function (x, y) { openAt(map.containerPointToLatLng([x, y])); };
     document.addEventListener('click', function (ev) {
       const a = ev.target.closest('a[href^="http"]');
       if (a) a.target = '_top';
@@ -578,7 +590,7 @@
       title: names.join(', ')
     });
     const open = function () {
-      if (embedded) window.top.location.href = new URL('./?en=' + slot.points[0].item.e.lat + ',' + slot.points[0].item.e.lon, location.href).href;
+      if (embedded) openAt(L.latLng(slot.points[0].item.e.lat, slot.points[0].item.e.lon));
       else map.setView(map.unproject([slot.points[0].x, slot.points[0].y], zoom), Math.min(map.getMaxZoom(), Math.floor(zoom) + 2));
     };
     marker.on('click', open);
