@@ -557,7 +557,7 @@ async function buildNewsletter(
   if (mode === 'preview') {
     const { count, error: ce } = await db.rpc('newsletter_item_pending', {}, { count: 'exact', head: true });
     if (ce) throw ce;
-    return { subject, html, entities: entities.length, intro: !!intro, contacts_pending: count ?? 0 };
+    return { subject, html, entities: entities.length, activities: activities?.length ?? 0, intro: !!intro, contacts_pending: count ?? 0 };
   }
   if (DRY || !key) return { dry_run: true, subject, entities: ids, html_length: html.length };
 

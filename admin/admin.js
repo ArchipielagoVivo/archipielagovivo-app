@@ -1062,7 +1062,7 @@ $('#nl-preview').addEventListener('click', () => withNewsletterButtons(async () 
   });
   $('#nl-frame').srcdoc = r.html;
   $('#nl-frame').hidden = false;
-  flash($('#nl-msg'), `Asunto: «${r.subject}». Fichas: ${r.entities}.${r.intro ? '' : ' Sin carta: ya salió en otro boletín o está vacía.'}` +
+  flash($('#nl-msg'), `Asunto: «${r.subject}». Fichas: ${r.entities}. Actividades: ${r.activities ?? 0}.${r.intro ? '' : ' Sin carta: ya salió en otro boletín o está vacía.'}` +
     (r.contacts_pending ? ` Al rehacer el borrador entrarán en la lista de Brevo ${r.contacts_pending} correos de fichas que pidieron las novedades, menos los que se hayan dado de baja.` : ''));
 }));
 

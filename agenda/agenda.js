@@ -93,7 +93,7 @@ function calendarHtml(rows) {
       ${'<div class="ag-cell is-blank"></div>'.repeat(blanks)}${cells}</div></div>
     <section><h2 class="ag-month">${state.day ? esc(A.fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(A.date(state.day)).replace(/^./, (c) => c.toUpperCase())) : 'Todo el mes'}
       ${state.day ? '<button type="button" class="ag-link" data-day="">Ver todo el mes</button>' : ''}</h2>
-      ${below.map(card).join('') || '<p class="ag-empty">Nada este mes con estos filtros.</p>'}</section>`;
+      ${below.map(card).join('') || `<p class="ag-empty">No hay actividades este mes${state.isla || state.tema ? ' con estos filtros' : ''}.</p>`}</section>`;
 }
 
 // ---------- Página ----------
@@ -181,6 +181,9 @@ try {
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   all = await res.json();
+  // El calendario se abre en el mes de la próxima actividad, no en uno vacío.
+  const next = all.find((a) => a.ends_on >= today);
+  if (next && next.starts_on > today) state.month = next.starts_on.slice(0, 7);
   render();
   openHash();
 } catch {
