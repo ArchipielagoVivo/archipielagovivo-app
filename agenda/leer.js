@@ -56,6 +56,15 @@ export function sameOrganizer(name, organizers) {
 
 const fecha = (s) => s.replace(/^(\d{4})-(\d\d)-(\d\d)/, (_, y, m, d) => `${Number(d)}/${Number(m)}/${y}`);
 
+/** El enlace sin lo que solo sirve para seguir a quien lo comparte. */
+export function cleanLink(url) {
+  try {
+    const u = new URL(url);
+    for (const k of [...u.searchParams.keys()]) if (/^(utm_.*|fbclid|gclid|mibextid|igsh|igshid)$/i.test(k)) u.searchParams.delete(k);
+    return u.href;
+  } catch { return ''; }
+}
+
 export const linkBox = `<div class="ac-read-box"><div class="av-field"><label for="ac-from">Rellenar desde un enlace (opcional)</label>
   <p class="av-help" id="ac-from-help">Pega la dirección de la página del evento: se copian el título, el texto, la fecha y el cartel que publique.</p>
   <div class="ac-from"><input type="text" id="ac-from" autocomplete="off" inputmode="url" maxlength="2000" placeholder="https://" aria-describedby="ac-from-help">
@@ -76,7 +85,10 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
 
   async function call(body) {
     const { data, error } = await sb.functions.invoke('event-draft', { body });
-    if (error) throw new Error((await error.context?.json?.().catch(() => null))?.error || 'No se ha podido leer. Rellénalo a mano.');
+    if (error) {
+      const said = await error.context?.json?.().catch(() => null);
+      throw Object.assign(new Error(said?.error || 'No se ha podido leer. Rellénalo a mano.'), { keep: said?.keep });
+    }
     return data;
   }
   const say = (text, bad = false) => { msg.textContent = text; msg.classList.toggle('is-bad', bad); };
@@ -123,10 +135,11 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
       mark(e.item_id);
       if (!known) put('organizer', d.organizer);
     }
-    for (const k of ['title', 'description', 'kind']) put(k, d[k]);
+    for (const k of ['title', 'description', 'kind', 'topic']) put(k, d[k]);
     const day = !e.starts_on.value;
     put('starts_on', d.starts_on);
     if (day && d.starts_on) {
+      if (d.starts_on < window.AVAgenda.today()) notes.push('La fecha ya pasó: comprueba el día y el año.');
       put('starts_at', d.starts_at);
       put('ends_at', d.ends_at);
       if (d.ends_on > d.starts_on) { choose('duration', 'several'); put('ends_on', d.ends_on); }
@@ -183,18 +196,30 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
     changed();
   }
 
+  // El de un intento anterior se cambia; el que puso la persona, no.
+  function putLink(url) {
+    const link = cleanLink(url);
+    if (!link || link.length > 500) return false;
+    if (boxOf(e.url).classList.contains('ac-proposed')) e.url.value = '';
+    put('url', link);
+    return e.url.value === link;
+  }
+
   async function readLink() {
     const box = $('#ac-from');
     let url = box.value.trim();
     if (!url) { box.focus(); return; }
     if (!/^[a-z]+:\/\//i.test(url)) url = `https://${url}`;
     await run($('#ac-from-go'), async () => {
-      const got = await call({ action: 'link', url });
+      const got = await call({ action: 'link', url }).catch((err) => {
+        if (err.keep && f.isConnected && putLink(url)) err.message += ' El enlace se queda en «Información o inscripción».';
+        throw err;
+      });
       if (!f.isConnected) return '';
       pageText = got.text || '';
       if (got.image && !poster()) await setPoster(await (await fetch(got.image)).blob());
       const said = await fill(got.draft);
-      put('url', got.url.length <= 500 ? got.url : '');
+      putLink(got.url);
       return got.image && ready ? `${said} Si faltan datos, pulsa «Leer el cartel».` : said;
     });
   }
@@ -204,12 +229,13 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
   $('#ac-poster-go').addEventListener('click', () => run($('#ac-poster-go'), async () => {
     const blob = poster();
     if (!blob) return '';
-    const got = await call({ action: 'poster', image: await jpeg(blob), text: pageText, kinds: [...e.kind.options].map((o) => o.value).filter(Boolean) });
+    const got = await call({ action: 'poster', image: await jpeg(blob), text: pageText, kinds: names(e.kind), topics: names(e.topic) });
     if (!f.isConnected) return '';
     if (poster() !== blob) return 'Has cambiado el cartel mientras se leía. Vuelve a pulsar «Leer el cartel».';
     return fill(got.draft);
   }));
 
+  const names = (el) => [...el.options].map((o) => o.value).filter(Boolean);
   function changed() { $('#ac-poster-box').hidden = !ready || !poster(); }
   // Sin la clave, o si la función no contesta, el cartel se rellena a mano.
   call({ action: 'state' }).then((s) => { ready = Boolean(s.poster); changed(); }).catch(() => {});

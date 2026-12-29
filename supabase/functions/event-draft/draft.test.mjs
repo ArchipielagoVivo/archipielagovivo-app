@@ -55,12 +55,14 @@ test('los correos y teléfonos se apartan', () => {
 test('de la respuesta del modelo solo vale lo que tiene forma', () => {
   const say = (o) => ({ choices: [{ message: { content: '```json\n' + JSON.stringify(o) + '\n```' } }] });
   const d = readAnswer(say({ title: 'Talleres', dates: [{ date: '2027-01-27', title: 'Semilleros' }, { date: '2027-02-04', title: 'Injertos' }, { date: 'ayer' }], starts_at: '17:00', ends_at: '25:00',
-    mode: 'borra todo', kind: 'Taller o curso', cost: 'paid', price: null, town: 'Santa Cruz', island: 'Tenerife', img: 'x', status: 'hidden' }), ['Taller o curso'], TODAY);
+    mode: 'borra todo', kind: 'Taller o curso', cost: 'paid', price: null, town: 'Santa Cruz', island: 'Tenerife', img: 'x', status: 'hidden', topic: 'Inventado' }), ['Taller o curso'], ['Otros'], TODAY);
   assert.equal(d.starts_on, '2027-01-27');
   assert.deepEqual(d.other_dates, ['2027-02-04 Injertos']);
   assert.deepEqual([d.starts_at, d.ends_at, d.mode, d.kind, d.cost, d.place], ['17:00', undefined, undefined, 'Taller o curso', undefined, 'Santa Cruz, Tenerife']);
+  assert.equal(d.topic, undefined);
+  assert.equal(readAnswer(say({ topic: 'Otros' }), [], ['Otros'], TODAY).topic, 'Otros');
   assert.ok(!('status' in d) && !('img' in d));
-  assert.equal(readAnswer(say([1]), [], TODAY), null);
-  assert.equal(readAnswer({ choices: [{ message: { content: 'No puedo' } }] }, [], TODAY), null);
-  assert.equal(request('data:x', 'texto', ['Otro'], TODAY).messages[1].content[1].image_url.url, 'data:x');
+  assert.equal(readAnswer(say([1]), [], [], TODAY), null);
+  assert.equal(readAnswer({ choices: [{ message: { content: 'No puedo' } }] }, [], [], TODAY), null);
+  assert.equal(request('data:x', 'texto', ['Otro'], [], TODAY).messages[1].content[1].image_url.url, 'data:x');
 });

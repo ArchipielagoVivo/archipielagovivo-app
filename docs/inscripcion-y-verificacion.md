@@ -228,7 +228,8 @@ nada, y sin ella el formulario funciona igual, a mano.
 
 - **Enlace:** lee la página y saca título, texto y cartel de sus etiquetas para
   compartir (Open Graph) y la fecha y el lugar de `schema.org/Event`, si los
-  tiene. Facebook e Instagram suelen negarse: entonces, el cartel o a mano.
+  tiene. Facebook e Instagram suelen negarse: entonces, el cartel o a mano,
+  y el enlace se queda en «Información o inscripción».
 - **Cartel:** el botón «Leer el cartel» sale solo si están los dos secretos de
   abajo. La imagen se envía a Cloudflare Workers AI
   (`@cf/google/gemma-4-26b-a4b-it`), que

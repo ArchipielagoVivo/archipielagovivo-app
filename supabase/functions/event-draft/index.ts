@@ -8,7 +8,7 @@
  *   POST {action:"state"}               → { poster }  ¿se pueden leer carteles?
  *   POST {action:"link", url}           → { url, draft, text, image }
  *        image, el cartel de la página en data:
- *   POST {action:"poster", image, text?, kinds} → { draft }
+ *   POST {action:"poster", image, text?, kinds, topics} → { draft }
  *        image, data:image/jpeg;base64,… (como mucho, 3 MB)
  *
  * Secretos opcionales: CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN. Sin ellos,
@@ -38,7 +38,8 @@ const CORS = {
   'access-control-allow-headers': 'content-type, apikey, authorization, x-client-info'
 };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS });
-class Problem extends Error {}   // su texto se enseña en el panel
+// Su texto se enseña en el panel. `keep`: el enlace vale, aunque no se pueda leer.
+class Problem extends Error { constructor(text: string, public keep = false) { super(text); } }
 
 async function member(req: Request): Promise<string | null> {
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -77,7 +78,7 @@ async function get(raw: string, accept: string, max: number): Promise<{ url: str
       url = pageUrl(res.headers.get('location') ?? '', url.href);   // cada salto se vuelve a comprobar
       continue;
     }
-    if (!res.ok || !res.body) { await res.body?.cancel(); throw new Problem('Esa página no se deja leer.'); }
+    if (!res.ok || !res.body) { await res.body?.cancel(); throw new Problem('Esa página no se deja leer.', true); }
     const chunks: Uint8Array[] = [];
     let size = 0;
     for await (const c of res.body) {
@@ -113,7 +114,7 @@ async function link(raw: string) {
   let html: string;
   try { html = new TextDecoder(charset).decode(page.bytes); } catch { html = new TextDecoder().decode(page.bytes); }
   const { draft, image, text, login } = readPage(html, page.url, canaryToday());
-  if (login) throw new Problem('Facebook e Instagram no dejan leer ese enlace. Sube el cartel o rellénalo a mano.');
+  if (login) throw new Problem('Facebook e Instagram no dejan leer ese enlace. Sube el cartel o rellénalo a mano.', true);
   let found: string | null = null;
   if (image) {
     try {
@@ -135,11 +136,12 @@ async function poster(body: Record<string, unknown>) {
   if (!canRead) throw new Problem('La lectura de carteles no está activada. Rellénalo a mano.');
   const image = String(body.image ?? '');
   if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 4_000_000) throw new Problem('Esa imagen no se puede leer.');
-  const kinds = (Array.isArray(body.kinds) ? body.kinds : []).filter((k): k is string => typeof k === 'string' && k.length <= 60).slice(0, 30);
+  const names = (v: unknown) => (Array.isArray(v) ? v : []).filter((k): k is string => typeof k === 'string' && k.length <= 60).slice(0, 30);
+  const kinds = names(body.kinds), topics = names(body.topics);
   const today = canaryToday();
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1/chat/completions`, {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify(request(image, String(body.text ?? ''), kinds, today)), signal: AbortSignal.timeout(60000)
+    body: JSON.stringify(request(image, String(body.text ?? ''), kinds, topics, today)), signal: AbortSignal.timeout(60000)
   });
   if (!res.ok) {
     console.error('Workers AI', res.status, (await res.text()).slice(0, 500));
@@ -147,7 +149,7 @@ async function poster(body: Record<string, unknown>) {
       : res.status === 401 || res.status === 403 ? 'La clave para leer carteles no vale. Avisa a administración y rellénalo a mano.'
       : 'No se ha podido leer el cartel. Rellénalo a mano.');
   }
-  const draft = readAnswer(await res.json(), kinds, today);
+  const draft = readAnswer(await res.json(), kinds, topics, today);
   if (!draft) throw new Problem('No se ha entendido el cartel. Rellénalo a mano.');
   return { draft };
 }
@@ -167,7 +169,7 @@ if (import.meta.main) {
       if (!ok) return json({ error: 'Han sido muchas lecturas seguidas. Espera un rato o rellénalo a mano.' }, 429);
       return json(body.action === 'link' ? await link(String(body.url ?? '')) : await poster(body));
     } catch (e) {
-      if (e instanceof Problem) return json({ error: e.message }, 422);
+      if (e instanceof Problem) return json({ error: e.message, keep: e.keep }, 422);
       console.error('event-draft', e);
       return json({ error: 'No se ha podido leer. Rellénalo a mano.' }, 502);
     }

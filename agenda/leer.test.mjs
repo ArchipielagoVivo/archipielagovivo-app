@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { guessPlace, sameOrganizer } from './leer.js';
+import { cleanLink, guessPlace, sameOrganizer } from './leer.js';
 
 const L = [['', '', 'region', 'Canarias'], ...['Tenerife', 'La Palma', 'Gran Canaria', 'Lanzarote', 'La Gomera'].map((a) => [a, '', 'area', a]),
   ...[['Tenerife', 'La Laguna'], ['Tenerife', 'Santa Cruz de Tenerife'], ['Tenerife', 'La Victoria de Acentejo'], ['La Palma', 'Santa Cruz de La Palma'], ['Gran Canaria', 'Las Palmas de Gran Canaria'], ['Gran Canaria', 'San Bartolomé de Tirajana'],
@@ -48,4 +48,10 @@ test('la isla sale del municipio, aunque el texto diga otra', async () => {
   assert.equal(guessPlace('San Bartolomé, Gran Canaria', full, towns).row.locality, 'San Bartolomé de Tirajana');
   assert.equal(guessPlace('¿Quién haría un huerto en la antigua escuela?', full, towns), null);
   assert.equal(guessPlace('Paseo por Arico con la gente del barrio', full, towns).row.locality, 'Arico');
+});
+
+test('el enlace se guarda sin datos de seguimiento', () => {
+  assert.equal(cleanLink('https://www.facebook.com/share/p/abc/?mibextid=xyz'), 'https://www.facebook.com/share/p/abc/');
+  assert.equal(cleanLink('https://e.org/a?id=3&utm_source=x&fbclid=y'), 'https://e.org/a?id=3');
+  assert.equal(cleanLink('nada'), '');
 });

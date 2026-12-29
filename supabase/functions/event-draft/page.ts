@@ -4,7 +4,7 @@
 export type Draft = {
   title?: string; description?: string; organizer?: string;
   starts_on?: string; starts_at?: string; ends_on?: string; ends_at?: string;
-  mode?: string; place?: string; address?: string; cost?: string; price?: string; kind?: string;
+  mode?: string; place?: string; address?: string; cost?: string; price?: string; kind?: string; topic?: string;
   other_dates?: string[]; contacts?: string[];
 };
 
