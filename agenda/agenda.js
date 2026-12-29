@@ -27,8 +27,9 @@ const monthName = (ym) => A.fmt({ month: 'long', year: 'numeric' }).format(A.dat
 const shiftMonth = (ym, n) => { const d = A.date(ym + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 const lastVisible = (a) => (A.overnight(a) ? a.starts_on : a.ends_on);
 const inDay = (a, day) => a.starts_on <= day && lastVisible(a) >= day;
-const layerOf = (a) => (a.mode === 'online' ? 'en-linea' : a.layer);
-const matches = (a, but = '') => (but === 'isla' || !state.isla || layerOf(a) === state.isla || (state.isla === 'en-linea' && a.mode === 'hybrid'))
+// Lo que es online vale para todas las islas: sale también al elegir una.
+const inPlace = (a, v) => !v || (v === 'online' ? a.mode !== 'in_person' : a.mode === 'online' || a.layer === v || a.layer === 'canarias');
+const matches = (a, but = '') => (but === 'isla' || inPlace(a, state.isla))
   && (but === 'tema' || !state.tema || a.topic === state.tema);
 
 // ---------- Una actividad ----------
@@ -36,14 +37,14 @@ function card(a) {
   const first = a.starts_on;
   const place = A.where(a);
   const map = a.mode !== 'online' && a.address
-    ? link('https://www.openstreetmap.org/search?query=' + encodeURIComponent([a.address, A.town(a)].filter(Boolean).join(', ')), 'Ver dónde es') : '';
+    ? link(A.mapUrl(a), 'Ver dónde es') : '';
   const more = a.description || a.img;
   return `<article class="ag-card${a.cancelled ? ' is-cancelled' : ''}" id="actividad-${a.id}" tabindex="-1">
     <p class="ag-day" aria-hidden="true"><span>${esc(A.fmt({ weekday: 'short' }).format(A.date(first)))}</span><strong>${A.date(first).getUTCDate()}</strong><span>${esc(A.fmt({ month: 'short' }).format(A.date(first)))}</span></p>
     <div class="ag-body">
-      <h3>${a.cancelled ? '<span class="ag-off">Cancelada</span> ' : ''}<span class="ag-title">${esc(a.title)}</span></h3>
+      <h3>${a.cancelled ? '<span class="ag-off">Cancelada</span> ' : ''}${a.mode === 'online' ? '<span class="ag-online">Online</span> ' : ''}<span class="ag-title">${esc(a.title)}</span></h3>
       <p class="ag-when">${esc(A.when(a))}</p>
-      <p>${esc(place)}${map ? ' · ' + map : ''}</p>
+      ${a.mode === 'online' ? '' : `<p>${esc(place)}${map ? ' · ' + map : ''}</p>`}
       <p class="ag-meta">Organiza <a href="/map/?item=${encodeURIComponent(a.item_id)}">${esc(a.item_name)}</a> · ${esc(A.cost(a))} · ${esc(a.topic)}</p>
       ${a.mode !== 'in_person' && !a.join_url ? '<p class="ag-meta">El enlace de videoconferencia se da al apuntarse.</p>' : ''}
       ${a.contact ? `<p>Contacto: ${A.contactHtml(a.contact)}</p>` : ''}
@@ -99,25 +100,30 @@ function calendarHtml(rows) {
 // ---------- Página ----------
 const invite = `<p>¿Organizan algo? Las entidades verificadas del mapa pueden <a href="/mi-ficha/?para=actividad">anunciarlo aquí</a>.</p>`;
 
-function options(key, label, everything, list) {
-  const base = all.filter((a) => a.ends_on >= today && matches(a, key));
-  const count = (v) => base.filter((a) => (key === 'isla' ? layerOf(a) === v || (v === 'en-linea' && a.mode === 'hybrid') : a.topic === v)).length;
-  const rows = list.map((o) => ({ ...o, n: count(o.value) })).filter((o) => o.n || o.value === state[key]);
-  return `<label>${label} <select data-filter="${key}"><option value="">${everything}</option>${rows.map((o) =>
-    `<option value="${esc(o.value)}"${o.value === state[key] ? ' selected' : ''}>${esc(o.label)} (${o.n})</option>`).join('')}</select></label>`;
+// Todas, cada isla y Online, siempre a la vista.
+function islandBar() {
+  const list = [{ value: '', label: 'Todas' }, { value: 'online', label: 'Online' }, ...(cfg.map.layers || []).filter((l) => l.slug !== 'canarias').map((l) => ({ value: l.slug, label: l.label }))];
+  return `<div class="ag-islands" role="group" aria-label="Isla u online">${list.map((o) =>
+    `<button type="button" data-island="${esc(o.value)}" aria-pressed="${o.value === state.isla}">${esc(o.label)}</button>`).join('')}</div>
+    ${state.isla && state.isla !== 'online' ? '<p class="ag-note">Se ven también las actividades online, que valen para todas las islas.</p>' : ''}`;
+}
+function topicSelect() {
+  const base = all.filter((a) => a.ends_on >= today && matches(a, 'tema'));
+  const topics = [...new Set([...(cfg.agenda.topics || []), ...all.map((a) => a.topic)])]
+    .map((t) => ({ t, n: base.filter((a) => a.topic === t).length })).filter((o) => o.n || o.t === state.tema);
+  return `<label>Tema <select data-filter="tema"><option value="">Todos</option>${topics.map(({ t, n }) =>
+    `<option value="${esc(t)}"${t === state.tema ? ' selected' : ''}>${esc(t)} (${n})</option>`).join('')}</select></label>`;
 }
 
 function render() {
   const rows = all.filter((a) => matches(a));
   const upcoming = rows.filter((a) => a.ends_on >= today);
-  const topics = [...new Set([...(cfg.agenda.topics || []), ...all.map((a) => a.topic)])].map((t) => ({ value: t, label: t }));
-  const islands = [...(cfg.map.layers || []).map((l) => ({ value: l.slug, label: l.label })), { value: 'en-linea', label: 'En línea' }];
   if (!all.some((a) => a.ends_on >= today)) {
     root.innerHTML = `<div class="ag-none"><h2>Todavía no hay actividades por venir</h2>${invite}</div>`;
     return;
   }
   const view = (v, text) => `<button type="button" data-view="${v}" aria-pressed="${state.vista === v}">${text}</button>`;
-  root.innerHTML = `<div class="ag-bar">${options('isla', 'Isla', 'Todas', islands)}${options('tema', 'Tema', 'Todos', topics)}
+  root.innerHTML = `${islandBar()}<div class="ag-bar">${topicSelect()}
       <div class="ag-views" role="group" aria-label="Cómo verla">${view('lista', 'Lista')}${view('calendario', 'Calendario')}</div></div>
     ${state.vista === 'calendario' ? calendarHtml(rows) : upcoming.length ? listHtml(upcoming)
       : '<p class="ag-empty">Nada con estos filtros. <button type="button" class="ag-link" data-clear>Quitar los filtros</button></p>'}
@@ -145,8 +151,9 @@ root.addEventListener('click', async (ev) => {
   const b = ev.target.closest('button');
   if (!b) return;
   const d = b.dataset;
-  if (d.view) { state.vista = d.view; state.day = ''; update(`[data-view="${d.view}"]`); }
-  else if ('clear' in d) { state.isla = state.tema = ''; update('[data-filter]'); }
+  if ('island' in d) { state.isla = d.island; state.day = ''; update(`[data-island="${d.island}"]`); }
+  else if (d.view) { state.vista = d.view; state.day = ''; update(`[data-view="${d.view}"]`); }
+  else if ('clear' in d) { state.isla = state.tema = ''; update('[data-island]'); }
   else if (d.month) { state.month = shiftMonth(state.month, Number(d.month)); state.day = ''; update(`[data-month="${d.month}"]`); }
   else if ('day' in d) { state.day = state.day === d.day ? '' : d.day; update(d.day ? `.ag-cell[data-day="${d.day}"]` : '[data-month="1"]'); }
   else if (d.ics) {

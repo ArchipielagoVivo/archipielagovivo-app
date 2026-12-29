@@ -169,12 +169,18 @@ Todo está en la migración `20261229003000_agenda.sql`.
   textos que hablan solo de entidades.
 - Si la ficha deja de estar verificada o se oculta, sus actividades dejan de
   verse; si vuelve, reaparecen.
-- **Dónde salen:** `agenda.html` (lista y calendario, por isla y tema), la ficha
+- **Dónde salen:** `agenda.html` (por fecha, en lista o calendario, con selector de isla u online y filtro
+  por tema; lo que es online sale en todas las islas), la ficha
   de la entidad en el mapa y el boletín. En Telegram y en las redes, no.
 - **En el menú**, el pie y la portada solo aparece con al menos
   `agenda.menuFrom` (3) publicadas y alguna por venir. Se decide al publicar la
   web (`scripts/sitio/agenda.mjs`), así que tarda hasta un cuarto de hora. La
   dirección `agenda.html` funciona siempre.
+- **Desde el mapa:** quien ya ha entrado en `mi-ficha/` y puede anunciar ve
+  «Añadir actividad»; pulsa el sitio y se abre el formulario con el punto, la
+  isla y el municipio puestos (`agenda/punto.js`, con `map/municipios.geojson`).
+  El punto es opcional y público, y se puede marcar también en el formulario
+  (migración `20261229010000_agenda_punto.sql`).
 - Los temas se cambian en `config/site.js`, `agenda.topics`.
 - Las imágenes van al almacén de las fichas, en `actividades/<ficha>/`.
 - El equipo recibe un correo por cada propuesta. La entidad recibe el resultado
