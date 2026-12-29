@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "social, newsletter o vacío para ambos"
+        description: "social, newsletter, agenda (Telegram) o vacío para los dos primeros"
         required: false
         default: ""
       force:

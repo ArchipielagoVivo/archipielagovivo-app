@@ -1,0 +1,168 @@
+// node --experimental-strip-types --test supabase/functions/announce/agenda.test.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { RETIRED, canaryNow, isOver, message, syncAgenda } from './agenda.ts';
+import { TelegramError, chatId, telegram } from '../_shared/telegram.ts';
+
+const NOW = new Date('2027-01-05T12:00:00Z');
+const AGENDA = 'https://e.org/agenda.html';
+const activity = (o = {}) => ({
+  id: 1, item_name: 'Huerta <A>', title: 'Taller & té', description: 'Traigan guantes', topic: 'Otros',
+  starts_on: '2027-01-09', ends_on: '2027-01-09', starts_at: '10:00:00', ends_at: '12:00:00', mode: 'in_person',
+  address: 'Plaza', locality: 'La Laguna', area: 'Tenerife', join_url: null, cost: 'free', price: null,
+  img: null, cancelled: false, updated_at: '2027-01-05T11:00:00Z', ...o
+});
+
+// Telegram y la base de datos de mentira; `fail` decide qué llamadas rechaza.
+function setup(rows, fail = () => null) {
+  const posts = new Map();
+  const calls = [];
+  let last = 100;
+  const s = {
+    rows, posts, calls, now: NOW,
+    async run() {
+      calls.length = 0;
+      return await syncAgenda({
+        chat: '-1001', agendaUrl: AGENDA, supabaseUrl: 'https://x.supabase.co', blankImage: 'https://e.org/logo.png', now: s.now,
+        call: async (method, payload) => {
+          calls.push([method, payload]);
+          const why = fail(method, payload);
+          if (why) throw new TelegramError(why, 400);
+          return { message_id: ++last };
+        },
+        store: {
+          posts: async () => [...posts.values()].map((p) => ({ ...p })),
+          upcoming: async () => s.rows, byId: async (ids) => s.rows.filter((a) => ids.includes(a.id)),
+          claim: async (p) => !posts.has(p.activity_id) && !!posts.set(p.activity_id, p),
+          update: async (id, patch) => { posts.set(id, { ...posts.get(id), ...patch }); },
+          remove: async (id) => { posts.delete(id); }
+        }
+      });
+    },
+    methods: () => calls.map(([m]) => m)
+  };
+  return s;
+}
+
+test('el grupo se puede dar por id, nombre o enlace de un mensaje', () => {
+  assert.equal(chatId(' -1001234 '), '-1001234');
+  assert.equal(chatId('https://t.me/c/1234567/89'), '-1001234567');
+  assert.equal(chatId('https://t.me/un_grupo/5'), '@un_grupo');
+  assert.equal(chatId('@un_grupo'), '@un_grupo');
+  assert.equal(chatId(''), '');
+});
+
+test('un fallo de red no enseña la clave del bot', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => { throw new Error(`error sending request for url (${url})`); };
+  try {
+    await assert.rejects(telegram('123:CLAVE')('getMe', {}), (e) => !/CLAVE/.test(e.message) && !/CLAVE/.test(e.stack));
+  } finally { globalThis.fetch = real; }
+});
+
+test('el mensaje lleva lo que hace falta, sin HTML ajeno', () => {
+  const text = message(activity(), AGENDA);
+  assert.match(text, /<b>Taller &amp; té<\/b>/);
+  assert.match(text, /Sábado, 9 de enero de 2027, de 10:00 a 12:00/);
+  assert.match(text, /Plaza, La Laguna, Tenerife/);
+  assert.match(text, /Huerta &lt;A&gt;/);
+  assert.match(text, /agenda\.html#actividad-1"/);
+  assert.match(message(activity({ mode: 'online' }), AGENDA), /el enlace se da al apuntarse/);
+  assert.match(message(activity({ mode: 'online', join_url: 'https://v.org/1' }), AGENDA), /href="https:\/\/v\.org\/1"/);
+  const long = message(activity({ title: 'a'.repeat(120), address: 'b'.repeat(200), price: 'c'.repeat(80), cost: 'paid', description: 'd '.repeat(900) }), AGENDA);
+  assert.ok(long.replace(/<[^>]+>/g, '').length <= 1024);
+});
+
+test('publica una vez, tras unos minutos sin cambios, y no las pasadas ni las canceladas', async () => {
+  const s = setup([
+    activity(), activity({ id: 2, updated_at: '2027-01-05T11:55:00Z' }), activity({ id: 3, cancelled: true }),
+    activity({ id: 4, starts_on: '2027-01-05', ends_on: '2027-01-05', starts_at: '09:00', ends_at: '10:00' })
+  ]);
+  assert.equal((await s.run()).posted, 1);
+  assert.deepEqual([...s.posts.keys()], [1]);
+  await s.run();
+  assert.equal(s.calls.length, 0);
+  assert.equal(isOver(activity({ starts_on: '2027-01-05', ends_on: '2027-01-05', ends_at: null }), canaryNow(NOW)), false);
+});
+
+test('una errata se corrige sin aviso; el lugar, con aviso', async () => {
+  const s = setup([activity()]);
+  await s.run();
+  s.rows = [activity({ title: 'Taller y té' })];
+  await s.run();
+  assert.deepEqual(s.methods(), ['editMessageText']);
+  s.rows = [activity({ title: 'Taller y té', address: 'Casa' })];
+  await s.run();
+  assert.deepEqual(s.methods(), ['editMessageText', 'sendMessage']);
+  assert.match(s.calls[1][1].text, /Nuevo lugar: Casa, La Laguna, Tenerife \(antes: Plaza/);
+  assert.deepEqual(s.calls[1][1].reply_parameters, { message_id: 101 });
+  await s.run();
+  assert.equal(s.calls.length, 0);
+});
+
+test('una cancelación no espera, y si falla el aviso se reintenta', async () => {
+  let broken = true;
+  const s = setup([activity()], (m, p) => (m === 'sendMessage' && p.reply_parameters && broken ? 'Bad Request: x' : null));
+  await s.run();
+  s.rows = [activity({ cancelled: true, updated_at: NOW.toISOString() })];
+  assert.equal((await s.run()).errors.length, 1);
+  broken = false;
+  await s.run();
+  assert.deepEqual(s.methods(), ['sendMessage']);
+  assert.match(s.calls[0][1].text, /Se ha cancelado/);
+  assert.match(s.posts.get(1).body, /CANCELADA/);
+});
+
+test('en una pasada se corrige sin avisar', async () => {
+  const s = setup([activity()]);
+  await s.run();
+  s.now = new Date('2027-01-11T12:00:00Z');
+  s.rows = [activity({ address: 'Casa' })];
+  await s.run();
+  assert.deepEqual(s.methods(), ['editMessageText']);
+});
+
+test('retirada: se borra; si Telegram ya no deja, se vacía, y al volver se recupera', async () => {
+  const a = activity({ img: 'actividades/A/1.webp' });
+  const s = setup([a]);
+  await s.run();
+  s.rows = [];
+  await s.run();
+  assert.deepEqual(s.methods(), ['deleteMessage']);
+  assert.equal(s.posts.size, 0);
+
+  const old = setup([a], (m) => (m === 'deleteMessage' ? "Bad Request: message can't be deleted for everyone" : null));
+  await old.run();
+  old.rows = [];
+  await old.run();
+  assert.deepEqual(old.methods(), ['deleteMessage', 'editMessageMedia']);
+  assert.deepEqual([old.calls[1][1].media.media, old.calls[1][1].media.caption], ['https://e.org/logo.png', RETIRED]);
+  await old.run();
+  assert.equal(old.calls.length, 0);
+  old.rows = [a];
+  await old.run();
+  assert.deepEqual(old.methods(), ['editMessageMedia']);
+  assert.match(old.calls[0][1].media.media, /actividades\/A\/1\.webp$/);
+});
+
+test('si Telegram no admite la imagen, sale sin ella; si alguien borró el mensaje, no se insiste', async () => {
+  let gone = false;
+  const s = setup([activity({ img: 'actividades/A/1.webp' })], (m) =>
+    m === 'sendPhoto' ? 'Bad Request: wrong type' : gone && m.startsWith('edit') ? 'Bad Request: message to edit not found' : null);
+  assert.equal((await s.run()).posted, 1);
+  assert.deepEqual(s.methods(), ['sendPhoto', 'sendMessage']);
+  gone = true;
+  s.rows = [activity({ img: 'actividades/A/1.webp', title: 'Otro' })];
+  assert.deepEqual((await s.run()).errors, []);
+  await s.run();
+  assert.equal(s.calls.length, 0);
+});
+
+test('si falla el envío, no queda apartada y se reintenta', async () => {
+  let down = true;
+  const s = setup([activity()], () => (down ? 'Bad Request: chat not found' : null));
+  assert.match((await s.run()).errors[0], /chat not found/);
+  assert.equal(s.posts.size, 0);
+  down = false;
+  assert.equal((await s.run()).posted, 1);
+});
