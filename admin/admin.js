@@ -57,15 +57,31 @@ const imageUrl = (img) => {
   return sb.storage.from(BUCKET).getPublicUrl(img).data.publicUrl;
 };
 
-// Permisos de la ficha abierta, con el mismo criterio que la tabla «Todas».
-const PERMIT_TEXT = { yes: 'Sí', withdrawn: 'Retirado', no: 'No', none: 'No consta' };
+// Lo que aceptó la ficha, en frases que dicen qué puede hacer el equipo.
+// Solo lo que se le preguntó: lo que no consta no sale (salvo publicar),
+// YouTube y TV solo con vídeo y WhatsApp solo si lo dio en su día.
+const PERMIT_SAYS = {
+  publication: { yes: 'Se puede publicar en el mapa.', no: 'No quiere salir en el mapa.', withdrawn: 'Retiró el permiso para salir en el mapa.', none: 'No consta permiso para publicarla en el mapa.' },
+  contact: { yes: 'Se le puede escribir si hay dudas.', no: 'No quiere que le escriban con dudas.', withdrawn: 'Ya no quiere que le escriban con dudas.' },
+  newsletter: { yes: 'Recibe las novedades por correo.', no: 'No pidió recibir las novedades por correo.', withdrawn: 'Se dio de baja de las novedades.' },
+  telegram: { yes: 'Pidió entrar en la comunidad de Telegram.', no: 'No pidió entrar en Telegram.', withdrawn: 'Ya no quiere estar en Telegram.' },
+  whatsapp: { yes: 'Pidió entrar en la comunidad de WhatsApp (la antigua).', withdrawn: 'Retiró el permiso para WhatsApp.' },
+  youtube: { yes: 'Se puede subir una copia de su vídeo a YouTube.', no: 'No quiere su vídeo en YouTube.', withdrawn: 'Retiró el permiso para YouTube.' },
+  tv: { yes: 'Su vídeo puede salir en Archipiélago Vivo TV.', no: 'No quiere su vídeo en Archipiélago Vivo TV.', withdrawn: 'Retiró el permiso para la TV.' }
+};
 function permitFacts(item) {
-  if (!consents) return '<dt>Permisos</dt><dd>No se han podido leer: recarguen la página.</dd>';
+  const title = item.source === 'team' ? 'Permisos (ficha añadida por el equipo)'
+    : item.source === 'import' ? 'Lo que aceptó en el formulario anterior'
+    : 'Lo que aceptó al inscribirse';
+  if (!consents) return `<dt>${title}</dt><dd>No se han podido leer: recarguen la página.</dd>`;
   const rows = consents.get(item.id) || [];
-  return '<dt>Permisos</dt><dd><ul class="ed-permits">' + PERMITS.map((p) => {
+  const video = !!String(item.data?.video || '').trim();
+  const lines = PERMITS.filter((p) => video || !['youtube', 'tv'].includes(p.key)).map((p) => {
     const st = permit(rows, p);
-    return `<li><span>${esc(p.title)}:</span> <strong class="it-${st}">${PERMIT_TEXT[st]}</strong></li>`;
-  }).join('') + '</ul></dd>';
+    const text = PERMIT_SAYS[p.key]?.[st];
+    return text ? `<li class="it-${st === 'yes' ? 'yes' : st === 'none' ? 'none' : 'no'}">${esc(text)}</li>` : '';
+  }).join('');
+  return `<dt>${title}</dt><dd><ul class="ed-permits">${lines}</ul></dd>`;
 }
 
 const show = (id) => {
