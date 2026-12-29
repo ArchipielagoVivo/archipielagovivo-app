@@ -154,14 +154,20 @@ historial. Aprobar no cambia la fecha de verificación.
 
 Las entidades anuncian sus actividades desde `mi-ficha/`, junto a la opción de
 modificar la ficha. La agenda solo anuncia y enlaza: no hay reservas ni pagos.
-Todo está en la migración `20261229003000_agenda.sql`.
+Está en las migraciones `20261229003000_agenda.sql`, `…010000_agenda_punto.sql`
+y `…020000_agenda_directa.sql`.
 
 | Qué se hace | Cuándo se ve |
 | --- | --- |
-| Añadir una actividad | Cuando el equipo la aprueba en el panel, pestaña **Agenda**. |
-| Cambiar una publicada | Cuando el equipo lo aprueba. Hasta entonces se ve la versión anterior. |
-| Marcarla como cancelada, o borrarla | Al momento. |
+| Añadir, cambiar, cancelar o borrar una actividad | Al momento, sin aprobación previa. |
+| El equipo la cambia, la oculta o la borra en el panel, pestaña **Agenda** | Al momento. |
 
+- Si el equipo oculta una, la entidad la ve como retirada; aunque la cambie,
+  sigue oculta hasta que el equipo la vuelva a publicar.
+- **Las pasadas se quedan** en el calendario, señaladas. La entidad puede
+  corregirlas, menos el día: para repetirlas, las copia en otra fecha. El
+  equipo puede cambiarlo todo. Si no hay ninguna por venir, la lista enseña
+  las últimas.
 - **Quién puede:** fichas verificadas, visibles y de un tipo incluido en
   `settings.activity_types` (`{entidad}`). Lo comprueba la base de datos. Para
   admitir también a personas verificadas:
@@ -172,10 +178,9 @@ Todo está en la migración `20261229003000_agenda.sql`.
 - **Dónde salen:** `agenda.html` (por fecha, en lista o calendario, con selector de isla u online y filtro
   por tema; lo que es online sale en todas las islas), la ficha
   de la entidad en el mapa y el boletín. En Telegram y en las redes, no.
-- **En el menú**, el pie y la portada solo aparece con al menos
-  `agenda.menuFrom` (3) publicadas y alguna por venir. Se decide al publicar la
-  web (`scripts/sitio/agenda.mjs`), así que tarda hasta un cuarto de hora. La
-  dirección `agenda.html` funciona siempre.
+- **En el menú**, el pie y la portada sale desde que hay una publicada, futura
+  o pasada (`scripts/sitio/agenda.mjs`). Con la primera aparece al momento
+  (`sitio/menu.js`).
 - **Desde el mapa:** quien ya ha entrado en `mi-ficha/` y puede anunciar ve
   «Añadir actividad»; pulsa el sitio y se abre el formulario con el punto, la
   isla y el municipio puestos (`agenda/punto.js`, con `map/municipios.geojson`).
@@ -183,8 +188,8 @@ Todo está en la migración `20261229003000_agenda.sql`.
   (migración `20261229010000_agenda_punto.sql`).
 - Los temas se cambian en `config/site.js`, `agenda.topics`.
 - Las imágenes van al almacén de las fichas, en `actividades/<ficha>/`.
-- El equipo recibe un correo por cada propuesta. La entidad recibe el resultado
-  si `SEND_CONFIRMATION` es `true`.
+- El equipo recibe un correo por cada actividad nueva. La entidad, si el equipo
+  cambia u oculta una suya y `SEND_CONFIRMATION` es `true`.
 
 ## Fichas de oficio
 
