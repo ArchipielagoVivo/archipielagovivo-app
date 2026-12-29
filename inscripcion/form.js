@@ -762,7 +762,8 @@
         el('p', { class: 'av-help' }, 'Para cambiar algo o retirarla, entra en ',
           el('a', { href: '../mi-ficha/', text: 'Mi ficha' }), ' con el correo que nos has dado.'),
         published ? el('a', { class: 'button button-primary', href: mapUrl, text: entityId ? 'Ver tu ficha en el mapa' : 'Ver el mapa' }) : null
-      )
+      ),
+      ...[window.AVEncuesta?.('signup')].filter(Boolean)
     );
     root.querySelector('.av-success').focus();
   }

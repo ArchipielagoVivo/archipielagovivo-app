@@ -50,6 +50,7 @@ let items = [];
 let types = [];
 const activities = initActivities({ sb, cfg, esc, view, bar: activityBar });
 let completing = false; // rellenando una ficha de oficio
+let askSurvey = false; // acaban de guardar cambios: sale la encuesta
 
 const contact = cfg.contactEmail ? ` a <a href="mailto:${esc(cfg.contactEmail)}">${esc(cfg.contactEmail)}</a>` : '';
 const hideForm = () => { formRoot.hidden = true; formRoot.replaceChildren(); };
@@ -433,6 +434,7 @@ async function openItem(it, message = '') {
       ${allItems()}</p>
     ${teamToken || it.verification_status !== 'verified' ? '' : '<p>El equipo revisa los cambios antes de publicarlos. Mientras tanto, se sigue viendo la versión anterior.</p>'}
     ${cards.join('')}`;
+  showSurvey();
 
   try {
     await window.AVForm.edit({ item: withPending(it), onSave: (payload) => save(it, payload), askEmail: !!it.share });
@@ -454,6 +456,15 @@ function showDone(title, html) {
   history.replaceState(null, '', location.pathname);
   view.innerHTML = `<div class="mf-card" tabindex="-1"><h2>${title}</h2><p>${html}</p></div>`;
   view.firstElementChild.focus();
+}
+
+// Debajo del aviso de que se ha guardado (inscripcion/encuesta.js).
+function showSurvey() {
+  const survey = askSurvey && window.AVEncuesta?.('edit');
+  askSurvey = false;
+  if (!survey) return;
+  survey.classList.add('mf-card');
+  document.getElementById('mf-saved')?.after(survey);
 }
 
 async function save(it, payload) {
@@ -484,6 +495,8 @@ async function save(it, payload) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
+  // Aceptar o completar una ficha de oficio es otro trámite: ahí no se pregunta.
+  askSurvey = Boolean(data.pending || data.applied) && !(it.team_state && it.team_state !== 'claimed');
   await load(it.id, text);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
