@@ -11,7 +11,8 @@
   const URL_BASE = String(CFG.supabaseUrl || '').replace(/\/+$/, '');
   const KEY = CFG.supabaseAnonKey || '';
   const QUESTION = { signup: '¿Ha sido fácil hacer la inscripción?', edit: '¿Ha sido fácil cambiar la ficha?' };
-  const LABELS = { 1: 'Muy difícil', 5: 'Muy fácil' };
+  // Se guarda de 1 a 5. Las mismas caras salen en admin/form-feedback.js.
+  const FACES = [['😣', 'Muy difícil'], ['😕', 'Difícil'], ['😐', 'Normal'], ['🙂', 'Fácil'], ['😄', 'Muy fácil']];
   const answered = new Set();
 
   window.AVEncuesta = (kind) => {
@@ -21,8 +22,8 @@
     form.innerHTML = `<fieldset>
         <legend>${QUESTION[kind]}</legend>
         <p class="av-help">Es opcional. La respuesta la lee solo el equipo y no se guarda quién la da.</p>
-        <div class="av-encuesta-scale">${[1, 2, 3, 4, 5].map((n) =>
-          `<label><input type="radio" name="ease" value="${n}" required><span>${n}</span>${LABELS[n] ? `<small>${LABELS[n]}</small>` : ''}</label>`).join('')}</div>
+        <div class="av-encuesta-scale">${FACES.map(([face, text], i) =>
+          `<label><input type="radio" name="ease" value="${i + 1}" required><span aria-hidden="true">${face}</span><small>${text}</small></label>`).join('')}</div>
       </fieldset>
       <div class="av-field"><label for="av-encuesta-comment">¿Qué ha costado o qué faltaba? (opcional)</label>
         <textarea id="av-encuesta-comment" name="comment" rows="3" maxlength="1000"></textarea></div>

@@ -154,7 +154,8 @@ historial. Aprobar no cambia la fecha de verificación.
 ## Encuesta
 
 Al terminar la inscripción, y al guardar cambios en `mi-ficha/`, sale una
-pregunta opcional: si ha sido fácil, de 1 a 5, y un comentario. No sale al
+pregunta opcional: si ha sido fácil, con cinco caras de «Muy difícil» a
+«Muy fácil» (se guarda de 1 a 5), y un comentario. No sale al
 aceptar o completar una ficha de oficio, ni otra vez en la misma visita si ya
 se contestó. Quien abandona el formulario a medias no la ve.
 
