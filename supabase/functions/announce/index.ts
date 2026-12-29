@@ -667,7 +667,8 @@ async function staffRole(req: Request): Promise<string | null> {
   const { data, error } = await db.auth.getUser(token);
   if (error || !data.user) return null;
   const { data: row } = await db.from('staff').select('role').eq('user_id', data.user.id).maybeSingle();
-  return row?.role ?? null;
+  // El rol «agenda» no publica bienvenidas ni toca el boletín.
+  return ['admin', 'verifier'].includes(row?.role) ? row!.role : null;
 }
 
 if (import.meta.main) {

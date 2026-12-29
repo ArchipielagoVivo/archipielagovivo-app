@@ -7,7 +7,7 @@ import { TelegramError, chatId, telegram } from '../_shared/telegram.ts';
 const NOW = new Date('2027-01-05T12:00:00Z');
 const AGENDA = 'https://e.org/agenda.html';
 const activity = (o = {}) => ({
-  id: 1, path: 'canarias/tenerife/2027-01-09/taller-te', item_name: 'Huerta <A>', title: 'Taller & té', description: 'Traigan guantes', topic: 'Otros',
+  id: 1, item_id: 'AAAAAAAA', path: 'canarias/tenerife/2027-01-09/taller-te', item_name: 'Huerta <A>', title: 'Taller & té', description: 'Traigan guantes', topic: 'Otros',
   starts_on: '2027-01-09', ends_on: '2027-01-09', starts_at: '10:00:00', ends_at: '12:00:00', mode: 'in_person',
   address: 'Plaza', locality: 'La Laguna', area: 'Tenerife', join_url: null, call_link: 'none', cost: 'free', price: null,
   img: null, cancelled: false, updated_at: '2027-01-05T11:00:00Z', ...o
@@ -67,6 +67,8 @@ test('el mensaje lleva lo que hace falta, sin HTML ajeno', () => {
   assert.match(text, /Plaza, La Laguna, Tenerife/);
   assert.match(text, /Huerta &lt;A&gt;/);
   assert.match(text, /agenda\/canarias\/tenerife\/2027-01-09\/taller-te\/"/);
+  assert.doesNotMatch(text, /Añadido por/);
+  assert.match(message(activity({ item_id: null }), AGENDA), /Organiza: Huerta &lt;A&gt;\n<i>Añadido por el equipo/);
   assert.match(message(activity({ mode: 'online', call_link: 'later' }), AGENDA), /el enlace se da al apuntarse/);
   assert.match(message(activity({ mode: 'online', call_link: 'public', join_url: 'https://v.org/1' }), AGENDA), /href="https:\/\/v\.org\/1"/);
   assert.match(message(activity({ mode: 'online' }), AGENDA), /💻 Online\n/);

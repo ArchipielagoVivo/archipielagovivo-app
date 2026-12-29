@@ -47,11 +47,11 @@ function whereWhen(a) {
   return `<div class="ag-where"><p class="ag-place">${[A.MODES[a.mode], ...(a.mode === 'online' ? [] : [a.area, a.locality])].filter(Boolean).map((v) => `<span>${esc(v)}</span>`).join(' / ')}</p>
     ${days ? `<p class="ag-when">${esc(days)}</p>` : ''}${time ? `<p class="ag-when">${esc(time)}</p>` : ''}</div>`;
 }
-const organizer = (a) => `<p class="ag-meta">Organiza <a href="/map/?item=${encodeURIComponent(a.item_id)}">${esc(a.item_name)}</a> · ${esc([A.cost(a), a.kind, a.topic].filter(Boolean).join(' · '))}</p>`;
+const organizer = (a) => `<p class="ag-meta">Organiza ${a.item_id ? `<a href="/map/?item=${encodeURIComponent(a.item_id)}">${esc(a.item_name)}</a>` : esc(a.item_name)} · ${esc([A.cost(a), a.kind, a.topic].filter(Boolean).join(' · '))}</p>${a.item_id ? '' : `<p class="ag-meta ag-byteam">${esc(A.note(a))}</p>`}`;
 const address = (a) => (a.mode === 'online' || !a.address ? '' : `<p>${esc(a.address)} · ${link(A.mapUrl(a), 'Ver dónde es')}</p>`);
 const joining = (a) => (a.call_link === 'later' && !isPast(a) ? '<p class="ag-meta">El enlace de videoconferencia se da al apuntarse.</p>' : '');
 const contact = (a) => (a.contact ? `<p>Contacto: ${A.contactHtml(a.contact)}</p>` : '');
-const mainLinks = (a) => (a.cancelled ? '' : link(a.url, 'Web del evento', 'ag-main') + (isPast(a) ? '' : link(a.join_url, 'Entrar en la videoconferencia')));
+const mainLinks = (a) => (a.cancelled ? '' : link(a.url, 'Información o inscripción', 'ag-main') + (isPast(a) ? '' : link(a.join_url, 'Entrar en la videoconferencia')));
 
 const ZOOM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
 // Se pulsa en cualquier parte; con el teclado, en «Ver ficha completa».

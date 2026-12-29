@@ -134,9 +134,10 @@
           <option value="hidden">Ocultas</option>
           <option value="past">Ya pasadas</option>
         </select>
+        <button type="button" id="ag-new" class="primary">+ Nuevo evento</button>
         <a href="../agenda.html" target="_blank" rel="noopener">Ver la agenda</a>
       </div>
-      <p class="hint">Las entidades verificadas las publican desde «Mi ficha» y salen al momento. Aquí pueden cambiarlas, ocultarlas o borrarlas. Si una entidad deja de estar verificada o se oculta, sus actividades dejan de verse.</p>
+      <p class="hint">Las entidades verificadas las publican desde «Mi ficha» y salen al momento. Aquí pueden crear eventos, también de quien no está en el mapa, y cambiarlos, ocultarlos o borrarlos. Si una entidad deja de estar verificada o se oculta, sus actividades dejan de verse.</p>
       <p id="ag-msg" class="msg" role="status"></p>
       <div id="ag-list" class="stack" aria-live="polite"></div>
       <div id="ag-form" class="av-form-root" hidden></div>
@@ -304,11 +305,12 @@
     <section id="view-team" hidden>
       <div class="card">
         <h2>Equipo</h2>
-        <p class="hint">Para añadir a alguien, primero tiene que entrar una vez al panel con su correo. Después escríbelo aquí.</p>
+        <p class="hint">Para añadir a alguien, primero tiene que entrar una vez al panel con su correo. Después escríbelo aquí. Para cambiar el rol de alguien, vuelve a escribir su correo con el rol nuevo.</p>
+        <p class="hint"><strong>Administración</strong>: todo. <strong>Verificador/a</strong>: fichas, suscriptores, difusión, blog y agenda. <strong>Agenda</strong>: solo crear, cambiar, ocultar y borrar eventos. No ve correos, teléfonos ni datos sin publicar de las fichas.</p>
         <table class="table"><thead><tr><th>Correo</th><th>Rol</th><th>Desde</th></tr></thead><tbody id="team-body"></tbody></table>
         <form id="team-form" class="inline-form">
           <input type="email" name="email" placeholder="correo@ejemplo.org" required>
-          <select name="role"><option value="verifier">Verificador/a</option><option value="admin">Administración</option></select>
+          <select name="role"><option value="verifier">Verificador/a</option><option value="agenda">Agenda</option><option value="admin">Administración</option></select>
           <button class="primary">Dar acceso</button>
         </form>
       </div>

@@ -6,6 +6,7 @@
 import { placeAt } from './punto.js';
 
 const A = window.AVAgenda;
+const NO_ITEM = 'SIN-FICHA';           // también, su carpeta de imágenes
 const LIMIT = 1.9 * 1024 * 1024;      // el almacén admite 2 MB
 
 export function initActivityForm({ sb, cfg, esc }) {
@@ -24,10 +25,12 @@ export function initActivityForm({ sb, cfg, esc }) {
   // view    dónde se pinta; bar, HTML que va encima
   // a       la que se cambia o se copia; copy: es una nueva a partir de otra
   // at      [lat, lon] marcado en el mapa de la web para una nueva
-  // team    la cambia el equipo: puede tocar la fecha de una que ya pasó
+  // team    la lleva el equipo: puede poner una fecha que ya pasó
+  // organizers  [{ id, name }], solo el equipo: elige una de esas entidades o
+  //         escribe el nombre de quien no está en el mapa
   // save    (payload) → { data, error } de la base de datos
   // onSaved (data), onBack () y onFail (texto) si no se puede abrir
-  async function open({ view, bar = '', item, a = null, copy = false, at = null, team = false, save, onSaved, onBack, onFail }) {
+  async function open({ view, bar = '', item, organizers = null, a = null, copy = false, at = null, team = false, save, onSaved, onBack, onFail }) {
     if (!locations) {
       const { data, error } = await sb.from('locations').select('label,area,locality,level');
       if (error) { onFail('No se ha podido abrir el formulario. Vuelve a probar en un momento.'); return; }
@@ -43,12 +46,21 @@ export function initActivityForm({ sb, cfg, esc }) {
     const kinds = [...new Set([...cfg.agenda.kinds, ...(v.kind ? [v.kind] : [])])];
     const duration = v.open_ended ? 'open' : v.ends_on && v.ends_on !== v.starts_on ? 'several' : 'one';
     const url = 'type="url" inputmode="url" maxlength="500" placeholder="https://"';
+    const poster = `<div class="av-field"><label for="ac-file">Cartel o imagen${organizers ? '' : ' (opcional)'}</label>
+        ${organizers ? '<p class="av-help">Si la han copiado, también se puede pegar.</p>' : ''}
+        <div id="ac-image"></div><input type="file" id="ac-file" accept="image/png,image/jpeg,image/webp">
+        ${organizers && navigator.clipboard?.read ? '<button type="button" class="av-link-button" id="ac-paste">Pegar la imagen copiada</button>' : ''}</div>`;
     view.innerHTML = `${bar}<form class="mf-card" id="ac-form" novalidate>
       <h2 tabindex="-1">${a && !copy ? 'Cambiar la actividad' : 'Nueva actividad'}</h2>
+      ${organizers ? poster + field('organizer', 'Organiza', `<select id="ac-organizer" name="item_id" required aria-describedby="ac-organizer-help"><option value="">Elige una opción…</option>
+        <option value="${NO_ITEM}"${v.organizer ? ' selected' : ''}>No está en el mapa: escribir su nombre</option><optgroup label="Entidades del mapa">${organizers.map((o) =>
+        `<option value="${esc(o.id)}"${o.id === v.item_id ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</optgroup></select>`, 'Una entidad verificada del mapa o alguien que no está en él')
+        + `<div id="ac-org-box">${field('org-name', 'Nombre de quien organiza', '<input id="ac-org-name" name="organizer" type="text" maxlength="200" aria-describedby="ac-org-name-help" value="' + esc(v.organizer ?? '') + '">',
+          'Si son varios, sepáralos con comas. En la agenda pondrá «Añadido por el equipo de ' + esc(cfg.name) + '». No pongas el nombre, el teléfono ni el correo de una persona particular si no están publicados en la convocatoria.')}</div>` : ''}
       ${field('title', 'Título', input('title', v.title, 'type="text" required maxlength="120"'))}
       ${field('description', 'Descripción', `<textarea id="ac-description" name="description" rows="5" maxlength="2000">${esc(v.description ?? '')}</textarea>`)}
       ${field('kind', 'Tipo', select('kind', kinds, v.kind), 'Qué es')}
-      ${field('topic', 'Tema', select('topic', topics, v.topic), 'De qué trata')}
+      ${field('topic', organizers ? 'Tema (opcional)' : 'Tema', select('topic', topics, v.topic), 'De qué trata')}
       <div class="ac-when">
         ${field('starts_on', 'Día', input('starts_on', copy ? '' : v.starts_on, `type="date" required min="${from}"${locked ? ' disabled' : ''}`))}
         ${field('starts_at', 'Empieza', input('starts_at', v.starts_at, 'type="time"'))}
@@ -64,7 +76,7 @@ export function initActivityForm({ sb, cfg, esc }) {
         <div class="ac-two"><div class="av-field"><label for="ac-area">${esc(words.area)}</label><select id="ac-area"></select></div>
           <div class="av-field" id="ac-town-box"><label for="ac-town">${esc(words.locality)}</label><select id="ac-town"></select></div></div>
         <input type="hidden" name="location" value="${esc(v.location ?? '')}">
-        ${field('address', 'Dirección', input('address', v.address, 'type="text" maxlength="200" aria-describedby="ac-address-help"'), 'Todo el mundo la verá en la agenda. Si no quieres publicarla, pon un punto de encuentro o «se dirá al apuntarse».')}
+        ${field('address', team ? 'Dirección (opcional)' : 'Dirección', input('address', v.address, 'type="text" maxlength="200" aria-describedby="ac-address-help"'), 'Todo el mundo la verá en la agenda. Si no quieres publicarla, pon un punto de encuentro o «se dirá al apuntarse».')}
         <div class="av-field av-point"><p class="av-point-title">Punto en el mapa (opcional)</p>
           <p class="av-help">También es público. Al marcarlo se ponen solas la isla y el municipio.</p>
           <div class="av-point-map" id="ac-point" role="group" aria-label="Mapa para marcar el punto"></div>
@@ -77,10 +89,9 @@ export function initActivityForm({ sb, cfg, esc }) {
         <div id="ac-join-url">${field('join_url', 'Enlace', input('join_url', v.join_url, url + ' aria-describedby="ac-join_url-help"'), 'Cualquiera que vea la agenda podrá entrar.')}</div></div>
       ${radios('cost', 'Coste', [['free', 'Gratis'], ['donation', 'Aportación voluntaria'], ['paid', 'Precio']], v.cost)}
       <div id="ac-price-box">${field('price', 'Precio', input('price', v.price, 'type="text" maxlength="80" placeholder="Por ejemplo: 5 €"'))}</div>
-      ${field('url', 'Página web del evento (opcional)', input('url', v.url, url))}
-      ${field('contact', 'Contacto (opcional)', input('contact', v.contact, 'type="text" maxlength="200" placeholder="Correo, teléfono o enlace a una red" aria-describedby="ac-contact-help"'), 'Todo el mundo lo verá en la agenda. No usamos el correo privado de la ficha.')}
-      <div class="av-field"><label for="ac-file">Cartel o imagen (opcional)</label>
-        <div id="ac-image"></div><input type="file" id="ac-file" accept="image/png,image/jpeg,image/webp"></div>
+      ${field('url', 'Información o inscripción (opcional)', input('url', v.url, url + ' aria-describedby="ac-url-help"'), 'Un enlace a la página del evento o al formulario para apuntarse.')}
+      ${field('contact', 'Contacto (opcional)', input('contact', v.contact, 'type="text" maxlength="200" placeholder="Correo, teléfono o enlace a una red" aria-describedby="ac-contact-help"'), 'Todo el mundo lo verá en la agenda. ' + (organizers ? 'Solo si está publicado en la convocatoria o lo ha dado quien organiza.' : 'No usamos el correo privado de la ficha.'))}
+      ${organizers ? '' : poster}
       <p class="av-form-error" role="alert" hidden></p>
       <div class="av-nav"><button type="button" class="button button-secondary" data-back>Volver</button>
         <button type="submit" class="button button-primary">${a && !copy ? 'Guardar los cambios' : 'Publicar'}</button></div></form>`;
@@ -110,13 +121,17 @@ export function initActivityForm({ sb, cfg, esc }) {
     // Al copiar, la imagen no se comparte: si se borra una actividad, se borra la suya.
     let img = copy ? null : v.img;
     let blob = null;
+    // En otra fecha de lo mismo, el equipo conserva el cartel: se sube una copia.
+    if (copy && organizers && v.img) blob = await fetch(imageUrl(v.img)).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
     const paintImage = () => {
       const src = blob ? URL.createObjectURL(blob) : img ? imageUrl(img) : null;
       $('#ac-image').innerHTML = src ? `<div class="av-image-preview"><img src="${esc(src)}" alt="Imagen de la actividad"><button type="button" class="av-link-button" data-noimage>Quitar</button></div>` : '';
       $('#ac-file').hidden = Boolean(src);
+      if ($('#ac-paste')) $('#ac-paste').hidden = Boolean(src);
     };
     const sync = () => {
       const mode = f.elements.mode.value;
+      if (organizers) $('#ac-org-box').hidden = f.elements.item_id.value !== NO_ITEM;
       $('#ac-place').hidden = mode === 'online';
       $('#ac-join').hidden = mode === 'in_person';
       $('#ac-join-url').hidden = f.elements.call_link.value !== 'public';
@@ -141,10 +156,29 @@ export function initActivityForm({ sb, cfg, esc }) {
       ev.target.removeAttribute('aria-invalid');
       sync();
       if (ev.target.id !== 'ac-file' || !ev.target.files[0]) return;
-      try { blob = await shrink(ev.target.files[0]); fail(''); } catch (err) { blob = null; fail(err.message); }
+      const file = ev.target.files[0];
+      await useImage(file);
       ev.target.value = '';
-      paintImage();
     });
+    async function useImage(file) {
+      try { blob = await shrink(file); fail(''); } catch (err) { blob = null; fail(err.message); }
+      paintImage();
+    }
+    if (organizers) {
+      f.addEventListener('paste', (ev) => {
+        const file = [...(ev.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
+        if (file) { ev.preventDefault(); useImage(file); }
+      });
+      $('#ac-paste')?.addEventListener('click', async () => {
+        try {
+          for (const it of await navigator.clipboard.read()) {
+            const type = it.types.find((t) => t.startsWith('image/'));
+            if (type) { await useImage(await it.getType(type)); return; }
+          }
+          fail('No hay ninguna imagen copiada.');
+        } catch { fail('No se ha podido pegar. Elige la imagen desde el dispositivo.'); }
+      });
+    }
     $('#ac-image').addEventListener('click', (ev) => {
       if (!ev.target.closest('[data-noimage]')) return;
       img = blob = null;
@@ -156,8 +190,8 @@ export function initActivityForm({ sb, cfg, esc }) {
       f.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
       const e = f.elements;
       const seen = (el) => !el.closest('[hidden]');
-      const missing = [[e.title, 'Falta el título.'], [e.kind, 'Elige un tipo.'], [e.topic, 'Elige un tema.'], [e.starts_on, 'Falta el día.'], [e.ends_on, 'Falta el último día.'],
-        [$('#ac-area'), 'Elige la isla.'], [e.address, 'Falta la dirección o el punto de encuentro.'], [e.join_url, 'Pon el enlace de videoconferencia o elige otra opción.'], [e.price, 'Escribe el precio.']]
+      const missing = [...(organizers ? [[e.item_id, 'Elige quién la organiza.'], [e.organizer, 'Escribe quién la organiza.']] : []), [e.title, 'Falta el título.'], [e.kind, 'Elige un tipo.'], ...(organizers ? [] : [[e.topic, 'Elige un tema.']]), [e.starts_on, 'Falta el día.'], [e.ends_on, 'Falta el último día.'],
+        [$('#ac-area'), 'Elige la isla.'], ...(team ? [] : [[e.address, 'Falta la dirección o el punto de encuentro.']]), [e.join_url, 'Pon el enlace de videoconferencia o elige otra opción.'], [e.price, 'Escribe el precio.']]
         .find(([el]) => seen(el) && !el.value.trim());
       if (missing) { fail(missing[1], missing[0]); return; }
       if (e.mode.value !== 'in_person' && !e.call_link.value) { fail('Elige si hay videoconferencia.', e.call_link[0]); return; }
@@ -165,10 +199,15 @@ export function initActivityForm({ sb, cfg, esc }) {
       const bad = [...f.querySelectorAll('input:not([type=hidden])')].find((el) => seen(el) && !el.checkValidity());
       if (bad) { fail(bad.validationMessage, bad); return; }
       if (e.mode.value !== 'in_person' && e.call_link.value === 'later' && !e.url.value.trim() && !e.contact.value.trim()) {
-        fail('Para que puedan apuntarse y recibir el enlace, pon la página web del evento o un contacto.', e.url);
+        fail('Para que puedan apuntarse y recibir el enlace, pon un enlace de inscripción o un contacto.', e.url);
         return;
       }
 
+      if (organizers && e.item_id.value === NO_ITEM && !blob && !img && !e.url.value.trim()) {
+        fail('Pon el cartel o un enlace público de la convocatoria.', $('#ac-file'));
+        return;
+      }
+      const owner = organizers ? e.item_id.value : item.id;
       const button = f.querySelector('[type=submit]');
       button.disabled = true;
       fail('');
@@ -176,7 +215,7 @@ export function initActivityForm({ sb, cfg, esc }) {
       try {
         if (blob) {
           const ext = { 'image/webp': 'webp', 'image/png': 'png' }[blob.type] || 'jpg';
-          uploaded = `actividades/${item.id}/${crypto.randomUUID()}.${ext}`;
+          uploaded = `actividades/${owner}/${crypto.randomUUID()}.${ext}`;
           const up = await files().upload(uploaded, blob, { contentType: blob.type });
           if (up.error) { uploaded = null; throw new Error('No se ha podido subir la imagen. Vuelve a probar o guarda sin ella.'); }
         }
@@ -187,6 +226,8 @@ export function initActivityForm({ sb, cfg, esc }) {
         if (e.call_link.value !== 'public') payload.join_url = '';
         [payload.lat, payload.lon] = e.point.value ? e.point.value.split(',') : ['', ''];
         payload.img = uploaded || img;
+        payload.topic ||= 'Otros';
+        if (organizers) Object.assign(payload, owner === NO_ITEM ? { item: '', organizer: e.organizer.value } : { item: owner });
         const { data, error } = await save(payload);
         if (error) throw new Error(error.message || 'No se ha podido guardar.');
         uploaded = null;

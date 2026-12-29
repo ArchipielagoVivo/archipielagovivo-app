@@ -108,7 +108,7 @@ window.MAPA_CONFIG = {
       'Huerta y alimentación', 'Vecindad y participación', 'Comunidad y redes',
       'Infancia y familias', 'Salud y cuidados', 'Deporte', 'Comunicación y tecnología', 'Otros'],
     kinds: ['Taller o curso', 'Charla o encuentro', 'Espectáculo o concierto', 'Exposición', 'Mercado o feria',
-      'Ruta o salida', 'Trabajo colectivo', 'Convocatoria', 'Lanzamiento o presentación', 'Herramienta o recurso', 'Otro']
+      'Ruta o salida', 'Manifestación o concentración', 'Voluntariado o trabajo colectivo', 'Convocatoria', 'Lanzamiento o presentación', 'Herramienta o recurso', 'Otro']
   },
 
   // Redes con publicación automática (por API): el formulario las pide primero.

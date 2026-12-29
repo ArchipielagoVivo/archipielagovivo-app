@@ -195,8 +195,30 @@ y `…020000_agenda_directa.sql`.
   sale solo el día en que empieza y en el boletín, solo antes de empezar.
   `public_activities` le da `ends_on` = 9999-12-31.
 - Las imágenes van al almacén de las fichas, en `actividades/<ficha>/`.
-- El equipo recibe un correo por cada actividad nueva. La entidad, si el equipo
-  cambia u oculta una suya y `SEND_CONFIRMATION` es `true`.
+- El equipo recibe un correo por cada actividad nueva de una entidad. La
+  entidad, si el equipo publica, cambia u oculta una suya y `SEND_CONFIRMATION`
+  es `true`.
+
+### Eventos desde el panel y rol «Agenda»
+
+En **Panel → Agenda → Nuevo evento**, el equipo publica eventos de una entidad
+verificada o de quien no está en el mapa (migración
+`20261229080000_rol_agenda.sql`).
+
+- **Rol «Agenda»** (`staff.role = 'agenda'`): administración lo da en *Equipo* a
+  alguien que ya haya entrado una vez al panel. Solo crea, cambia, oculta y
+  borra eventos. No lee fichas, correos, permisos ni suscriptores, tampoco
+  llamando a la base de datos: `is_staff()` vale solo para administración y
+  verificación, y lo de la agenda va aparte, con `can_manage_agenda()`. **Al
+  añadir algo nuevo para el equipo, usar `is_staff()`.**
+- **Quien no está en el mapa:** se escribe su nombre (`organizer`; varios,
+  separados por comas) y hace falta el cartel o un enlace. En la agenda, al
+  compartir, en Telegram, en el boletín y en el calendario sale «Añadido por el
+  equipo de Archipiélago Vivo». Si después se inscribe, en «Cambiar» se elige su
+  ficha y pasa a llevarlo desde `mi-ficha/`.
+- **Varias fechas:** «Añadir otra fecha» copia todo, también el cartel, menos el
+  día.
+- El panel dice quién creó cada una; el rol «Agenda» solo ve cuáles son suyas.
 
 ### La agenda en Telegram
 

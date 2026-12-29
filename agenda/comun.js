@@ -52,6 +52,9 @@ window.AVAgenda = (() => {
   const mapUrl = (a) => (typeof a.lat === 'number' ? `https://www.openstreetmap.org/?mlat=${a.lat}&mlon=${a.lon}#map=17/${a.lat}/${a.lon}`
     : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent([a.address, town(a)].filter(Boolean).join(', ')));
 
+  // Sin ficha (item_id), la puso el equipo a nombre de quien no está en el mapa.
+  const note = (a) => (a.item_id ? '' : `Añadido por el equipo de ${cfg.name}`);
+
   // La página de cada actividad, con su vista previa para las redes. Se crea al
   // publicar la web (scripts/fichas/actividad.mjs); hasta entonces, 404.html lleva a la agenda.
   const pageUrl = (a) => new URL(a.path ? `/agenda/${a.path}/` : `/agenda.html#actividad-${a.id}`, (cfg.agenda || {}).publicUrl).href;
@@ -66,5 +69,5 @@ window.AVAgenda = (() => {
     return esc(v);
   }
 
-  return { contactHtml, mapUrl, pageUrl, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
+  return { contactHtml, mapUrl, pageUrl, note, today, addDays, date, fmt, time, lastDay, overnight, several, hours, when, where, town, cost, zone, MODES, COSTS };
 })();
