@@ -90,6 +90,18 @@ window.MAPA_CONFIG = {
     imagesBucket: 'blog-images'
   },
 
+  // Agenda: la entidad elige un tema por actividad y la agenda filtra por él.
+  // Vuelve al menú, al pie y a la portada cuando hay menuFrom actividades
+  // publicadas y alguna por venir (scripts/sitio/montar.mjs, al publicar).
+  agenda: {
+    publicUrl: 'https://archipielagovivo.org/agenda.html',
+    timeZone: 'Atlantic/Canary',
+    menuFrom: 3,
+    topics: ['Arte y cultura', 'Música y escena', 'Cine y audiovisual', 'Medioambiente', 'Defensa del territorio',
+      'Huerta y alimentación', 'Talleres y formación', 'Charlas y encuentros', 'Asambleas y vecindad',
+      'Infancia y familias', 'Salud y cuidados', 'Deporte y caminatas', 'Ferias y mercados', 'Voluntariado', 'Otros']
+  },
+
   // Redes con publicación automática (por API): el formulario las pide primero.
   autoMentionNetworks: ['bsky', 'mastodon', 'pixelfed', 'telegram'],
 

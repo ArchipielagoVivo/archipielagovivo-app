@@ -201,3 +201,12 @@ div.item-pick { display: grid; gap: .3rem; align-content: start; }
 .it-add { display: grid; gap: .25rem; } .it-add button { padding: .15rem .5rem; font-size: .8rem; }
 .it-yes { color: var(--ok); font-weight: 700; } .it-withdrawn, .it-no { color: var(--danger); } .it-none { color: #666; }
 .claim + .claim { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .25rem; }
+
+/* ---------- Agenda ---------- */
+#view-agenda .toolbar { align-items: center; }
+.ag-facts { display: flex; gap: 1rem; align-items: flex-start; }
+.ag-facts img { display: block; width: 140px; max-height: 200px; object-fit: contain; border-radius: 8px; background: #eef1ef; }
+.ag-facts dl { flex: 1; display: grid; gap: .3rem; margin: 0; min-width: 0; }
+.ag-facts dl > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .5rem; }
+.ag-facts dt { color: #555; font-size: .9rem; } .ag-facts dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .ag-facts { flex-direction: column; } .ag-facts dl > div { grid-template-columns: 1fr; gap: 0; } }

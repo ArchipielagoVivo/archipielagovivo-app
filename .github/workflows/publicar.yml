@@ -1,12 +1,12 @@
 name: Publicar la web
 
 # Publica archipielagovivo.org en GitHub Pages. Junta tres cosas:
-#   - la portada, el blog y las páginas legales, de web/;
+#   - la portada, la agenda, el blog y las páginas legales, de web/;
 #   - el mapa y las demás páginas (map/, inscripcion/, mi-ficha/, admin/…);
 #   - una página con su imagen por cada ficha verificada (ficha/<ID>/, ver
 #     scripts/fichas).
 # La cabecera, el menú y el pie de todas las páginas salen de sitio/ y los pone
-# scripts/sitio/montar.mjs.
+# scripts/sitio/montar.mjs, que añade la Agenda al menú cuando tiene actividades.
 # web/ va en la raíz del sitio; si un archivo ya estaba allí, manda el de web/.
 # Las imágenes no se guardan en el repositorio: cuando una ficha se retira o
 # marca algo como privado, la siguiente publicación ya no lo lleva.

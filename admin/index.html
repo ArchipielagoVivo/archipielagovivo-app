@@ -24,6 +24,7 @@
       <button data-view="subscribers">Suscriptores</button>
       <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
       <button data-view="types" data-admin>Tipos</button>
+      <button data-view="agenda">Agenda <span id="ad-n-agenda" class="pill"></span></button>
       <button data-view="blog">Blog</button>
       <button data-view="locations">Ubicaciones</button>
       <button data-view="team">Equipo</button>
@@ -121,6 +122,21 @@
           <button class="primary">Guardar tipo</button>
         </div>
       </form>
+    </section>
+
+    <section id="view-agenda" hidden>
+      <div class="toolbar">
+        <select id="ag-filter" aria-label="Qué actividades ver">
+          <option value="pending">Por revisar</option>
+          <option value="upcoming">En la agenda</option>
+          <option value="rejected">No publicadas</option>
+          <option value="past">Ya pasadas</option>
+        </select>
+        <a href="../agenda.html" target="_blank" rel="noopener">Ver la agenda</a>
+      </div>
+      <p class="hint">Las anuncian las entidades verificadas desde «Mi ficha». La agenda vuelve al menú de la web cuando hay <span id="ag-min"></span> publicadas y alguna por venir. Si una entidad deja de estar verificada o se oculta, sus actividades dejan de verse.</p>
+      <p id="ag-msg" class="msg" role="status"></p>
+      <div id="ag-list" class="stack" aria-live="polite"></div>
     </section>
 
     <section id="view-blog" hidden>
@@ -262,7 +278,7 @@
         </label>
         <p class="hint">Huecos disponibles: {name}, {place}, {place_suffix}, {format}, {mission}, {map_url}. Último borrador del boletín preparado: <span id="set-last-sent">ninguno</span>.</p>
         <h3>Carta del próximo boletín</h3>
-        <p class="hint">Encabeza un solo boletín, el siguiente que se prepare. Para que salga en otro, cambien el texto. Vacía, el boletín lleva solo las fichas nuevas. La invitación a apuntarse y el enlace de baja van siempre al final.</p>
+        <p class="hint">Encabeza un solo boletín, el siguiente que se prepare. Para que salga en otro, cambien el texto. Vacía, el boletín lleva solo las fichas nuevas y las próximas actividades. La invitación a apuntarse y el enlace de baja van siempre al final.</p>
         <label>Asunto del correo <input name="newsletter_intro_subject" maxlength="150"></label>
         <label>Carta
           <textarea name="newsletter_intro" rows="16"></textarea>
@@ -428,6 +444,7 @@
   <script src="../inscripcion/point.js"></script>
   <script src="../config/site.js"></script>
   <script src="../inscripcion/picker.js"></script>
+  <script src="../agenda/comun.js"></script>
   <script type="module" src="admin.js"></script>
 </body>
 </html>

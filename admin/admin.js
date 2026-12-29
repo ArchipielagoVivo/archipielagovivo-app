@@ -10,6 +10,7 @@ import { initTv } from './tv.js';
 import { initImport, googleSheet } from './import.js';
 import { initTeamItems } from './team-items.js';
 import { initItemActions, isHidden } from './item-actions.js';
+import { initAgenda } from './agenda.js';
 import { initSubscribers } from './subscribers.js';
 import { initItemTable, initQuickImage, readConsents } from './item-table.js';
 import { renderChanges } from '../mi-ficha/changes.js';
@@ -57,7 +58,7 @@ const imageUrl = (img) => {
 };
 
 const show = (id) => {
-  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types', '#view-team-items', '#view-subscribers'].forEach((v) => { $(v).hidden = v !== id; });
+  ['#view-login', '#view-noaccess', '#view-list', '#view-blog', '#view-locations', '#view-team', '#view-outreach', '#view-settings', '#view-types', '#view-team-items', '#view-subscribers', '#view-agenda'].forEach((v) => { $(v).hidden = v !== id; });
 };
 
 const flash = (el, text, kind = '') => { el.textContent = text; el.className = 'msg ' + kind; };
@@ -66,6 +67,11 @@ const blog = initBlog({ sb, cfg, esc, norm, flash, getSession: () => session });
 const tv = initTv({ sb, esc, getSession: () => session });
 initImport({ box: $('#imp-card'), source: googleSheet, sb, esc, flash, getTypes: () => types, afterImport: () => loadLocations() });
 const subscribers = initSubscribers({ sb, esc, norm, flash, locale: cfg.locale || 'es', isAdmin: () => me?.role === 'admin', open: async (id) => {
+  await loadEntities();
+  const e = entities.find((x) => x.id === id);
+  if (e) openEditor(e);
+} });
+const agenda = initAgenda({ sb, cfg, esc, flash, bucket: BUCKET, open: async (id) => {
   await loadEntities();
   const e = entities.find((x) => x.id === id);
   if (e) openEditor(e);
@@ -124,6 +130,7 @@ async function route() {
   $$('#ad-nav [data-admin]').forEach((b) => { b.hidden = me.role !== 'admin'; });
   await Promise.all([loadLocations(), loadTypes()]);
   loadOutreachCount();
+  agenda.count();
   if (me.role === 'admin') teamItems.loadClaims();
   await openView('pending');
   openFromHash();
@@ -131,6 +138,8 @@ async function route() {
 
 // Enlace directo (aviso por correo, «cerca»): …/admin/#/item/<id>
 function openFromHash() {
+  // Aviso por correo de una actividad: …/admin/#/agenda
+  if (location.hash === '#/agenda') { openView('agenda'); return; }
   const m = location.hash.match(/^#\/(?:item|entity)\/([A-Za-z0-9-]+)/);
   if (!m) return;
   if ($('#editor').open) $('#editor').close();
@@ -173,6 +182,9 @@ async function openView(view) {
     asTable = view === 'all';
     show('#view-list');
     await loadEntities();
+  } else if (view === 'agenda') {
+    show('#view-agenda');
+    await agenda.load();
   } else if (view === 'blog') {
     show('#view-blog');
     await blog.load();
@@ -1050,7 +1062,7 @@ $('#nl-preview').addEventListener('click', () => withNewsletterButtons(async () 
   });
   $('#nl-frame').srcdoc = r.html;
   $('#nl-frame').hidden = false;
-  flash($('#nl-msg'), `Asunto: «${r.subject}». Fichas: ${r.entities}.${r.intro ? '' : ' Sin carta: ya salió en otro boletín o está vacía.'}` +
+  flash($('#nl-msg'), `Asunto: «${r.subject}». Fichas: ${r.entities}. Actividades: ${r.activities ?? 0}.${r.intro ? '' : ' Sin carta: ya salió en otro boletín o está vacía.'}` +
     (r.contacts_pending ? ` Al rehacer el borrador entrarán en la lista de Brevo ${r.contacts_pending} correos de fichas que pidieron las novedades, menos los que se hayan dado de baja.` : ''));
 }));
 

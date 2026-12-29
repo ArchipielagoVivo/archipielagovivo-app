@@ -6,6 +6,7 @@
  */
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { renderChanges } from './changes.js';
+import { initActivities, BLOCKED } from './actividades.js';
 
 const cfg = window.MAPA_CONFIG;
 // Se lee antes de crear el cliente, que limpia la dirección.
@@ -19,6 +20,8 @@ const teamId = (new URLSearchParams(location.search).get('oficio') || '').toUppe
 const wantsDelete = new URLSearchParams(location.search).get('para') === 'eliminar';
 // Quien reclama una ficha o pide quitarla con otro correo: #reclamo=<token>.
 const claimToken = (location.hash.match(/^#reclamo=([0-9a-f-]{36})$/i) || [])[1] || null;
+// Desde la agenda o la portada, para anunciar una actividad: ?para=actividad.
+let wantsActivity = new URLSearchParams(location.search).get('para') === 'actividad';
 const askLink = !teamToken && !claimToken && /^[A-Z0-9-]{4,32}$/.test(teamId);
 const view = document.getElementById('mf-view');
 const formRoot = document.getElementById('inscripcion-form');
@@ -37,6 +40,7 @@ if (teamToken || askLink || claimToken) {
 let session = null;
 let items = [];
 let types = [];
+const activities = initActivities({ sb, cfg, esc, view, bar: activityBar });
 let completing = false; // rellenando una ficha de oficio
 
 const contact = cfg.contactEmail ? ` a <a href="mailto:${esc(cfg.contactEmail)}">${esc(cfg.contactEmail)}</a>` : '';
@@ -46,7 +50,7 @@ const hideForm = () => { formRoot.hidden = true; formRoot.replaceChildren(); };
 function showLogin(message = '') {
   hideForm();
   view.innerHTML = `<form class="mf-card mf-login">
-    <h2>Entra con tu correo</h2>
+    <h2>${wantsActivity ? 'Entra para anunciar una actividad' : 'Entra con tu correo'}</h2>
     <p>Usa el correo que pusiste como persona de contacto al inscribir la ficha. No se publica y puede ser distinto del que se ve en el mapa.</p>
     <label for="mf-email">Tu correo de contacto (el privado)</label>
     <input id="mf-email" type="email" name="email" required autocomplete="email">
@@ -99,7 +103,7 @@ async function load(openId = null, message = '') {
   if (teamToken) return loadTeamItem(message);
   hideForm();
   view.innerHTML = '<p>Cargando…</p>';
-  const [mine, ty] = await Promise.all([sb.rpc('my_items'), sb.from('item_types').select('*')]);
+  const [mine, ty] = await Promise.all([sb.rpc('my_items'), sb.from('item_types').select('*'), activities.load()]);
   if (mine.error || ty.error) {
     view.innerHTML = `${sessionBar()}<div class="mf-card"><p>No se han podido cargar tus fichas. Vuelve a probar en un momento.</p>
       <button type="button" class="button button-secondary" data-act="reload">Volver a probar</button></div>`;
@@ -107,8 +111,9 @@ async function load(openId = null, message = '') {
   }
   items = mine.data;
   types = ty.data;
-  const target = items.find((i) => i.id === openId) || (items.length === 1 ? items[0] : null);
+  const target = items.find((i) => i.id === openId);
   if (target) return openItem(target, message);
+  if (items.length === 1) return showHome(items[0]);
   showList();
 }
 
@@ -299,6 +304,37 @@ function showList() {
        <a href="../inscripcion/">Inscribir una ficha nueva</a></div>`);
 }
 
+// ---------- Qué quieren hacer: la ficha o sus actividades ----------
+const allItems = () => (items.length > 1 ? '<button type="button" class="av-link-button" data-act="list">Ver todas tus fichas</button>' : '');
+
+// Encima de las actividades. En el formulario ya hay un botón para volver.
+function activityBar(it, inForm = false) {
+  return sessionBar() + (inForm ? '' : `<p class="mf-actions"><button type="button" class="av-link-button" data-act="home" data-id="${esc(it.id)}">← Volver a ${esc(it.name)}</button></p>`);
+}
+
+function showHome(it) {
+  const reason = activities.reason(it.id);
+  // Sin aceptar todavía, o si la agenda no responde: directamente la ficha.
+  if (reason === undefined || unclaimed(it)) return openItem(it);
+  if (wantsActivity) {
+    wantsActivity = false;
+    if (!reason) { hideForm(); return activities.open(it); }
+  }
+  hideForm();
+  const n = activities.upcoming(it.id);
+  view.innerHTML = `${sessionBar()}
+    <h2 id="mf-home" tabindex="-1">${esc(it.name)}</h2>
+    <p class="mf-actions"><span class="mf-state">${esc(stateText(it))}</span>${allItems()}</p>
+    <div class="mf-choices">
+      <button type="button" data-act="edit" data-id="${esc(it.id)}"><strong>Modificar la ficha</strong>
+        <span>Corregir los datos, la imagen, los permisos o lo que necesitas y ofreces.</span></button>
+      ${reason ? `<div><strong>Anunciar actividades</strong><span>${esc(BLOCKED[reason] || BLOCKED.hidden)}</span></div>`
+        : `<button type="button" data-act="activities" data-id="${esc(it.id)}"><strong>${n ? `Actividades (${n} por venir)` : 'Anunciar actividades'}</strong>
+        <span>${n ? 'Añadir, cambiar o cancelar lo que sale en la agenda.' : 'Talleres, encuentros, charlas… Salen en la agenda cuando el equipo las aprueba.'}</span></button>`}
+    </div>`;
+  document.getElementById('mf-home').focus({ preventScroll: true });
+}
+
 // La ficha con los cambios propuestos encima, para seguir editándolos.
 function withPending(it) {
   const out = { ...it, data: { ...it.data }, private_fields: [...it.private_fields] };
@@ -333,7 +369,9 @@ async function openItem(it, message = '') {
   view.innerHTML = `${teamToken ? '' : sessionBar()}
     <p class="mf-actions"><span class="mf-state">${esc(stateText(it))}</span>
       ${visible ? `<a href="${esc(map + (map.includes('?') ? '&' : '?') + 'item=' + encodeURIComponent(it.id))}">Ver en el mapa</a>` : ''}
-      ${items.length > 1 ? '<button type="button" class="av-link-button" data-act="list">Ver todas tus fichas</button>' : ''}</p>
+      ${!teamToken && activities.reason(it.id) !== undefined && !unclaimed(it) ? `<button type="button" class="av-link-button" data-act="home" data-id="${esc(it.id)}">Volver</button>` : ''}
+      ${allItems()}</p>
+    ${teamToken || it.verification_status !== 'verified' ? '' : '<p>El equipo revisa los cambios antes de publicarlos. Mientras tanto, se sigue viendo la versión anterior.</p>'}
     ${cards.join('')}`;
 
   try {
@@ -376,7 +414,10 @@ view.addEventListener('click', async (ev) => {
   if (b.dataset.act === 'logout') sb.auth.signOut();
   if (b.dataset.act === 'reload') load();
   if (b.dataset.act === 'list') showList();
-  if (b.dataset.act === 'open') openItem(items.find((i) => i.id === b.dataset.id));
+  const it = items.find((i) => i.id === b.dataset.id);
+  if (b.dataset.act === 'open' || b.dataset.act === 'home') showHome(it);
+  if (b.dataset.act === 'edit') { await openItem(it); window.scrollTo({ top: 0 }); }
+  if (b.dataset.act === 'activities') activities.open(it);
   if (b.dataset.act === 'choice') { completing = false; openItem(items[0]); }
   if (b.dataset.act === 'complete') { completing = true; await openItem(items[0]); window.scrollTo({ top: 0 }); }
   if (b.dataset.act === 'accept') {

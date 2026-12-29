@@ -1,0 +1,45 @@
+// node --test agenda/agenda.test.mjs
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import vm from 'node:vm';
+import { ics } from './ics.js';
+
+const window = { MAPA_CONFIG: { locale: 'es', agenda: { timeZone: 'Atlantic/Canary' } } };
+vm.runInNewContext(await readFile(new URL('./comun.js', import.meta.url), 'utf8'), { window, Intl, Date });
+const A = window.AVAgenda;
+const base = { id: 7, title: 'Taller; de semillas, 1', item_name: 'La Huerta', mode: 'in_person', cost: 'free', address: 'Plaza 1', locality: 'Teguise', area: 'Lanzarote' };
+
+test('las fechas se leen bien', () => {
+  const y = Number(A.today().slice(0, 4)) + 1;
+  assert.match(A.when({ starts_on: `${y}-02-01`, ends_on: null, starts_at: '10:00:00', ends_at: '12:00:00' }), new RegExp(`^[A-ZÁ]\\S+, 1 de febrero de ${y}, de 10:00 a 12:00$`));
+  assert.equal(A.when({ starts_on: `${y}-02-03`, ends_on: `${y}-02-04` }), `Del 3 al 4 de febrero de ${y}`);
+  assert.equal(A.when({ starts_on: `${y}-02-27`, ends_on: `${y}-03-01` }), `Del 27 de febrero al 1 de marzo de ${y}`);
+  // De noche a la madrugada siguiente es un solo día.
+  assert.match(A.when({ starts_on: `${y}-02-03`, ends_on: `${y}-02-04`, starts_at: '22:00', ends_at: '03:00' }), /, 3 de febrero.*de 22:00 a 03:00$/);
+});
+
+test('lugar y coste', () => {
+  assert.equal(A.where(base), 'Plaza 1, Teguise, Lanzarote');
+  assert.equal(A.where({ mode: 'hybrid', address: 'Plaza 1', location: 'Lanzarote > Teguise' }), 'Plaza 1, Teguise, Lanzarote · También en línea');
+  assert.equal(A.where({ mode: 'online' }), 'En línea');
+  assert.equal(A.cost({ cost: 'paid', price: '5 €' }), '5 €');
+  assert.equal(A.cost({ cost: 'donation' }), 'Aportación voluntaria');
+});
+
+test('el contacto se enlaza sin dejar pasar HTML', () => {
+  assert.equal(A.contactHtml('hola@e.org'), '<a href="mailto:hola@e.org">hola@e.org</a>');
+  assert.equal(A.contactHtml('922 00 00 00'), '<a href="tel:922000000">922 00 00 00</a>');
+  assert.match(A.contactHtml('https://t.me/grupo'), /^<a href="https:\/\/t\.me\/grupo"[^>]*>t\.me\/grupo<\/a>$/);
+  assert.equal(A.contactHtml('<img src=x> @huerta'), '&lt;img src=x&gt; @huerta');
+  assert.equal(A.contactHtml('javascript:alert(1)'), 'javascript:alert(1)');
+});
+
+test('el archivo de calendario lleva la hora de Canarias, en invierno y en verano', () => {
+  const out = (d) => ics({ ...base, starts_on: d, ends_on: d, starts_at: '10:00:00', ends_at: '12:00:00' }, A, 'https://e.org/agenda.html');
+  assert.match(out('2027-02-01'), /DTSTART:20270201T100000Z\r\nDTEND:20270201T120000Z/);
+  assert.match(out('2027-07-01'), /DTSTART:20270701T090000Z\r\nDTEND:20270701T110000Z/);
+  assert.match(out('2027-07-01'), /SUMMARY:Taller\\; de semillas\\, 1\r\n/);
+  assert.ok(out('2027-07-01').split('\r\n').every((l) => Buffer.byteLength(l) <= 75));
+  assert.match(ics({ ...base, starts_on: '2027-02-03', ends_on: '2027-02-04' }, A, 'https://e.org/a'), /DTSTART;VALUE=DATE:20270203\r\nDTEND;VALUE=DATE:20270205/);
+});

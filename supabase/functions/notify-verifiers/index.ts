@@ -12,6 +12,9 @@
  * equipo de los cambios propuestos desde mi-ficha/ y, si SEND_CONFIRMATION
  * es "true", a quien lleva la ficha cuando se revisan.
  *
+ * Y el de activities (migración de la agenda): avisa al equipo de las
+ * actividades nuevas o cambiadas y a la entidad de lo que se decide.
+ *
  * Secretos (supabase secrets set …):
  *   NOTIFY_SECRET        obligatorio · el mismo valor guardado en Vault
  *                        como 'notify_verifiers_secret'
@@ -298,6 +301,67 @@ async function notifyReview(c: ItemChange): Promise<void> {
   await sendMail([c.contributor_email], `${SITE_NAME}: ${approved ? 'cambios aprobados' : 'cambios no publicados'}`, html, text);
 }
 
+type Activity = {
+  id: string;
+  name?: string | null;
+  contributor_email?: string | null;
+  contributor_name?: string | null;
+  title?: string | null;
+  status?: string;
+  event?: 'new' | 'changed' | 'reviewed';
+  was_change?: boolean;     // cambios sobre una que ya estaba en la agenda
+  approved?: boolean;
+  review_note?: string | null;
+};
+
+async function notifyActivity(a: Activity): Promise<void> {
+  const name = a.name || '(sin nombre)';
+  const title = a.title || '(sin título)';
+  if (a.event !== 'reviewed') {
+    const to = await verifierEmails();
+    if (!to.length) return;
+    const adminUrl = env('ADMIN_URL');
+    const link = adminUrl ? `${adminUrl.replace(/\/+$/, '')}/#/agenda` : '';
+    const what = a.event === 'new' ? `${name} quiere anunciar una actividad: ${title}.` : `${name} ha cambiado una actividad: ${title}.`;
+    const wait = a.was_change
+      ? 'En la agenda se sigue viendo la versión anterior hasta que la aprueben.'
+      : 'No sale en la agenda hasta que la aprueben.';
+    await sendMail(to, `[${SITE_NAME}] Actividad por revisar: ${title}`, `
+    <p>${escapeHtml(what)}</p>
+    <p>${wait}</p>
+    ${link ? `<p><a href="${escapeHtml(link)}">Revisarla</a></p>` : ''}`,
+    [what, wait, link ? `Revisarla: ${link}` : 'Revísenla en el panel de administración.'].join('\n'));
+    return;
+  }
+
+  if (env('SEND_CONFIRMATION') !== 'true' || !a.contributor_email) return;
+  const owner = env('OWNER_URL');
+  const hello = a.contributor_name ? `Hola, ${a.contributor_name}:` : 'Hola:';
+  const result = a.approved
+    ? `«${title}» ya está en la agenda.`
+    : a.status === 'rejected' && a.was_change
+      ? `Hemos retirado «${title}» de la agenda.`
+      : a.was_change
+      ? `No hemos publicado los últimos cambios de «${title}». En la agenda sigue la versión anterior.`
+      : `No hemos publicado «${title}» en la agenda.`;
+  const site = env('SITE_URL').replace(/\/+$/, '');
+  const agenda = a.approved && site ? `${site}/agenda.html` : '';
+  const text = [
+    hello, '', result,
+    agenda ? `Verla: ${agenda}` : '',
+    a.review_note ? `Nota del equipo: ${a.review_note}` : '',
+    owner ? `Puedes cambiarla en ${owner}` : '',
+    '', SITE_NAME
+  ].join('\n');
+  const html = `
+    <p>${escapeHtml(hello)}</p>
+    <p>${escapeHtml(result)}${agenda ? ` <a href="${escapeHtml(agenda)}">Ver la agenda</a>.` : ''}</p>
+    ${a.review_note ? `<p>Nota del equipo:</p><blockquote>${escapeHtml(a.review_note)}</blockquote>` : ''}
+    ${owner ? `<p>Puedes cambiarla en <a href="${escapeHtml(owner)}">Mi ficha</a>.</p>` : ''}
+    <p>${escapeHtml(SITE_NAME)}</p>`;
+  await sendMail([a.contributor_email], `${SITE_NAME}: ${a.approved ? 'actividad en la agenda' : a.was_change && a.status !== 'rejected' ? 'cambios no publicados' : 'actividad no publicada'}`, html, text);
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
@@ -306,7 +370,7 @@ Deno.serve(async (req) => {
     return new Response('Unauthorized', { status: 401 });
   }
 
-  let body: { type?: string; table?: string; record?: Entity & ItemChange };
+  let body: { type?: string; table?: string; record?: Entity & ItemChange & Activity };
   try {
     body = await req.json();
   } catch {
@@ -314,6 +378,15 @@ Deno.serve(async (req) => {
   }
 
   const e = body.record;
+  if (e?.id && body.table === 'activities') {
+    try {
+      await notifyActivity(e);
+      return Response.json({ ok: true });
+    } catch (err) {
+      console.error('notify-verifiers actividad', e.id, err);
+      return Response.json({ ok: false }, { status: 502 });
+    }
+  }
   if (e?.id && body.table === 'item_changes') {
     try {
       await (e.change_status === 'pending' ? notifyProposal(e) : notifyReview(e));
