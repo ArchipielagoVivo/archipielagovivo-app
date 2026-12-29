@@ -4,6 +4,7 @@
  * admite lo decide la base de datos (clean_activity), no esta página.
  */
 import { placeAt } from './punto.js';
+import { connectReader, linkBox, posterBox } from './leer.js';
 
 const A = window.AVAgenda;
 const NO_ITEM = 'SIN-FICHA';           // también, su carpeta de imágenes
@@ -36,6 +37,7 @@ export function initActivityForm({ sb, cfg, esc }) {
       if (error) { onFail('No se ha podido abrir el formulario. Vuelve a probar en un momento.'); return; }
       locations = data;
     }
+    const reads = Boolean(organizers) && !a;    // una nueva se puede rellenar desde un enlace o un cartel
     const v = a ? { ...a } : { mode: 'in_person', cost: 'free' };
     if (at) Object.assign(v, { lat: at[0], lon: at[1], location: (await placeAt(at[0], at[1], locations))?.label });
     const past = Boolean(a) && !copy && (a.ends_on || a.starts_on) < A.today();
@@ -49,10 +51,10 @@ export function initActivityForm({ sb, cfg, esc }) {
     const poster = `<div class="av-field"><label for="ac-file">Cartel o imagen${organizers ? '' : ' (opcional)'}</label>
         ${organizers ? '<p class="av-help">Si la han copiado, también se puede pegar.</p>' : ''}
         <div id="ac-image"></div><input type="file" id="ac-file" accept="image/png,image/jpeg,image/webp">
-        ${organizers && navigator.clipboard?.read ? '<button type="button" class="av-link-button" id="ac-paste">Pegar la imagen copiada</button>' : ''}</div>`;
+        ${organizers && navigator.clipboard?.read ? '<button type="button" class="av-link-button" id="ac-paste">Pegar la imagen copiada</button>' : ''}${reads ? posterBox : ''}</div>`;
     view.innerHTML = `${bar}<form class="mf-card" id="ac-form" novalidate>
       <h2 tabindex="-1">${a && !copy ? 'Cambiar la actividad' : 'Nueva actividad'}</h2>
-      ${organizers ? poster + field('organizer', 'Organiza', `<select id="ac-organizer" name="item_id" required aria-describedby="ac-organizer-help"><option value="">Elige una opción…</option>
+      ${reads ? linkBox : ''}${organizers ? poster + field('organizer', 'Organiza', `<select id="ac-organizer" name="item_id" required aria-describedby="ac-organizer-help"><option value="">Elige una opción…</option>
         <option value="${NO_ITEM}"${v.organizer ? ' selected' : ''}>No está en el mapa: escribir su nombre</option><optgroup label="Entidades del mapa">${organizers.map((o) =>
         `<option value="${esc(o.id)}"${o.id === v.item_id ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</optgroup></select>`, 'Una entidad verificada del mapa o alguien que no está en él')
         + `<div id="ac-org-box">${field('org-name', 'Nombre de quien organiza', '<input id="ac-org-name" name="organizer" type="text" maxlength="200" aria-describedby="ac-org-name-help" value="' + esc(v.organizer ?? '') + '">',
@@ -123,11 +125,13 @@ export function initActivityForm({ sb, cfg, esc }) {
     let blob = null;
     // En otra fecha de lo mismo, el equipo conserva el cartel: se sube una copia.
     if (copy && organizers && v.img) blob = await fetch(imageUrl(v.img)).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+    let reader = null;
     const paintImage = () => {
       const src = blob ? URL.createObjectURL(blob) : img ? imageUrl(img) : null;
       $('#ac-image').innerHTML = src ? `<div class="av-image-preview"><img src="${esc(src)}" alt="Imagen de la actividad"><button type="button" class="av-link-button" data-noimage>Quitar</button></div>` : '';
       $('#ac-file').hidden = Boolean(src);
       if ($('#ac-paste')) $('#ac-paste').hidden = Boolean(src);
+      reader?.changed();
     };
     const sync = () => {
       const mode = f.elements.mode.value;
@@ -164,6 +168,7 @@ export function initActivityForm({ sb, cfg, esc }) {
       try { blob = await shrink(file); fail(''); } catch (err) { blob = null; fail(err.message); }
       paintImage();
     }
+    if (reads) reader = connectReader({ sb, f, esc, organizers, locations, sync, noItem: NO_ITEM, poster: () => blob, setPoster: useImage });
     if (organizers) {
       f.addEventListener('paste', (ev) => {
         const file = [...(ev.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));

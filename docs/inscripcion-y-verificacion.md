@@ -220,6 +220,39 @@ verificada o de quien no está en el mapa (migración
   día.
 - El panel dice quién creó cada una; el rol «Agenda» solo ve cuáles son suyas.
 
+### Rellenar desde un enlace o un cartel
+
+Al crear un evento desde el panel, la función `event-draft` propone los datos.
+Solo rellena lo que está vacío y lo marca con «Revisar»; no guarda ni publica
+nada, y sin ella el formulario funciona igual, a mano.
+
+- **Enlace:** lee la página y saca título, texto y cartel de sus etiquetas para
+  compartir (Open Graph) y la fecha y el lugar de `schema.org/Event`, si los
+  tiene. Facebook e Instagram suelen negarse: entonces, el cartel o a mano.
+- **Cartel:** el botón «Leer el cartel» sale solo si están los dos secretos de
+  abajo. La imagen se envía a Cloudflare Workers AI
+  (`@cf/google/gemma-4-26b-a4b-it`), que
+  [no la guarda ni entrena con ella](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
+  El [plan gratuito](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+  da 10.000 unidades al día; al agotarse deja de leer hasta el día siguiente.
+- **Correos y teléfonos:** no se copian. Se enseñan aparte y la persona decide
+  si pone alguno.
+- **Varias fechas:** propone la primera y avisa de las demás, para «Añadir otra
+  fecha».
+- **Límites:** solo quien lleva la agenda, 60 lecturas por hora y persona
+  (`event_drafts`, que no guarda qué se leyó). No abre direcciones internas ni
+  descarga más de 2 MB de página o 6 MB de imagen. Lo leído son datos: el modelo
+  no puede hacer nada con ello y de su respuesta solo se aceptan los campos.
+
+Para activar la lectura de carteles:
+
+1. En [Cloudflare](https://dash.cloudflare.com/), **Workers AI → Use REST API →
+   Create a Workers AI API Token**. En la misma página está el *Account ID*.
+2. En GitHub, *Settings → Secrets and variables → Actions*, dos secretos:
+   `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_AI_TOKEN`. No se escriben en ningún
+   otro sitio.
+3. **Actions → Desplegar Supabase → Run workflow**, para que lleguen a la función.
+
 ### La agenda en Telegram
 
 El bot publica cada actividad en un grupo, con su imagen, fecha, lugar y enlace

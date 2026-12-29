@@ -20,6 +20,7 @@ name: Desplegar Supabase
 #     MASTODON_URL, MASTODON_TOKEN
 #     PIXELFED_URL, PIXELFED_TOKEN
 #     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TELEGRAM_AGENDA_CHAT_ID, TELEGRAM_WELCOME_CHAT_ID
+#     CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN   leer carteles en el panel (docs/inscripcion-y-verificacion.md)
 #     PUBLISH_TOKEN           publica la web en cuanto cambia la agenda (docs/compartir-fichas.md)
 # Variables del repositorio (opcionales, pestaña Variables):
 #     SITE_BASE_URL           dirección donde se publican admin/, map/… (por defecto https://archipielagovivo.org)
@@ -101,6 +102,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_AGENDA_CHAT_ID: ${{ secrets.TELEGRAM_AGENDA_CHAT_ID }}
           TELEGRAM_WELCOME_CHAT_ID: ${{ secrets.TELEGRAM_WELCOME_CHAT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
           PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           PUBLISH_REPO: ${{ github.repository }}
           SEND_CONFIRMATION: ${{ vars.SEND_CONFIRMATION }}
@@ -125,7 +128,8 @@ jobs:
             echo "NOTIFY_SECRET=$NOTIFY_SECRET"
             for v in BREVO_API_KEY RESEND_API_KEY MAIL_FROM VERIFIER_EMAILS MAINTENANCE_EMAIL SEND_CONFIRMATION \
                      BSKY_HANDLE BSKY_APP_PASSWORD MASTODON_URL MASTODON_TOKEN PIXELFED_URL PIXELFED_TOKEN \
-                     TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID TELEGRAM_AGENDA_CHAT_ID TELEGRAM_WELCOME_CHAT_ID PUBLISH_TOKEN PUBLISH_REPO SOCIAL_NO_MENTIONS; do
+                     TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID TELEGRAM_AGENDA_CHAT_ID TELEGRAM_WELCOME_CHAT_ID PUBLISH_TOKEN PUBLISH_REPO SOCIAL_NO_MENTIONS \
+                     CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_AI_TOKEN; do
               if [ -n "${!v:-}" ]; then printf '%s=%s\n' "$v" "${!v}"; fi
             done
           } > "$f"
@@ -135,5 +139,5 @@ jobs:
       - name: Edge Functions
         if: steps.check.outputs.ready == 'true'
         run: |
-          npx --yes supabase@3 functions deploy notify-verifiers announce newsletter blog-feed maintenance team-items \
+          npx --yes supabase@3 functions deploy notify-verifiers announce newsletter blog-feed maintenance team-items event-draft \
             --remote="$PROJECT_REF" --use-api --no-verify-jwt --yes

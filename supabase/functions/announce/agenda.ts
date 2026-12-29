@@ -42,7 +42,7 @@ export function message(a: Activity, agendaUrl: string): string {
     : a.call_link === 'later' ? ': el enlace se da al apuntarse' : '';
   const text = String(a.description ?? '').trim();
   // Con imagen, Telegram admite 1024 caracteres en total.
-  const short = text.length > 350 ? text.slice(0, 350).replace(/\s+\S*$/, '') + '…' : text;
+  const short = text.length > 350 ? text.slice(0, 350).replace(/\s+\S*$/, '').replace(/[\s,;:]+$/, '').replace(/([^.!?…])$/, '$1…') : text;
   return [
     a.cancelled && '❌ <b>CANCELADA</b>',
     `<b>${escapeHtml(a.title)}</b>`,
