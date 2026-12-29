@@ -69,11 +69,11 @@ test('la agenda solo se enseña cuando tiene actividades', async () => {
   assert.doesNotMatch(montar(agenda, piezas, '/agenda.html', true), /noindex/);
 });
 
-test('la agenda va en el menú con una actividad por venir', async (t) => {
-  const cfg = { supabaseUrl: 'https://x', agenda: { timeZone: 'Atlantic/Canary' } };
+test('la agenda va en el menú desde que haya una actividad', async (t) => {
+  const cfg = { supabaseUrl: 'https://x' };
   let filas = [{ id: 1 }], status = 200;
   t.mock.method(globalThis, 'fetch', async (url) => {
-    assert.match(url, /cancelled=is\.false&ends_on=gte\.\d{4}-\d\d-\d\d&/);
+    assert.match(url, /public_activities\?select=id&limit=1$/);
     return new Response(JSON.stringify(filas), { status });
   });
   assert.equal(await agendaActiva(cfg), true);

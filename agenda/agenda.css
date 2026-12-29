@@ -30,6 +30,9 @@
 .ag-when { font-weight: 650; }
 .ag-meta { color: var(--color-muted); }
 .ag-off { display: inline-block; padding: 0 .5rem; border-radius: .4rem; background: #fde7e5; color: #8c1d18; font-size: .95rem; }
+.ag-done { display: inline-block; padding: 0 .5rem; border-radius: .4rem; background: #e6eaeb; color: #465257; font-size: .95rem; }
+.ag-card.is-past .ag-day strong { color: var(--color-muted); }
+.ag-older { margin: 1.5rem 0 0; }
 .ag-online { display: inline-block; padding: 0 .5rem; border-radius: .4rem; background: #d6eaee; color: var(--color-primary-dark); font-size: .95rem; }
 .is-cancelled .ag-title, .is-cancelled .ag-when { text-decoration: line-through; color: var(--color-muted); }
 .ag-card details { margin: .5rem 0; }

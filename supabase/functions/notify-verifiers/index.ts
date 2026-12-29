@@ -13,7 +13,7 @@
  * es "true", a quien lleva la ficha cuando se revisan.
  *
  * Y el de activities (migración de la agenda): avisa al equipo de las
- * actividades nuevas o cambiadas y a la entidad de lo que se decide.
+ * actividades nuevas y a la entidad, de lo que el equipo cambia u oculta.
  *
  * Secretos (supabase secrets set …):
  *   NOTIFY_SECRET        obligatorio · el mismo valor guardado en Vault
@@ -308,58 +308,50 @@ type Activity = {
   contributor_name?: string | null;
   title?: string | null;
   status?: string;
-  event?: 'new' | 'changed' | 'reviewed';
-  was_change?: boolean;     // cambios sobre una que ya estaba en la agenda
-  approved?: boolean;
+  event?: 'new' | 'team';
+  action?: 'hidden' | 'changed' | '';
   review_note?: string | null;
 };
 
 async function notifyActivity(a: Activity): Promise<void> {
   const name = a.name || '(sin nombre)';
   const title = a.title || '(sin título)';
-  if (a.event !== 'reviewed') {
+  const site = env('SITE_URL').replace(/\/+$/, '');
+  if (a.event === 'new') {
     const to = await verifierEmails();
     if (!to.length) return;
     const adminUrl = env('ADMIN_URL');
     const link = adminUrl ? `${adminUrl.replace(/\/+$/, '')}/#/agenda` : '';
-    const what = a.event === 'new' ? `${name} quiere anunciar una actividad: ${title}.` : `${name} ha cambiado una actividad: ${title}.`;
-    const wait = a.was_change
-      ? 'En la agenda se sigue viendo la versión anterior hasta que la aprueben.'
-      : 'No sale en la agenda hasta que la aprueben.';
-    await sendMail(to, `[${SITE_NAME}] Actividad por revisar: ${title}`, `
+    const what = `${name} ha publicado una actividad en la agenda: ${title}.`;
+    const how = 'Ya se ve en la web. Si hace falta, pueden cambiarla, ocultarla o borrarla en el panel.';
+    await sendMail(to, `[${SITE_NAME}] Actividad nueva: ${title}`, `
     <p>${escapeHtml(what)}</p>
-    <p>${wait}</p>
-    ${link ? `<p><a href="${escapeHtml(link)}">Revisarla</a></p>` : ''}`,
-    [what, wait, link ? `Revisarla: ${link}` : 'Revísenla en el panel de administración.'].join('\n'));
+    <p>${how}</p>
+    ${link ? `<p><a href="${escapeHtml(link)}">Verla en el panel</a></p>` : ''}`,
+    [what, how, link ? `Verla en el panel: ${link}` : ''].filter(Boolean).join('\n'));
     return;
   }
 
   if (env('SEND_CONFIRMATION') !== 'true' || !a.contributor_email) return;
   const owner = env('OWNER_URL');
   const hello = a.contributor_name ? `Hola, ${a.contributor_name}:` : 'Hola:';
-  const result = a.approved
-    ? `«${title}» ya está en la agenda.`
-    : a.status === 'rejected' && a.was_change
-      ? `Hemos retirado «${title}» de la agenda.`
-      : a.was_change
-      ? `No hemos publicado los últimos cambios de «${title}». En la agenda sigue la versión anterior.`
-      : `No hemos publicado «${title}» en la agenda.`;
-  const site = env('SITE_URL').replace(/\/+$/, '');
-  const agenda = a.approved && site ? `${site}/agenda.html` : '';
+  const hidden = a.action === 'hidden';
+  const result = hidden ? `Hemos retirado «${title}» de la agenda.` : `El equipo ha cambiado «${title}» en la agenda.`;
+  const agenda = !hidden && site ? `${site}/agenda.html` : '';
   const text = [
     hello, '', result,
     agenda ? `Verla: ${agenda}` : '',
     a.review_note ? `Nota del equipo: ${a.review_note}` : '',
-    owner ? `Puedes cambiarla en ${owner}` : '',
+    owner ? `Puedes verla y cambiarla en ${owner}` : '',
     '', SITE_NAME
   ].join('\n');
   const html = `
     <p>${escapeHtml(hello)}</p>
     <p>${escapeHtml(result)}${agenda ? ` <a href="${escapeHtml(agenda)}">Ver la agenda</a>.` : ''}</p>
     ${a.review_note ? `<p>Nota del equipo:</p><blockquote>${escapeHtml(a.review_note)}</blockquote>` : ''}
-    ${owner ? `<p>Puedes cambiarla en <a href="${escapeHtml(owner)}">Mi ficha</a>.</p>` : ''}
+    ${owner ? `<p>Puedes verla y cambiarla en <a href="${escapeHtml(owner)}">Mi ficha</a>.</p>` : ''}
     <p>${escapeHtml(SITE_NAME)}</p>`;
-  await sendMail([a.contributor_email], `${SITE_NAME}: ${a.approved ? 'actividad en la agenda' : a.was_change && a.status !== 'rejected' ? 'cambios no publicados' : 'actividad no publicada'}`, html, text);
+  await sendMail([a.contributor_email], `${SITE_NAME}: ${hidden ? 'actividad retirada' : 'cambios en una actividad'}`, html, text);
 }
 
 Deno.serve(async (req) => {

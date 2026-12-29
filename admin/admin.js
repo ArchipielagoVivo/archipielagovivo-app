@@ -130,7 +130,6 @@ async function route() {
   $$('#ad-nav [data-admin]').forEach((b) => { b.hidden = me.role !== 'admin'; });
   await Promise.all([loadLocations(), loadTypes()]);
   loadOutreachCount();
-  agenda.count();
   if (me.role === 'admin') teamItems.loadClaims();
   await openView('pending');
   openFromHash();

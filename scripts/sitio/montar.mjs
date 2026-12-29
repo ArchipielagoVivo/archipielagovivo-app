@@ -7,7 +7,7 @@
  * Se hace al publicar, y no en el navegador, para que los enlaces estén en el
  * HTML: se ven sin JavaScript y Mastodon puede verificar la web.
  *
- * Los enlaces con data-agenda quedan ocultos si no hay actividades por venir
+ * Los enlaces con data-agenda quedan ocultos si no hay actividades publicadas
  * (agenda.mjs); sitio/menu.js los enseña en cuanto haya una, sin esperar a la
  * siguiente publicación. Lo que va entre <!-- sitio:sin-agenda --> y
  * <!-- sitio:fin --> solo sale cuando no hay actividades.

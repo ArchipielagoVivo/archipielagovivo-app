@@ -97,7 +97,8 @@ window.MAPA_CONFIG = {
   },
 
   // Agenda: la entidad elige un tema por actividad y la agenda filtra por él.
-  // Está en el menú, el pie y la portada mientras haya alguna por venir
+  // Está en el menú, el pie y la portada desde que haya una publicada,
+  // futura o pasada
   // (scripts/sitio/agenda.mjs y sitio/menu.js).
   agenda: {
     publicUrl: 'https://archipielagovivo.org/agenda.html',

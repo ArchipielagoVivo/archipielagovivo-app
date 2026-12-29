@@ -1,12 +1,11 @@
 /**
  * ARCHIPIÉLAGO VIVO · ¿Va la agenda en el menú?
  *
- * Sí mientras haya alguna actividad por venir (o en marcha) sin cancelar.
+ * Sí desde que haya una actividad publicada, futura o pasada.
  * La página agenda.html existe siempre. sitio/menu.js hace la misma pregunta.
  */
 export async function agendaActiva(cfg) {
-  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: cfg.agenda.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const res = await fetch(`${cfg.supabaseUrl}/rest/v1/public_activities?select=id&cancelled=is.false&ends_on=gte.${hoy}&limit=1`, {
+  const res = await fetch(`${cfg.supabaseUrl}/rest/v1/public_activities?select=id&limit=1`, {
     headers: { apikey: cfg.supabaseAnonKey }, signal: AbortSignal.timeout(30000)
   });
   // Aún sin la migración de la agenda.

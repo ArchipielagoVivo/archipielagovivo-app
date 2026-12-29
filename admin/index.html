@@ -11,6 +11,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png">
   <link rel="manifest" href="../icons/site.webmanifest">
   <link rel="stylesheet" href="../inscripcion/picker.css">
+  <link rel="stylesheet" href="../inscripcion/form.css">
+  <link rel="stylesheet" href="../agenda/formulario.css">
   <link rel="stylesheet" href="admin.css">
   <link rel="stylesheet" href="../mi-ficha/changes.css">
 </head>
@@ -24,7 +26,7 @@
       <button data-view="subscribers">Suscriptores</button>
       <button data-view="outreach">Difusión <span id="ad-n-outreach" class="pill"></span></button>
       <button data-view="types" data-admin>Tipos</button>
-      <button data-view="agenda">Agenda <span id="ad-n-agenda" class="pill"></span></button>
+      <button data-view="agenda">Agenda</button>
       <button data-view="blog">Blog</button>
       <button data-view="locations">Ubicaciones</button>
       <button data-view="team">Equipo</button>
@@ -127,16 +129,17 @@
     <section id="view-agenda" hidden>
       <div class="toolbar">
         <select id="ag-filter" aria-label="Qué actividades ver">
-          <option value="pending">Por revisar</option>
-          <option value="upcoming">En la agenda</option>
-          <option value="rejected">No publicadas</option>
+          <option value="recent">Últimas publicadas</option>
+          <option value="upcoming">Por venir</option>
+          <option value="hidden">Ocultas</option>
           <option value="past">Ya pasadas</option>
         </select>
         <a href="../agenda.html" target="_blank" rel="noopener">Ver la agenda</a>
       </div>
-      <p class="hint">Las anuncian las entidades verificadas desde «Mi ficha». La agenda está en el menú de la web mientras haya alguna por venir. Si una entidad deja de estar verificada o se oculta, sus actividades dejan de verse.</p>
+      <p class="hint">Las entidades verificadas las publican desde «Mi ficha» y salen al momento. Aquí pueden cambiarlas, ocultarlas o borrarlas. Si una entidad deja de estar verificada o se oculta, sus actividades dejan de verse.</p>
       <p id="ag-msg" class="msg" role="status"></p>
       <div id="ag-list" class="stack" aria-live="polite"></div>
+      <div id="ag-form" class="av-form-root" hidden></div>
     </section>
 
     <section id="view-blog" hidden>
