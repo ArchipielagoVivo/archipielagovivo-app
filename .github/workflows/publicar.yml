@@ -1,7 +1,7 @@
 name: Publicar la web
 
 # Publica archipielagovivo.org en GitHub Pages. Junta tres cosas:
-#   - la portada, la agenda, el blog y las páginas legales, de web/;
+#   - la portada, el blog y las páginas legales, de web/;
 #   - el mapa y las demás páginas (map/, inscripcion/, mi-ficha/, admin/…);
 #   - una página con su imagen por cada ficha verificada (ficha/<ID>/, ver
 #     scripts/fichas).
