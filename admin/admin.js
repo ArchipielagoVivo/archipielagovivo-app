@@ -52,6 +52,7 @@ let asTable = false; // el listado, en tabla o en tarjetas
 let proposals = new Map(); // id de la ficha → cambios propuestos pendientes
 let locations = [];
 let current = null; // entidad abierta en el editor
+let currentView = null; // menú abierto
 
 const imageUrl = (img) => {
   if (!img) return null;
@@ -163,25 +164,41 @@ async function route() {
   $('#ad-nav').hidden = false;
   // El rol «agenda» solo entra a la agenda; la base de datos no le da nada más.
   const only = onlyAgenda();
-  $$('#ad-nav button').forEach((b) => { b.hidden = only ? b.dataset.view !== 'agenda' : 'admin' in b.dataset && me.role !== 'admin'; });
-  if (only) { await openView('agenda'); return; }
+  $$('#ad-nav a').forEach((b) => { b.hidden = only ? b.dataset.view !== 'agenda' : 'admin' in b.dataset && me.role !== 'admin'; });
+  currentView = null;
+  if (only) { await openFromHash(); return; }
   await Promise.all([loadLocations(), loadTypes()]);
   loadOutreachCount();
   if (me.role === 'admin') teamItems.loadClaims();
-  await openView('pending');
-  openFromHash();
+  // Difusión y otros menús usan las fichas; el listado ya las carga al abrirse.
+  const view = viewFromHash();
+  if (view && !isList(view)) await loadEntities();
+  await openFromHash();
 }
 
-// Enlace directo (aviso por correo, «cerca»): …/admin/#/item/<id>
-function openFromHash() {
-  if (onlyAgenda()) return;
-  // Aviso por correo de una actividad: …/admin/#/agenda
-  if (location.hash === '#/agenda') { openView('agenda'); return; }
-  const m = location.hash.match(/^#\/(?:item|entity)\/([A-Za-z0-9-]+)/);
-  if (!m) return;
-  if ($('#editor').open) $('#editor').close();
-  const e = entities.find((x) => x.id === m[1].toUpperCase());
-  if (e) openEditor(e);
+// Cada menú tiene su dirección (…/admin/#/todas), que está en su enlace.
+// Así, al recargar o ir atrás, se vuelve al mismo sitio.
+const isList = (view) => view === 'pending' || view === 'all';
+const setHash = (view) => history.replaceState(null, '', $(`#ad-nav a[data-view="${view}"]`).getAttribute('href'));
+// El menú de la dirección, si existe y esta persona puede verlo.
+function viewFromHash() {
+  const link = $$('#ad-nav a').find((a) => a.getAttribute('href') === location.hash);
+  return link && !link.hidden ? link.dataset.view : null;
+}
+
+// Además de los menús, enlace directo a una ficha (aviso por correo, «cerca»): …/admin/#/item/<id>
+async function openFromHash() {
+  const m = !onlyAgenda() && location.hash.match(/^#\/(?:item|entity)\/([A-Za-z0-9-]+)/);
+  $$('dialog[open]').forEach((d) => d.close());
+  if (m) {
+    if (!currentView) await openView('pending');
+    const e = entities.find((x) => x.id === m[1].toUpperCase());
+    if (e) openEditor(e); else setHash(currentView);
+    return;
+  }
+  const view = viewFromHash() || (onlyAgenda() ? 'agenda' : 'pending');
+  setHash(view);
+  await openView(view);
 }
 window.addEventListener('hashchange', () => { if (me) openFromHash(); });
 
@@ -207,13 +224,21 @@ $('#claim-btn').onclick = async () => {
 
 // ---------- Navegación ----------
 $('#ad-nav').addEventListener('click', (ev) => {
-  const b = ev.target.closest('button[data-view]');
-  if (b) openView(b.dataset.view);
+  // Al cambiar de menú, el enlace cambia la dirección y eso lo abre.
+  // Si ya estaba abierto, se vuelve a cargar.
+  const a = ev.target.closest('a[data-view]');
+  if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey || a.getAttribute('href') !== location.hash) return;
+  ev.preventDefault();
+  openView(a.dataset.view);
 });
 
 async function openView(view) {
-  $$('#ad-nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  if (view === 'pending' || view === 'all') {
+  currentView = view;
+  $$('#ad-nav a').forEach((a) => {
+    a.classList.toggle('active', a.dataset.view === view);
+    if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  if (isList(view)) {
     $('#list-filter').value = view === 'pending' ? 'pending' : 'all';
     ['#list-data', '#list-image'].forEach((s) => { $(s).value = ''; });
     asTable = view === 'all';
@@ -877,7 +902,11 @@ async function closeAndRefresh() {
 }
 
 $('#ed-close').onclick = () => $('#editor').close();
-$('#editor').addEventListener('close', () => { tv.close(); if (/^#\/(item|entity)\//.test(location.hash)) history.replaceState(null, '', location.pathname); });
+$('#editor').addEventListener('close', () => {
+  tv.close();
+  // Al cerrar una ficha abierta por su enlace, la dirección vuelve a ser la del menú.
+  if (!$('#editor').open && currentView && /^#\/(item|entity)\//.test(location.hash)) setHash(currentView);
+});
 $('#ed-save').onclick = async () => { if (await save()) closeAndRefresh(); };
 $('#ed-verify').onclick = async () => {
   if (!(await save({ verification_status: 'verified', status: 'active', returned_at: null }))) return;

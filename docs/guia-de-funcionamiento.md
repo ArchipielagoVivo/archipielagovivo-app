@@ -132,6 +132,8 @@ En [Boletín y comunidad](https://archipielagovivo.org/boletin/) se elige el bol
 
 Se entra en el [panel](https://archipielagovivo.org/admin/) con el correo y el enlace que llega. Abran el enlace en el mismo navegador en el que lo pidieron.
 
+Cada menú tiene su propia dirección, por ejemplo [Agenda](https://archipielagovivo.org/admin/#/agenda). Al recargar la página se sigue en el mismo menú, y pueden guardar la dirección en favoritos o pasársela a otra persona del equipo.
+
 Para sumar a alguien al equipo:
 
 1. La persona entra una vez al panel con su correo. Verá «Aún no tienes acceso», y es normal.
