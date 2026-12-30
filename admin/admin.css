@@ -17,8 +17,10 @@ label > input, label > select, label > textarea { margin-top: .2rem; }
 .ad-brand { display: flex; align-items: center; gap: .5rem; font-weight: 700; }
 .ad-brand img { height: 28px; } .ad-brand img:not([src]) { display: none; }
 #ad-nav { display: flex; gap: .25rem; flex-wrap: wrap; }
-#ad-nav button { background: transparent; color: #fff; border-color: transparent; }
-#ad-nav button.active { background: rgba(255,255,255,.18); }
+#ad-nav a { color: #fff; text-decoration: none; border: 1px solid transparent; padding: .45rem .9rem; border-radius: 8px; }
+#ad-nav a:hover { border-color: #b9c1be; }
+#ad-nav a:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+#ad-nav a.active { background: rgba(255,255,255,.18); }
 .pill { background: var(--a); color: #1d1d1d; border-radius: 999px; padding: 0 .45rem; font-size: .8rem; font-weight: 700; }
 .pill:empty { display: none; }
 .ad-user { margin-left: auto; display: flex; gap: .5rem; align-items: center; font-size: .85rem; }
