@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { necesarias, prepararFotos } from './fotos.mjs';
+import { huella } from './generar.mjs';
 
 // Hace de Supabase (/o/…) y de la web publicada (/fotos/…).
 const originales = new Map();
@@ -44,6 +45,12 @@ async function publicar(datos) {
   return { ...r, indice: JSON.parse(await readFile(path.join(salida, 'fotos/indice.json'), 'utf8')), archivos: await readdir(path.join(salida, 'fotos')) };
 }
 const poner = (img, texto) => originales.set(img, { bytes: Buffer.from(texto), etag: `"${texto}"` });
+
+test('las que no están verificadas también llevan copia', () => {
+  assert.deepEqual([...necesarias({ fichas: [], otras: [{ id: 'X', img: 'c' }] })].map(([k, v]) => [k, [...v]]), [['c', [160, 640]]]);
+  const h = (otras) => huella({ tipos: {}, fichas: [], otras }, 'v', '2026-12-28');
+  assert.notEqual(h([{ id: 'X', img: 'c' }]), h([]));
+});
 
 test('las fichas llevan miniatura y copia mediana; los carteles, mediana y grande', () => {
   const m = necesarias({ fichas: [{ img: 'a' }, { img: null }], actividades: [{ img: 'b' }, { img: 'a' }] });

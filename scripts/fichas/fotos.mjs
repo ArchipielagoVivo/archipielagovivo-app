@@ -28,14 +28,14 @@ const A_LA_VEZ = 6;
 export const dataUri = (tipo, buf) => `data:${tipo};base64,${Buffer.from(buf).toString('base64')}`;
 
 /** Qué imágenes hacen falta y en qué anchos: Map img → Set de lados. */
-export function necesarias({ fichas, actividades = [] }) {
+export function necesarias({ fichas, otras = [], actividades = [] }) {
   const m = new Map();
   const poner = (img, lados) => {
     if (!img) return;
     if (!m.has(img)) m.set(img, new Set());
     for (const l of lados) m.get(img).add(l);
   };
-  for (const f of fichas) poner(f.img, FICHA);
+  for (const f of [...fichas, ...otras]) poner(f.img, FICHA);
   for (const a of actividades) poner(a.img, CARTEL);
   return m;
 }

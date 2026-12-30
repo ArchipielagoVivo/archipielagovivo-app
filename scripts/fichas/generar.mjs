@@ -60,12 +60,14 @@ async function leerDatos(cfg, archivo) {
     ? JSON.parse(await readFile(archivo, 'utf8'))
     : {
         types: await leerRest(cfg, 'item_types?select=slug,label&visibility=eq.public&order=slug'),
-        items: await leerRest(cfg, 'public_items?select=*&verification_status=eq.verified&order=id'),
+        items: await leerRest(cfg, 'public_items?select=*&order=id'),
         activities: await leerRest(cfg, 'public_activities?select=*&order=id')
       };
   return {
     tipos: Object.fromEntries(types.map((t) => [t.slug, t.label])),
     fichas: items.filter((f) => f.verification_status === 'verified' && /^[A-Z0-9-]{4,32}$/.test(f.id)),
+    // Las pendientes y de oficio que se ven en el mapa: sin página, solo la copia de su imagen.
+    otras: items.filter((f) => f.verification_status !== 'verified' && f.img).map((f) => ({ id: f.id, img: f.img })),
     // Sin dirección no hay dónde ponerla.
     actividades: activities.filter((a) => /^canarias\/[a-z0-9/-]+$/.test(a.path ?? ''))
   };
@@ -73,10 +75,10 @@ async function leerDatos(cfg, archivo) {
 
 // La fecha entra en la huella para rehacerlo todo una vez al día: así se
 // recupera una foto que falló al descargarse o que cambió sin cambiar de dirección.
-export function huella({ tipos, fichas, actividades = [] }, version, dia = new Date().toISOString().slice(0, 10)) {
+export function huella({ tipos, fichas, otras = [], actividades = [] }, version, dia = new Date().toISOString().slice(0, 10)) {
   const datos = fichas.map((f) => [f.id, f.type, f.name, f.img, f.layer, f.location_level, f.lat, f.lon,
     f.area, f.locality, f.data, f.content_updated_at]);
-  return createHash('sha256').update(JSON.stringify([version, dia, tipos, datos, actividades])).digest('hex').slice(0, 24);
+  return createHash('sha256').update(JSON.stringify([version, dia, tipos, datos, otras, actividades])).digest('hex').slice(0, 24);
 }
 
 /* ---------- Imagen ---------- */
@@ -177,8 +179,8 @@ export async function generar({ salida, cfg, datos, version = '', fotosPublicada
     // cambian de una publicación a otra si la imagen es la misma.
     const fotos = await prepararFotos({ salida, pagina, datos, urlImagen: (img) => urlImagen(img, cfg), base: fotosPublicadas });
     console.log(resumenFotos(fotos.resumen));
-    // Lo que sigue saliendo de Supabase en cada visita al mapa, sin las pendientes.
-    console.log(`Datos de las fichas, comprimidos: ${kb(gzipSync(JSON.stringify(datos.fichas)).length)}; de la agenda: ${kb(gzipSync(JSON.stringify(datos.actividades ?? [])).length)}.`);
+    // Lo que sigue saliendo de Supabase en cada visita al mapa. De las que no están verificadas, solo se cuentan.
+    console.log(`Con imagen sin verificar: ${datos.otras?.length ?? 0}. Datos de las verificadas, comprimidos: ${kb(gzipSync(JSON.stringify(datos.fichas)).length)}; de la agenda: ${kb(gzipSync(JSON.stringify(datos.actividades ?? [])).length)}.`);
 
     // Dibuja la tarjeta y deja en `dir` la imagen y la página.
     const compartir = async ({ id, img: suya, dir, url, html, paginaDe }) => {
