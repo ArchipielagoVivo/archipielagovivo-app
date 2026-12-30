@@ -85,7 +85,7 @@ La web queda en `http://localhost:8000/`. **Se conecta a la base de datos real**
 ```sh
 npm ci --prefix scripts/fichas
 npm ci --prefix scripts/municipios
-node --test agenda/*.test.mjs scripts/*/*.test.mjs supabase/functions/*/*.test.mjs
+node --test admin/*.test.mjs agenda/*.test.mjs scripts/*/*.test.mjs supabase/functions/*/*.test.mjs
 ```
 
 ### Migraciones de la base de datos

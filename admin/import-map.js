@@ -7,6 +7,8 @@
  * marca de pendiente y en «Por verificar». Sin permiso de publicación o
  * inactiva, entra oculta.
  */
+import { linkProblems } from './links.js';
+
 const FIELDS = ['format', 'category', 'tags', 'mission', 'description', 'activity', 'audience',
   'territory', 'founded', 'needs', 'offers', 'license', 'url', 'email', 'phone', 'video',
   'instagram', 'facebook', 'bsky', 'linkedin', 'github', 'mastodon', 'pixelfed', 'telegram',
@@ -227,6 +229,7 @@ export function mapWorkbook(sheets, types, dbLocations) {
         data[f] = list ? [...new Set(found)] : found[0];
       } else data[f] = v;
     }
+    for (const p of linkProblems(fields, data)) n.push(`${p.label}: «${data[p.key]}». ${p.problem}`);
 
     const priv = [...FIELDS, 'img', 'location'].filter((f) => flagged(r[f + '_private']));
     let name = text(r.name), staffNote = null;

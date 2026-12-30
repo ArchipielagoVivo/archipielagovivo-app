@@ -7,6 +7,7 @@
  * que necesitan u ofrecen. La plantilla la genera scripts/plantilla-entidades.py.
  */
 import { key, matchOption, toRecords } from './import-map.js';
+import { linkProblems } from './links.js';
 
 export const SHEET = 'Entidades';
 const MAX_ROWS = 500;
@@ -91,6 +92,7 @@ export function mapTeamWorkbook(sheets, types, dbLocations) {
       else if (def.type === 'url') data[f] = link(one(c));
       else data[f] = one(c);
     }
+    for (const p of linkProblems(fields, data)) n.push(`${p.label}: «${data[p.key]}». ${p.problem}`);
     if (!data.description) n.push('Sin descripción.');
     if (data.founded && !/^\d{4}$/.test(data.founded)) n.push(`«Desde» no es un año: «${data.founded}». Se deja como está.`);
 
