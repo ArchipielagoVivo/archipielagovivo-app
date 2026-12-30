@@ -75,3 +75,12 @@ test('sin zona cuando el dato es privado, falta o no es de ámbito local', () =>
   assert.equal(zone('Tenerife', 'Arafo', '6 - Canarias'), null);
   assert.equal(zone('Tenerife', 'No existe'), null);
 });
+
+test('de isla en adelante, un ámbito sale también en los que incluye; los menores, solo en el suyo', () => {
+  const options = ['1 - Barrio', '2 - Municipio', '3 - Comarca', '4 - Isla', '5 - Varias islas', '6 - Canarias', '7 - Macaronesia'];
+  const within = (value) => globalThis.AVScope.within(value, options, '4 - Isla');
+  for (const local of options.slice(0, 4)) assert.deepEqual(within(local), [local]);
+  assert.deepEqual(within('7 - Macaronesia'), options.slice(3));
+  assert.deepEqual(within('5 - Varias islas'), ['4 - Isla', '5 - Varias islas']);
+  assert.deepEqual(within(undefined), []);
+});

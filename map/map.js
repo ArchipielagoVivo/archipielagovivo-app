@@ -407,13 +407,18 @@
 
   const FUNNEL = '<svg class="mv-funnel" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
 
-  const listed = function (items) { return listGroup ? items.filter(listGroup.has) : items; };
+  // Fichas del listado; `except` deja un filtro fuera.
+  const listed = function (except) {
+    if (listGroup && listGroup.beyond) return beyond(except);
+    const items = except ? matching(except) : shown;
+    return listGroup ? items.filter(listGroup.has) : items;
+  };
 
   // Todo / Entidades / Personas: es el mismo filtro que «Qué».
   const typeSwitch = function () {
     const f = filters.find(function (x) { return x.key === 'type'; });
     if (!f) return '';
-    const base = listed(matching(f));
+    const base = listed(f);
     const slugs = Object.keys(types);
     const everything = !f.active.size || f.active.size === slugs.length;
     const button = function (value, label, n, on) {
@@ -429,7 +434,10 @@
   };
 
   const listHtml = function () {
-    const items = listed(shown);
+    const items = listed();
+    const group = listGroup || {};
+    const more = listGroup ? 0 : beyond().length;
+    const scoped = group.beyond || filters.some(function (f) { return f.key === SCOPE && f.active.size; });
     const active = filters.filter(function (f) { return f.active.size && f.key !== 'type'; });
     return (selected && !wide.matches
       ? '<button type="button" class="mv-back" data-back>← Volver a ' + esc(selected.e.name) + '</button>' : '') +
@@ -440,6 +448,8 @@
       typeSwitch() +
       '<p class="mv-meta">' + items.length + (items.length === 1 ? ' ficha' : ' fichas') +
       (listGroup ? '' : ' · <button type="button" class="mv-link" data-clear>Quitar filtro</button>') + '</p>' +
+      (group.beyond ? '<p class="mv-meta">' + esc(scopes.coversNote) + '</p>' : '') +
+      (more ? '<button type="button" class="mv-beyond" data-beyond>' + esc(scopes.coversLabel) + ', de otros sitios <span>' + more + '</span></button>' : '') +
       '<ul class="mv-items">' + items.map(function (item) {
         const e = item.e;
         const t = types[e.type] || {};
@@ -448,6 +458,7 @@
           '<span class="mv-thumb">' + (e.img ? roundImg(e.img, t.icon || '') : esc(t.icon || '')) + '</span>' +
           '<span><strong>' + esc(e.name) + '</strong><span class="mv-meta">' +
           esc([t.label, place].filter(Boolean).join(' · ')) + '</span>' +
+          (scoped && scopeOf(e) ? '<span class="mv-meta mv-scope">' + esc(scopes.label + ': ' + scopeName(scopeOf(e))) + '</span>' : '') +
           (window.AVPending ? window.AVPending.chipHtml(e) : '') + '</span></button></li>';
       }).join('') + '</ul>';
   };
@@ -520,6 +531,8 @@
   const reveal = function (item) {
     // La de toda Canarias no tiene un sitio: se ve el archipiélago entero.
     if (item.everywhere) { showAll(); return; }
+    // Con los filtros puestos no está en el mapa: se ve su ficha y el mapa se queda donde está.
+    if (shown.indexOf(item) === -1) return;
     let z = map.getZoom();
     while (z < map.getMaxZoom() && !placed(z).alone.has(item)) z = Math.floor(z) + 1;
     if (z !== map.getZoom()) map.setView([item.e.lat, item.e.lon], z);
@@ -582,6 +595,8 @@
     } else if ('back' in b.dataset) {
       openCard(selected);
       reveal(selected);
+    } else if ('beyond' in b.dataset) {
+      openGroupList(beyondGroup());
     } else if ('clear' in b.dataset) {
       clearFilters();
     }
@@ -874,6 +889,8 @@
       }
     }
     wideGroups = wideGroups.filter(function (g) { return (g.n = shown.filter(g.has).length); });
+    const others = beyond().length;
+    if (others) wideGroups.push(Object.assign(beyondGroup(), { n: others }));
     const html = wideGroups.map(function (g) {
       return '<button type="button" data-group="' + esc(g.id) + '" title="' + esc((g.over ? g.over + ' · ' : '') + g.name + ': ver el listado') + '">' +
         esc(g.name) + ' <span>' + g.n + '</span></button>';
@@ -1004,15 +1021,40 @@
     node.hidden = !n;
   };
 
-  // Fichas que cumplen la búsqueda y los filtros; `except` deja uno fuera.
-  const matching = function (except) {
+  // Fichas que cumplen la búsqueda y los filtros; `except` y `also` dejan alguno fuera.
+  const matching = function (except, also) {
     const q = fold(searchInput.value);
     return all.filter(function (item) {
       if (q && item.text.indexOf(q) === -1) return false;
       return filters.every(function (f) {
-        return f === except || !f.active.size || f.values(item.e).some(function (v) { return f.active.has(v); });
+        return f === except || f === also || !f.active.size || f.values(item.e).some(function (v) { return f.active.has(v); });
       });
     });
+  };
+
+  // Ámbito que dice la ficha, y los ámbitos en los que sale (config/site.js → map.scopes).
+  const scopes = window.AVScope && mapCfg.scopes;
+  const SCOPE = 'scope';
+  let scopeOptions = [];
+  const scopeOf = function (e) {
+    const v = scopes && (e.data || {})[scopes.field];
+    return scopeOptions.indexOf(v) === -1 ? '' : v;
+  };
+  const scopeName = function (v) { return v.replace(/^\d+\s*-\s*/, ''); };
+
+  // Con un sitio elegido en «Dónde»: las que están fuera de él y cuyo ámbito lo incluye.
+  // Cumplen los demás filtros, pero van aparte: que lo incluya no dice que trabajen allí.
+  const beyond = function (except) {
+    const where = filters.find(function (f) { return f.key === 'layer'; });
+    const covers = scopes ? scopeOptions.indexOf(scopes.covers) : -1;
+    if (!where || !where.active.size || covers === -1) return [];
+    return matching(where, except).filter(function (i) {
+      return !where.active.has(i.e.layer) && scopeOptions.indexOf(scopeOf(i.e)) >= covers;
+    });
+  };
+  const beyondGroup = function () {
+    const where = filters.find(function (f) { return f.key === 'layer'; });
+    return { id: 'beyond', beyond: true, name: scopes.coversLabel, over: 'Fuera de ' + Array.from(where.active).map(where.name).join(', ') };
   };
 
   // En cada grupo salen solo las opciones que tienen fichas con lo elegido en los
@@ -1053,7 +1095,8 @@
     markChips();
     // El listado sigue a los filtros y se cierra cuando no queda ninguno.
     if (listOpen) {
-      if (listGroup) { if (listed(shown).length) paintList(); else closeList(); }
+      if (listGroup && listGroup.beyond && listed().length) listGroup = beyondGroup();
+      if (listGroup) { if (listed().length) paintList(); else closeList(); }
       else if (total) paintList();
       else {
         const inList = list.contains(document.activeElement);
@@ -1123,6 +1166,7 @@
     });
     filters.push(f);
     document.getElementById('mv-filter-groups').appendChild(box);
+    return f;
   };
 
   // Opciones de un campo de la ficha (necesita, ofrece, etiquetas…). Manda la
@@ -1254,6 +1298,17 @@
     if (layerDefs.length > 1) {
       addFilter('layer', 'Dónde', layerDefs.map(function (l) { return { value: l.slug, text: l.label, html: esc(l.label) }; }),
         function (e) { return [e.layer]; }, true);
+    }
+    if (scopes) {
+      res.types.forEach(function (t) {
+        (t.fields || []).forEach(function (f) {
+          if (f.key === scopes.field && !scopeOptions.length) scopeOptions = f.options || [];
+        });
+      });
+      const f = addFilter(SCOPE, scopes.label, scopeOptions.map(function (o) {
+        return { value: o, text: scopeName(o), html: esc(scopeName(o)) };
+      }), function (e) { return window.AVScope.within(scopeOf(e), scopeOptions, scopes.nestedFrom); }, true);
+      if (f && scopes.note) f.box.querySelector('fieldset').insertAdjacentHTML('beforeend', '<p class="mv-note">' + esc(scopes.note) + '</p>');
     }
     render();
 

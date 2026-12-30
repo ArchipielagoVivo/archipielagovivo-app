@@ -64,6 +64,18 @@ window.MAPA_CONFIG = {
       { key: 'offers', label: 'Ofrecimientos' },
       { key: 'tags', label: 'Etiquetas', closed: true }
     ],
+    // Filtro por ámbito. Desde `nestedFrom`, al elegir uno salen también las fichas de
+    // ámbitos más amplios; los menores muestran solo las suyas. Al elegir una isla en
+    // «Dónde», las fichas de otros sitios con ámbito `covers` o mayor van en un listado aparte.
+    scopes: {
+      field: 'territory',
+      label: 'Ámbito',
+      nestedFrom: '4 - Isla',
+      covers: '6 - Canarias',
+      note: 'De isla en adelante salen también las de ámbito más amplio.',
+      coversLabel: 'Ámbito Canarias o mayor',
+      coversNote: 'Están en otro sitio, pero dicen tener un ámbito que incluye toda Canarias. Pregúntenles si llegan hasta aquí.'
+    },
     // Zona que se dibuja al abrir una ficha, según su «Territorio».
     // radius: metros del círculo aproximado, si la ficha publica su punto exacto.
     // partial: la zona real es más pequeña, así que solo se traza el borde.

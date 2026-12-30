@@ -73,6 +73,11 @@ body { height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(
 .mv-items button { display: flex; align-items: center; gap: .8rem; width: 100%; padding: .7rem .25rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mv-items button:hover { background: #f3f7f8; }
 .mv-items .mv-meta { display: block; margin: .1rem 0; }
+.mv-items .mv-scope { color: var(--mv-primary); font-weight: 600; }
+.mv-beyond { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; min-height: 44px; margin: .6rem 0 0; padding: .4rem .5rem .4rem .8rem; border: 1px solid var(--mv-primary); border-radius: .6rem; background: none; color: var(--mv-primary); font: inherit; font-size: .9rem; font-weight: 700; text-align: left; cursor: pointer; }
+.mv-beyond:hover { background: #e3eff1; }
+.mv-beyond span { min-width: 1.9rem; padding: 0 .4rem; border-radius: 999px; background: var(--mv-primary); color: #fff; line-height: 1.9rem; text-align: center; }
+.mv-note { margin: .3rem 0 0; color: #5c6b6f; font-size: .8rem; }
 .mv-thumb { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; overflow: hidden; background: #eef4f5; font-size: 1.3rem; }
 .mv-thumb img { object-fit: cover; }
 
