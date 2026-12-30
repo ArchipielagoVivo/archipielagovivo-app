@@ -14,6 +14,7 @@ import { initAgenda } from './agenda.js';
 import { initSubscribers } from './subscribers.js';
 import { initFormFeedback } from './form-feedback.js';
 import { initItemTable, initQuickImage, PERMITS, permit, readConsents } from './item-table.js';
+import { linkProblem, linkProblems } from './links.js';
 import { renderChanges } from '../mi-ficha/changes.js';
 
 const cfg = window.MAPA_CONFIG;
@@ -296,7 +297,8 @@ function hiddenReasons(e) {
 }
 
 const table = initItemTable({
-  esc, imageUrl, select: $('#list-data'), imageSelect: $('#list-image'), getConsents: () => consents, onSort: renderList
+  esc, imageUrl, select: $('#list-data'), imageSelect: $('#list-image'), getConsents: () => consents, onSort: renderList,
+  problems: (e) => linkProblems(typeOf(e.type).fields, e.data)
 });
 const quickImage = initQuickImage({
   sb, bucket: BUCKET, find: (id) => entities.find((e) => e.id === id),
@@ -547,7 +549,7 @@ function renderEditorFields() {
     if (usesPicker(f)) return head + `<div data-picker="${esc(f.key)}"></div>`;
     const wide = f.type === 'textarea' ? 'wide' : '';
     const note = f.public === false ? ' <small>(solo equipo)</small>' : '';
-    return head + `<label class="${wide}">${esc(f.label)}${f.required ? ' *' : ''}${note}${inputFor(f, data[f.key])}</label>`;
+    return head + `<label class="${wide}">${esc(f.label)}${f.required ? ' *' : ''}${note}${inputFor(f, data[f.key])}<small class="link-warn" data-warn="${esc(f.key)}" role="status"></small></label>`;
   }).join('');
 
   $('#ed-fields').innerHTML =
@@ -584,6 +586,7 @@ function renderEditorFields() {
   });
   connectPoint(t);
   syncPublishable(false);
+  warnLinks();
 }
 
 // «Datos que pueden publicarse»: solo los que tiene la ficha. Un dato vacío
@@ -616,6 +619,16 @@ function syncPublishable(ready = true) {
   $('#ed-pub-kept').hidden = !kept.length;
   $('#ed-pub-kept').textContent = kept.length ? `Guardados sin publicar: ${kept.map((f) => f.label).join(', ')}.` : '';
 }
+// Un enlace o un teléfono que en el mapa no va a funcionar se dice aquí, junto
+// a su campo. Es un aviso: se puede guardar igual.
+function warnLinks() {
+  for (const f of typeOf(current.type).fields) {
+    const box = $(`#ed-fields [data-warn="${CSS.escape(f.key)}"]`);
+    const text = box ? linkProblem(f, $(`#ed-fields [name="data.${CSS.escape(f.key)}"]`)?.value) : '';
+    if (box && box.textContent !== text) box.textContent = text;
+  }
+}
+$('#ed-fields').addEventListener('change', warnLinks);
 $('#ed-fields').addEventListener('input', () => syncPublishable());
 $('#ed-fields').addEventListener('change', (ev) => {
   if (ev.target.name !== 'public') { syncPublishable(); return; }

@@ -172,6 +172,8 @@ Aparecen en «Por verificar» con la etiqueta «Cambios por revisar». Al abrir 
 
 «Todas» enseña una tabla con el contacto, los permisos y la imagen de cada ficha. Se puede filtrar, por ejemplo, por «Sin imagen», y subir o pegar allí mismo la que falta.
 
+Los enlaces y teléfonos mal escritos se avisan en rojo, en la tabla y al abrir la ficha. Para verlos juntos, filtren por «Con enlaces o teléfonos que no funcionan». El panel mira cómo están escritos; no comprueba si la página sigue abierta.
+
 Con «+ Añadir a mano» se crea una ficha desde el panel. ⚠️ Al guardarla queda anotado que hay permiso para publicarla, así que háganlo solo si la persona o la entidad lo ha dado.
 
 Solo se elimina para siempre una ficha que ya está oculta, archivada o rechazada, y solo lo hace administración. ⚠️ Eliminar no se puede deshacer. Ante la duda, oculten.

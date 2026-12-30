@@ -4,6 +4,8 @@
  * { hoja: [ [celda, …], … ] } con todo como texto; las fechas quedan como
  * el número de serie de la hoja (ver sheetDate en import-map.js).
  */
+import { plainNumber } from './links.js';
+
 async function unzip(buffer) {
   const view = new DataView(buffer);
   let end = buffer.byteLength - 22;
@@ -64,7 +66,7 @@ export async function readXlsx(buffer) {
         const value = type === 's' ? shared[Number(raw)] ?? ''
           : type === 'inlineStr' ? richText(c)
           : type === 'b' ? (raw === '1' ? 'TRUE' : 'FALSE')
-          : type === 'e' ? '' : raw;
+          : type === 'e' ? '' : !type || type === 'n' ? plainNumber(raw) : raw;
         const ref = c.getAttribute('r');
         cells[ref ? columnIndex(ref) : cells.length] = value;
       }

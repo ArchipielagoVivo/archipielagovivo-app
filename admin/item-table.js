@@ -69,7 +69,7 @@ export async function readConsents(sb) {
 }
 
 // getConsents(): lo que da readConsents, o null si no se han podido leer.
-export function initItemTable({ esc, select, imageSelect, imageUrl, getConsents, onSort }) {
+export function initItemTable({ esc, select, imageSelect, imageUrl, getConsents, onSort, problems }) {
   let sort = { key: '', down: false };
   const of = (e) => getConsents()?.get(e.id);
 
@@ -77,11 +77,12 @@ export function initItemTable({ esc, select, imageSelect, imageUrl, getConsents,
     <optgroup label="Contacto">
       <option value="mail:1">Con correo</option><option value="mail:0">Sin correo</option>
       <option value="phone:1">Con teléfono</option><option value="phone:0">Sin teléfono</option>
+      <option value="links:1">Con enlaces o teléfonos que no funcionan</option>
     </optgroup>
     <optgroup label="Dieron permiso">${PERMITS.map((p) => `<option value="${p.key}:1">${esc(p.label)}: sí</option>`).join('')}</optgroup>
     <optgroup label="Sin permiso">${PERMITS.map((p) => `<option value="${p.key}:0">${esc(p.label)}: no</option>`).join('')}</optgroup>`;
 
-  const has = (e, key) => (key === 'mail' ? mails(e).length > 0 : key === 'phone' ? !!phone(e)
+  const has = (e, key) => (key === 'mail' ? mails(e).length > 0 : key === 'phone' ? !!phone(e) : key === 'links' ? problems(e).length > 0
     : permit(of(e), PERMITS.find((p) => p.key === key)) === 'yes');
   function matches(e) {
     if (imageSelect.value && !!e.img !== (imageSelect.value === '1')) return false;
@@ -113,6 +114,8 @@ export function initItemTable({ esc, select, imageSelect, imageUrl, getConsents,
   const where = (e) => (e.img ? '' : `<br><small class="it-where">Buscar imagen: ${[...places(e), ['Buscador', search(e)]]
     .map(([name, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`).join(' · ')}</small>`);
 
+  const broken = (e) => problems(e).map((p) => `<br><small class="link-warn">${esc(p.label)}: ${esc(p.problem)}</small>`).join('');
+
   // extra(e): lo que va debajo del nombre · pick: casillas para marcar
   function html(rows, { extra, pick }) {
     const read = getConsents();
@@ -121,7 +124,7 @@ export function initItemTable({ esc, select, imageSelect, imageUrl, getConsents,
       <th>Imagen</th>${head('name', 'Ficha')}${head('mail', 'Correo')}${head('phone', 'Teléfono')}${PERMITS.map((p) => head(p.key, p.label, p.title)).join('')}</tr></thead><tbody>
       ${rows.map((e) => `<tr class="${pick ? 'item-pick' : ''}">${pick ? `<td><input type="checkbox" value="${esc(e.id)}" aria-label="Marcar ${esc(e.name)}"></td>` : ''}
         <td class="it-img">${imageCell(e)}</td>
-        <td><button type="button" class="linklike item-open" data-id="${esc(e.id)}">${esc(e.name)}</button><br>${extra(e)}${where(e)}</td>
+        <td><button type="button" class="linklike item-open" data-id="${esc(e.id)}">${esc(e.name)}</button><br>${extra(e)}${broken(e)}${where(e)}</td>
         <td class="it-mail">${mails(e).map((m) => `<a href="mailto:${esc(encodeURIComponent(m).replace('%40', '@'))}">${esc(m)}</a>${m === e.contributor_email ? '' : hidden(e, 'email')}`).join('<br>') || '—'}</td>
         <td>${phone(e) ? `<a href="tel:${esc(phone(e).replace(/[^\d+]/g, ''))}">${esc(phone(e))}</a>${hidden(e, 'phone')}` : '—'}</td>
         ${PERMITS.map((p) => { const s = read ? permit(of(e), p) : ''; return `<td class="it-${s}">${read ? TEXT[s] : '?'}</td>`; }).join('')}</tr>`).join('')}
