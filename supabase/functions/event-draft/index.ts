@@ -2,9 +2,9 @@
  * event-draft · Edge Function
  *
  * Propone los datos de un evento a partir de un enlace o de un cartel, para el
- * formulario de la agenda en el panel. No guarda ni publica nada.
+ * formulario de la agenda, en el panel y en «Mi ficha». No guarda ni publica nada.
  *
- *  Quien lleva la agenda (administración, verificación o rol «agenda»), con su sesión:
+ *  Quien lleva la agenda o una ficha que puede anunciar (event_draft_role), con su sesión:
  *   POST {action:"state"}               → { poster }  ¿se pueden leer carteles?
  *   POST {action:"link", url}           → { url, draft, text, image }
  *        image, el cartel de la página en data:
@@ -38,16 +38,21 @@ const CORS = {
   'access-control-allow-headers': 'content-type, apikey, authorization, x-client-info'
 };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS });
-// Su texto se enseña en el panel. `keep`: el enlace vale, aunque no se pueda leer.
+// Su texto se enseña en el formulario. `keep`: el enlace vale, aunque no se pueda leer.
 class Problem extends Error { constructor(text: string, public keep = false) { super(text); } }
+
+const DENIED: Record<string, string> = {
+  none: 'Esto es para el equipo y para las entidades verificadas del mapa.',
+  limit: 'Has hecho muchas lecturas seguidas. Prueba más tarde o rellénalo a mano.',
+  full: 'Hoy ya se han hecho todas las lecturas del día. Rellénalo a mano.'
+};
 
 async function member(req: Request): Promise<string | null> {
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!token.startsWith('eyJ')) return null;
   const { data, error } = await db.auth.getUser(token);
   if (error || !data.user) return null;
-  const { data: row } = await db.from('staff').select('role').eq('user_id', data.user.id).maybeSingle();
-  return ['admin', 'verifier', 'agenda'].includes(row?.role) ? data.user.id : null;
+  return data.user.id;
 }
 
 /* ---------- Páginas ajenas ---------- */
@@ -160,13 +165,17 @@ if (import.meta.main) {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     try {
       const user = await member(req);
-      if (!user) return json({ error: 'Solo el equipo puede hacer esto.' }, 403);
+      if (!user) return json({ error: 'Vuelve a entrar para leerlo, o rellénalo a mano.' }, 401);
       const body = await req.json().catch(() => ({})) as Record<string, unknown>;
-      if (body.action === 'state') return json({ poster: canRead });
+      if (body.action === 'state') {
+        const { data: role, error } = await db.rpc('event_draft_role', { p_user: user });
+        if (error) throw error;
+        return json({ poster: canRead && !!role });
+      }
       if (body.action !== 'link' && body.action !== 'poster') return json({ error: 'Acción desconocida' }, 400);
-      const { data: ok, error } = await db.rpc('claim_event_draft', { p_user: user });
+      const { data: got, error } = await db.rpc('claim_event_draft', { p_user: user });
       if (error) throw error;
-      if (!ok) return json({ error: 'Han sido muchas lecturas seguidas. Espera un rato o rellénalo a mano.' }, 429);
+      if (got !== 'ok') return json({ error: DENIED[got] ?? DENIED.none }, got === 'none' ? 403 : 429);
       return json(body.action === 'link' ? await link(String(body.url ?? '')) : await poster(body));
     } catch (e) {
       if (e instanceof Problem) return json({ error: e.message, keep: e.keep }, 422);

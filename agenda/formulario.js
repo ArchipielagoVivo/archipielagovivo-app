@@ -37,7 +37,7 @@ export function initActivityForm({ sb, cfg, esc }) {
       if (error) { onFail('No se ha podido abrir el formulario. Vuelve a probar en un momento.'); return; }
       locations = data;
     }
-    const reads = Boolean(organizers) && !a;    // una nueva se puede rellenar desde un enlace o un cartel
+    const reads = !a;    // una nueva se puede rellenar desde un enlace o un cartel
     const v = a ? { ...a } : { mode: 'in_person', cost: 'free' };
     if (at) Object.assign(v, { lat: at[0], lon: at[1], location: (await placeAt(at[0], at[1], locations))?.label });
     const past = Boolean(a) && !copy && (a.ends_on || a.starts_on) < A.today();
@@ -49,13 +49,13 @@ export function initActivityForm({ sb, cfg, esc }) {
     const duration = v.open_ended ? 'open' : v.ends_on && v.ends_on !== v.starts_on ? 'several' : 'one';
     const url = 'type="url" inputmode="url" maxlength="500" placeholder="https://"';
     const poster = `<div class="av-field"><label for="ac-file">Cartel o imagen${organizers ? '' : ' (opcional)'}</label>
-        ${organizers ? '<p class="av-help">Si la han copiado, también se puede pegar.</p>' : ''}
+        ${organizers ? '<p class="av-help">Si la han copiado, también se puede pegar.</p>' : reads ? '<p class="av-help">Si subes el cartel, puedes rellenar el formulario con lo que pone. Después lo revisas y publicas.</p>' : ''}
         <div id="ac-image"></div><input type="file" id="ac-file" accept="image/png,image/jpeg,image/webp">
         ${organizers && navigator.clipboard?.read ? '<button type="button" class="av-link-button" id="ac-paste">Pegar la imagen copiada</button>' : ''}${reads ? posterBox : ''}</div>`;
     if (a && !copy && a.notice === 'postponed') bar += '<p class="mf-card">Está aplazada. Al poner otro día u otra hora, el aviso se quita solo.</p>';
     view.innerHTML = `${bar}<form class="mf-card" id="ac-form" novalidate>
       <h2 tabindex="-1">${a && !copy ? 'Cambiar la actividad' : 'Nueva actividad'}</h2>
-      ${reads ? linkBox : ''}${organizers ? poster + field('organizer', 'Organiza', `<select id="ac-organizer" name="item_id" required aria-describedby="ac-organizer-help"><option value="">Elige una opción…</option>
+      ${!reads ? '' : organizers ? linkBox : poster + linkBox}${organizers ? poster : ''}${organizers ? field('organizer', 'Organiza', `<select id="ac-organizer" name="item_id" required aria-describedby="ac-organizer-help"><option value="">Elige una opción…</option>
         <option value="${NO_ITEM}"${v.organizer ? ' selected' : ''}>No está en el mapa: escribir su nombre</option><optgroup label="Entidades del mapa">${organizers.map((o) =>
         `<option value="${esc(o.id)}"${o.id === v.item_id ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</optgroup></select>`, 'Una entidad verificada del mapa o alguien que no está en él')
         + `<div id="ac-org-box">${field('org-name', 'Nombre de quien organiza', '<input id="ac-org-name" name="organizer" type="text" maxlength="200" aria-describedby="ac-org-name-help" value="' + esc(v.organizer ?? '') + '">',
@@ -94,7 +94,7 @@ export function initActivityForm({ sb, cfg, esc }) {
       <div id="ac-price-box">${field('price', 'Precio', input('price', v.price, 'type="text" maxlength="80" placeholder="Por ejemplo: 5 €"'))}</div>
       ${field('url', 'Información o inscripción (opcional)', input('url', v.url, url + ' aria-describedby="ac-url-help"'), 'Un enlace a la página del evento o al formulario para apuntarse.')}
       ${field('contact', 'Contacto (opcional)', input('contact', v.contact, 'type="text" maxlength="200" placeholder="Correo, teléfono o enlace a una red" aria-describedby="ac-contact-help"'), 'Todo el mundo lo verá en la agenda. ' + (organizers ? 'Solo si está publicado en la convocatoria o lo ha dado quien organiza.' : 'No usamos el correo privado de la ficha.'))}
-      ${organizers ? '' : poster}
+      ${organizers || reads ? '' : poster}
       <p class="av-form-error" role="alert" hidden></p>
       <div class="av-nav"><button type="button" class="button button-secondary" data-back>Volver</button>
         <button type="submit" class="button button-primary">${a && !copy ? 'Guardar los cambios' : 'Publicar'}</button></div></form>`;

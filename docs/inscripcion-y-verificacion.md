@@ -285,7 +285,8 @@ verificada o de quien no está en el mapa (migración
 
 ### Rellenar desde un enlace o un cartel
 
-Al crear un evento desde el panel, la función `event-draft` propone los datos.
+Al crear un evento, en el panel o en `mi-ficha/`, la función `event-draft` propone
+los datos.
 Solo rellena lo que está vacío y lo marca con «Revisar»; no guarda ni publica
 nada, y sin ella el formulario funciona igual, a mano.
 
@@ -302,9 +303,11 @@ nada, y sin ella el formulario funciona igual, a mano.
 - **Correos y teléfonos:** no se copian. Se enseñan aparte y la persona decide
   si pone alguno.
 - **Varias fechas:** propone la primera y avisa de las demás, para «Añadir otra
-  fecha».
-- **Límites:** solo quien lleva la agenda, 60 lecturas por hora y persona
-  (`event_drafts`, que no guarda qué se leyó). No abre direcciones internas ni
+  fecha» (en `mi-ficha/`, «Copiar en otra fecha»).
+- **Límites:** quien lleva la agenda, 60 lecturas por hora y persona. Quien lleva
+  una ficha que puede anunciar, 15 al día, y 200 entre todas las entidades: un
+  cartel gasta unas 25 unidades (cálculo nuestro) y queda margen para el equipo.
+  Están en `claim_event_draft`; `event_drafts` no guarda qué se leyó. No abre direcciones internas ni
   descarga más de 2 MB de página o 6 MB de imagen. Lo leído son datos: el modelo
   no puede hacer nada con ello y de su respuesta solo se aceptan los campos.
 

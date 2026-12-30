@@ -1,6 +1,6 @@
 /*
  * ARCHIPIÉLAGO VIVO · AGENDA · Rellenar el formulario desde un enlace o un cartel
- * Solo en el panel. Lo lee la función event-draft; aquí se propone en los
+ * En el panel y en «Mi ficha». Lo lee la función event-draft; aquí se propone en los
  * campos vacíos, marcado, y la persona lo revisa antes de publicar.
  */
 import { allTowns } from './punto.js';
@@ -129,7 +129,7 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
   async function fill(d) {
     const towns = await official;
     const notes = [];
-    if (d.organizer && !touched.has('item_id') && !e.item_id.value) {
+    if (organizers && d.organizer && !touched.has('item_id') && !e.item_id.value) {
       const known = sameOrganizer(d.organizer, organizers);
       e.item_id.value = known ? known.id : noItem;
       mark(e.item_id);
@@ -143,7 +143,7 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
       put('starts_at', d.starts_at);
       put('ends_at', d.ends_at);
       if (d.ends_on > d.starts_on) { choose('duration', 'several'); put('ends_on', d.ends_on); }
-      if (d.other_dates?.length) notes.push(`Hay más fechas: ${d.other_dates.map(fecha).join('; ')}. Publica esta y después usa «Añadir otra fecha».`);
+      if (d.other_dates?.length) notes.push(`Hay más fechas: ${d.other_dates.map(fecha).join('; ')}. Publica esta y después usa «${organizers ? 'Añadir otra fecha' : 'Copiar en otra fecha'}».`);
     }
     choose('mode', d.mode);
     choose('cost', d.cost);
