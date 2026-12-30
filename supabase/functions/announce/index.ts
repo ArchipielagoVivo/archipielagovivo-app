@@ -129,7 +129,8 @@ async function sharePage(e: Record<string, any>): Promise<Share | null> {
   if (!base || e.verification_status !== 'verified') return null;
   const url = `${base.replace(/\/*$/, '/')}${encodeURIComponent(e.id)}/`;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    // Sin caché: la web va detrás de una CDN que guarda las páginas unos minutos.
+    const res = await fetch(`${url}?v=${Date.now()}`, { signal: AbortSignal.timeout(10000), headers: { 'cache-control': 'no-cache' } });
     return res.ok ? parseShare(await res.text(), url, e.content_updated_at ?? '') : null;
   } catch {
     return null;
@@ -383,7 +384,7 @@ const NO_MENTIONS = new Set(
 );
 
 const MIN_GAP_MIN = Number(env('SOCIAL_MIN_GAP_MINUTES', '15')) || 15;
-const CARD_WAIT_MIN = Number(env('CARD_WAIT_MINUTES', '40'));
+const CARD_WAIT_MIN = Number(env('CARD_WAIT_MINUTES', '30'));
 
 type Poster = (b: string, own: null, o: string[]) => Promise<unknown>;
 
@@ -469,7 +470,9 @@ async function publishSocial() {
     const since = (Date.now() - new Date(a.scheduled_for ?? a.created_at ?? Date.now()).getTime()) / 60000;
     if (!share && env('SHARE_URL') && !DRY && since < CARD_WAIT_MIN) {
       await db.from('announcements').update({ published_at: null }).eq('id', a.id);
-      report.push({ item_id: a.item_id, waiting: 'imagen de la ficha aún se está preparando (unos minutos)' });
+      // El horario de GitHub se retrasa horas: se pide publicar la web ya.
+      const site = await requestPublish().catch((err) => ({ error: (err as Error).message }));
+      report.push({ item_id: a.item_id, waiting: 'imagen de la ficha aún se está preparando (unos minutos)', site });
       continue;
     }
     const picture = share?.image ?? imageUrl(e.img, env('SUPABASE_URL'));
@@ -722,8 +725,15 @@ async function requestSite() {
   const { data, error } = await db.from('public_activities').select('id, updated_at');
   if (error) throw new Error(error.message);
   if (!outdated(data ?? [], built)) return { up_to_date: true };
+  return requestPublish();
+}
 
-  // Publicar tarda unos minutos: no se vuelve a pedir hasta pasados 15.
+// Lanza «Publicar la web» (publicar.yml). Tarda unos minutos: no se vuelve a
+// pedir hasta pasados 15.
+async function requestPublish() {
+  const token = env('PUBLISH_TOKEN');
+  const repo = env('PUBLISH_REPO');
+  if (!token || !repo) return { skipped: 'sin PUBLISH_TOKEN' };
   const now = Date.now();
   const { data: claimed, error: e } = await db.from('settings').update({ site_requested_at: new Date(now).toISOString() })
     .eq('id', true).or(`site_requested_at.is.null,site_requested_at.lt.${new Date(now - 15 * 60_000).toISOString()}`).select('id');

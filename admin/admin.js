@@ -1107,10 +1107,10 @@ function picFallback(img) {
   const note = img.closest('figure').querySelector('figcaption');
   if (img.dataset.own && img.src !== img.dataset.own) {
     img.src = img.dataset.own;
-    note.textContent = 'La tarjeta con el mapa aún no está lista (se prepara al publicar la web, en unos minutos). La bienvenida la espera hasta 40 minutos; si no llega, sale con esta imagen.';
+    note.textContent = 'La tarjeta con el mapa aún no está lista (se prepara al publicar la web, en unos minutos). La bienvenida la espera hasta 30 minutos; si no llega, sale con esta imagen.';
   } else {
     img.hidden = true;
-    note.textContent = 'Aún no hay imagen. La bienvenida espera a la tarjeta de la ficha hasta 40 minutos; si no llega, sale solo el texto (y en Pixelfed no sale).';
+    note.textContent = 'Aún no hay imagen. La bienvenida espera a la tarjeta de la ficha hasta 30 minutos; si no llega, sale solo el texto (y en Pixelfed no sale).';
   }
 }
 
