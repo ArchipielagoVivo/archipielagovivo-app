@@ -202,8 +202,8 @@
     i.parentElement.classList.add('no-img');
     i.replaceWith(i.getAttribute(FIT));
   }, true);
-  const roundImg = function (url, icon) {
-    return '<img src="' + esc(url) + '" alt="" ' + FIT + '="' + esc(icon) + '" style="width:100%;height:100%">';
+  const roundImg = function (img, icon) {
+    return '<img ' + window.AVFotos.src(img, imageUrl(img), 160) + ' alt="" ' + FIT + '="' + esc(icon) + '" style="width:100%;height:100%">';
   };
 
   // Redes con logo en redes.svg; las demás salen con su nombre.
@@ -362,7 +362,7 @@
 
     return '<h2 id="mv-card-title" tabindex="-1">' + esc(e.name) + '</h2>' +
       (!img ? ''
-        : '<div class="mv-img' + (pending ? ' av-pending-img' : '') + (team ? ' av-team' : '') + '"><img src="' + esc(img) + '" alt="" loading="lazy"></div>') +
+        : '<div class="mv-img' + (pending ? ' av-pending-img' : '') + (team ? ' av-team' : '') + '"><img ' + window.AVFotos.src(e.img, img, 640) + ' alt="" loading="lazy"></div>') +
       '<p class="mv-meta"><em>' + esc((t.icon ? t.icon + ' ' : '') + t.label) + '</em></p>' +
       (place ? '<p class="mv-meta">📍 ' + esc(place) + (e.location_level === 'exact' ? '' : ' · punto aproximado') + '</p>' : '') +
       (team ? teamNote(e) : '') +
@@ -443,10 +443,9 @@
       '<ul class="mv-items">' + items.map(function (item) {
         const e = item.e;
         const t = types[e.type] || {};
-        const img = imageUrl(e.img);
         const place = [e.locality, e.area].filter(Boolean).join(', ');
         return '<li><button type="button" data-id="' + esc(e.id) + '"' + (item === selected ? ' aria-current="true"' : '') + '>' +
-          '<span class="mv-thumb">' + (img ? roundImg(img, t.icon || '') : esc(t.icon || '')) + '</span>' +
+          '<span class="mv-thumb">' + (e.img ? roundImg(e.img, t.icon || '') : esc(t.icon || '')) + '</span>' +
           '<span><strong>' + esc(e.name) + '</strong><span class="mv-meta">' +
           esc([t.label, place].filter(Boolean).join(' · ')) + '</span>' +
           (window.AVPending ? window.AVPending.chipHtml(e) : '') + '</span></button></li>';
@@ -608,12 +607,11 @@
 
   const markerIcon = function (e) {
     const t = types[e.type] || {};
-    const img = imageUrl(e.img);
     const icon = t.icon || (e.name || '?').trim().charAt(0).toUpperCase();
     return L.divIcon({
       className: 'mv-pin',
-      html: '<div class="mv-marker' + (img ? '' : ' no-img') + '"' + (t.color ? ' style="border-color:' + esc(t.color) + '"' : '') + '>' +
-        (img ? roundImg(img, icon) : esc(icon)) + '</div>',
+      html: '<div class="mv-marker' + (e.img ? '' : ' no-img') + '"' + (t.color ? ' style="border-color:' + esc(t.color) + '"' : '') + '>' +
+        (e.img ? roundImg(e.img, icon) : esc(icon)) + '</div>',
       iconSize: null
     });
   };
@@ -1206,7 +1204,7 @@
     ]).catch(function () { zoneData = null; return []; });
   };
 
-  Promise.all([load(), loadLand()]).then(function (loaded) {
+  Promise.all([load(), loadLand(), window.AVFotos.lista]).then(function (loaded) {
     const res = loaded[0];
     const features = loaded[1];
     zoneFeatures = features;

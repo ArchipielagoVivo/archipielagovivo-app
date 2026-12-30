@@ -13,6 +13,7 @@ const root = document.getElementById('agenda');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const imageUrl = (img) => `${cfg.supabaseUrl}/storage/v1/object/public/${cfg.imagesBucket || 'item-images'}/${img.split('/').map(encodeURIComponent).join('/')}`;
+const photo = (img, side) => window.AVFotos.src(img, imageUrl(img), side);
 const link = (url, text, cls = '') => (/^https?:\/\//i.test(url || '') ? `<a${cls && ` class="${cls}"`} href="${esc(url)}" target="_blank" rel="noopener">${text}</a>` : '');
 
 const today = A.today();
@@ -64,7 +65,7 @@ function card(a) {
   return `<article class="ag-card${A.notice(a) ? ` is-${A.notice(a)}` : ''}${isPast(a) ? ' is-past' : ''}" id="actividad-${a.id}" data-card="${a.id}" tabindex="-1">
     <p class="ag-day" aria-hidden="true"><span>${esc(A.fmt({ weekday: 'short' }).format(A.date(first)))}</span><strong>${A.date(first).getUTCDate()}</strong><span>${esc(A.fmt({ month: 'short' }).format(A.date(first)))}</span></p>
     ${whereWhen(a)}
-    ${img ? `<div class="ag-img${a.img ? '' : ' is-logo'}"><img src="${esc(imageUrl(img))}" alt="" loading="lazy">${A.band(a)}${ZOOM}</div>` : ''}
+    ${img ? `<div class="ag-img${a.img ? '' : ' is-logo'}"><img ${photo(img, 640)} alt="" loading="lazy">${A.band(a)}${ZOOM}</div>` : ''}
     <div class="ag-body">
       <h3>${badges(a)}<span class="ag-title">${esc(a.title)}</span></h3>
       ${why(a)}${organizer(a)}${address(a)}
@@ -83,7 +84,7 @@ document.body.append(dialog);
 function openCard(a) {
   dialog.innerHTML = `<div class="ag-full${A.notice(a) ? ` is-${A.notice(a)}` : ''}">
     <button type="button" class="ag-close" data-close aria-label="Cerrar">×</button>
-    ${a.img ? `<div class="ag-poster"><img src="${esc(imageUrl(a.img))}" alt="Cartel o imagen de ${esc(a.title)}">${A.band(a)}</div>` : ''}
+    ${a.img ? `<div class="ag-poster"><img ${photo(a.img, 1200)} alt="Cartel o imagen de ${esc(a.title)}">${A.band(a)}</div>` : ''}
     <div class="ag-body">
       <h2 id="ag-dialog-title">${badges(a)}<span class="ag-title">${esc(a.title)}</span></h2>
       <p class="ag-when">${esc(A.when(a))}</p>${why(a)}
@@ -258,6 +259,7 @@ try {
     headers: { apikey: cfg.supabaseAnonKey }
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
+  await window.AVFotos.lista;
   all = (await res.json()).reverse();     // si algún día pasan de 1000, faltan las más antiguas
   // El calendario se abre en el mes de la próxima actividad o, si no hay, en el de la última.
   const next = all.find((a) => !isPast(a));
