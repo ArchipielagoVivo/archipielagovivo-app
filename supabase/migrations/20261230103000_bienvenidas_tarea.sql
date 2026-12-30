@@ -2,9 +2,9 @@
 -- ARCHIPIÉLAGO VIVO · Tarea «bienvenidas» (cada 5 minutos)
 --
 -- La tarea de pg_cron que publica las bienvenidas aprobadas no llegó a
--- crearse: el error quedaba oculto como aviso. Se crea otra vez, con los
--- permisos sobre el esquema cron que sí tiene la tarea de la agenda, y ahora
--- un fallo para el despliegue en vez de quedar oculto.
+-- crearse: el error quedaba oculto como aviso. Se crea otra vez, y ahora
+-- un fallo para el despliegue en vez de quedar oculto. (pg_cron ya está:
+-- lo usa la tarea de la agenda.)
 --
 -- Antes, para que no salgan varias de golpe: las bienvenidas aprobadas que
 -- se han quedado atrás se vuelven a repartir, una al día a la hora de
@@ -25,10 +25,6 @@ update public.announcements a
    and exists (select 1 from public.announcements o
                 where o.channel = 'social' and o.status = 'approved' and o.published_at is null
                   and o.scheduled_for <= now());
-
-create extension if not exists pg_cron with schema pg_catalog;
-grant usage on schema cron to postgres;
-grant all privileges on all tables in schema cron to postgres;
 
 do $$
 begin
