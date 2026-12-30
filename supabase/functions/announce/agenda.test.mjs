@@ -35,7 +35,8 @@ function setup(rows, fail = () => null) {
           upcoming: async () => s.rows, byId: async (ids) => s.rows.filter((a) => ids.includes(a.id)),
           claim: async (p) => !posts.has(p.activity_id) && !!posts.set(p.activity_id, p),
           update: async (id, patch) => { posts.set(id, { ...posts.get(id), ...patch }); },
-          remove: async (id) => { posts.delete(id); }
+          remove: async (id) => { posts.delete(id); },
+          tips: async () => (s.tips ?? []).filter((t) => posts.get(t.activity_id)?.message_id), cleaned: async (id) => { s.tips = s.tips.filter((t) => t.id !== id); }
         }
       });
     },
@@ -238,4 +239,25 @@ test('una cancelada antes de que hubiera avisos no se vuelve a anunciar', async 
   s.rows = [activity({ cancelled: true, notice: 'cancelled' })];
   await s.run();
   assert.ok(!s.methods().includes('sendMessage'));
+});
+
+test('el cartel de un tercero se quita solo cuando el nuevo ya ha salido', async () => {
+  const tip = { id: 9, activity_id: 1, chat_id: '-1001', messages: [50, 51] };
+  const s = setup([activity({ via: '@ana<b>', updated_at: '2027-01-05T11:58:00Z' })]);
+  s.tips = [tip];
+  await s.run();
+  assert.deepEqual(s.methods(), []);                      // aún no lleva 10 minutos
+  s.now = new Date('2027-01-05T12:10:00Z');
+  await s.run();
+  assert.deepEqual(s.methods(), ['sendMessage', 'deleteMessage', 'deleteMessage']);
+  assert.match(s.calls[0][1].text, /Vía @ana&lt;b&gt;/);
+  assert.deepEqual(s.tips, []);
+  const failed = setup([activity({})], (m) => m === 'sendMessage' && 'chat not found');
+  failed.tips = [tip];
+  await failed.run();
+  assert.ok(!failed.methods().includes('deleteMessage'));
+  const old = setup([activity({})], (m) => m === 'deleteMessage' && "message can't be deleted");
+  old.tips = [tip];
+  assert.equal((await old.run()).errors.length, 1);
+  assert.deepEqual(old.tips, []);                         // no se insiste cada 5 minutos
 });

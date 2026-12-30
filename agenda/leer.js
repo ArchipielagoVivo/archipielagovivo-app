@@ -239,7 +239,9 @@ export function connectReader({ sb, f, esc, organizers, locations, noItem, poste
   function changed() { $('#ac-poster-box').hidden = !ready || !poster(); }
   // Sin la clave, o si la función no contesta, el cartel se rellena a mano.
   call({ action: 'state' }).then((s) => { ready = Boolean(s.poster); changed(); }).catch(() => {});
-  return { changed };
+  // Lo que ya se leyó en otro sitio: el cartel que alguien mandó al grupo de Telegram.
+  const propose = async (draft) => { say(await fill(draft)); };
+  return { changed, propose };
 }
 
 async function jpeg(blob) {

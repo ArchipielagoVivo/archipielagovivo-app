@@ -10,6 +10,7 @@ export type Post = {
   body: string; facts: Facts; ends_on: string; gone: boolean;
 };
 export type Facts = { when: string; mode: string; place: string; join_url: string; cancelled: boolean; notice?: string | null };
+export type Tip = { id: number; activity_id: number; chat_id: string; messages: number[] };
 export type Store = {
   posts(): Promise<Post[]>;                      // las que aún se vigilan
   upcoming(): Promise<Activity[]>;               // visibles y sin terminar
@@ -17,6 +18,9 @@ export type Store = {
   claim(p: Post): Promise<boolean>;              // false si ya estaba apartada
   update(id: number, patch: Partial<Post>): Promise<void>;
   remove(id: number): Promise<void>;
+  // Carteles que alguien puso en el grupo y cuya actividad ya ha salido en él.
+  tips(): Promise<Tip[]>;
+  cleaned(id: number): Promise<void>;
 };
 
 // Se espera a que pasen unos minutos sin cambios, para juntar las correcciones
@@ -57,6 +61,7 @@ export function message(a: Activity, agendaUrl: string): string {
     `🎟 ${escapeHtml(cost)}`,
     `Organiza: ${escapeHtml(a.item_name)}`,
     !a.item_id && `<i>${BY_TEAM}</i>`,
+    a.via && `Vía ${escapeHtml(a.via)}`,
     short && `\n${escapeHtml(short)}`,
     `\n<a href="${escapeHtml(activityUrl(agendaUrl, a.path))}">Ver en la agenda</a>`
   ].filter(Boolean).join('\n');
@@ -225,6 +230,21 @@ export async function syncAgenda(o: {
       }
       await store.update(a.id, { message_id: sent!.message_id, photo: p.photo });
       report.posted++;
+    });
+  }
+
+  // El original se quita solo cuando el nuevo ya está en el grupo.
+  for (const t of await store.tips()) {
+    await attempt(t.activity_id, async () => {
+      let left: Error | null = null;
+      for (const message_id of t.messages) {
+        try { await call('deleteMessage', { chat_id: t.chat_id, message_id }); } catch (e) {
+          if (!refused(e)) throw e;             // no contesta: en la pasada siguiente
+          if (!missing(e)) left = e as Error;   // no se deja borrar: se queda
+        }
+      }
+      await store.cleaned(t.id);
+      if (left) throw left;
     });
   }
   return report;

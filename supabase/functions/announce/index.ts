@@ -696,16 +696,34 @@ async function publishAgenda() {
   const shown = () => db.from('public_activities').select('*');
   // deno-lint-ignore no-explicit-any
   const ok = <T>({ data, error }: { data: T; error: any }) => { if (error) throw new Error(error.message); return data; };
+  const tips = () => db.from('agenda_tips');
+  // «Vía» quien puso el cartel en el grupo.
+  const withVia = async (rows: Activity[]) => {
+    const { data, error } = await tips().select('activity_id, via').eq('status', 'published').not('via', 'is', null);
+    if (error) throw new Error(error.message);
+    const via = new Map((data as { activity_id: number; via: string }[]).map((t) => [t.activity_id, t.via]));
+    return rows.map((a) => via.has(a.id) ? { ...a, via: via.get(a.id) } : a);
+  };
   const report = await syncAgenda({
     call: telegram(token), chat, supabaseUrl: env('SUPABASE_URL'),
     agendaUrl: `${site}/agenda.html`, blankImage: `${site}/android-chrome-512x512.png`,
     store: {
       posts: async () => ok(await posts().select('*').gte('ends_on', monthAgo).order('ends_on', { ascending: false }).limit(300)) as Post[],
-      upcoming: async () => ok(await shown().gte('ends_on', today).order('starts_on').order('id')) as Activity[],
-      byId: async (ids) => ok(await shown().in('id', ids)) as Activity[],
+      upcoming: async () => withVia(ok(await shown().gte('ends_on', today).order('starts_on').order('id')) as Activity[]),
+      byId: async (ids) => withVia(ok(await shown().in('id', ids)) as Activity[]),
       claim: async (p) => (ok(await posts().upsert(p, { onConflict: 'activity_id', ignoreDuplicates: true }).select('activity_id')) ?? []).length > 0,
       update: async (id, patch) => { ok(await posts().update(patch).eq('activity_id', id)); },
-      remove: async (id) => { ok(await posts().delete().eq('activity_id', id)); }
+      remove: async (id) => { ok(await posts().delete().eq('activity_id', id)); },
+      tips: async () => {
+        const rows = ok(await tips().select('id, activity_id, chat_id, message_id, more_ids, reply_id').eq('status', 'published').is('cleaned_at', null)) as
+          { id: number; activity_id: number; chat_id: string; message_id: number; more_ids: number[]; reply_id: number | null }[];
+        if (!rows.length) return [];
+        const out = ok(await posts().select('activity_id').in('activity_id', rows.map((t) => t.activity_id)).not('message_id', 'is', null).eq('gone', false)) as { activity_id: number }[];
+        const posted = new Set(out.map((p) => p.activity_id));
+        return rows.filter((t) => posted.has(t.activity_id))
+          .map((t) => ({ id: t.id, activity_id: t.activity_id, chat_id: t.chat_id, messages: [t.message_id, ...t.more_ids, ...(t.reply_id ? [t.reply_id] : [])] }));
+      },
+      cleaned: async (id) => { ok(await tips().update({ cleaned_at: new Date().toISOString() }).eq('id', id)); }
     }
   });
   if (report.errors.length) console.error('agenda', report.errors.join('; '));

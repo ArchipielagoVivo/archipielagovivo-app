@@ -28,14 +28,31 @@ Responde solo con un objeto JSON con estas claves; pon null en lo que no se lea 
 "island": isla, solo si está escrita; no la deduzcas del municipio
 "cost": "free", "donation" o "paid", solo si lo dice
 "price": el precio tal como está escrito
-"kind": uno de estos, el que mejor encaje: ${kinds.join(' | ')}
-"topic": de qué trata, uno de estos: ${topics.join(' | ')}` },
+${[kinds.length && `"kind": uno de estos, el que mejor encaje: ${kinds.join(' | ')}`, topics.length && `"topic": de qué trata, uno de estos: ${topics.join(' | ')}`].filter(Boolean).join('\n')}` },
       { role: 'user', content: [
         { type: 'text', text: text ? `Texto que acompaña al cartel:\n"""\n${text.slice(0, 3000)}\n"""` : 'Este es el cartel.' },
         { type: 'image_url', image_url: { url: image } }
       ] }
     ]
   };
+}
+
+/** Las claves de Cloudflare, o null si no están. */
+export function readerKeys(env: (k: string) => string): { account: string; token: string } | null {
+  const account = env('CLOUDFLARE_ACCOUNT_ID').trim();
+  const token = env('CLOUDFLARE_AI_TOKEN').trim();
+  return /^[0-9a-f]{32}$/i.test(account) && token ? { account, token } : null;
+}
+export const askReader = (keys: { account: string; token: string }, body: ReturnType<typeof request>) =>
+  fetch(`https://api.cloudflare.com/client/v4/accounts/${keys.account}/ai/v1/chat/completions`, {
+    method: 'POST', headers: { authorization: `Bearer ${keys.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(40000)
+  });
+
+export function dataUrl(type: string, bytes: Uint8Array) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(s)}`;
 }
 
 /** La respuesta del modelo → borrador; null si no se entiende. */

@@ -166,6 +166,7 @@ async function route() {
   const only = onlyAgenda();
   $$('#ad-nav a').forEach((b) => { b.hidden = only ? b.dataset.view !== 'agenda' : 'admin' in b.dataset && me.role !== 'admin'; });
   currentView = null;
+  agenda.loadTips();
   if (only) { await openFromHash(); return; }
   await Promise.all([loadLocations(), loadTypes()]);
   loadOutreachCount();
