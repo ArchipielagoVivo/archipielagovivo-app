@@ -342,6 +342,28 @@ datos lo llama cada 5 minutos con `pg_cron`; sin esa extensión, o para probar,
   Lo online no siempre es una videoconferencia (`activities.call_link`): si no la
   hay, no se habla de ella ni de apuntarse.
 
+#### Carteles que otras personas ponen en el grupo
+
+Migración `20261230123000_agenda_carteles_del_grupo.sql`, tabla `agenda_tips`.
+
+1. Alguien pone una foto en el grupo. `event-follow` (`tips.ts`) la lee con el
+   mismo lector de `event-draft`. Si no es el cartel de un evento por venir, no
+   guarda nada ni contesta.
+2. Si lo es, contesta en el grupo y queda en **Panel → Agenda → Carteles del
+   grupo de Telegram**. No se publica nada.
+3. **Revisar y publicar** abre el formulario relleno. Al publicarlo sale en la
+   agenda y, a los 10 minutos sin cambios, en el grupo, con «Vía» y quien lo mandó.
+4. Solo después de salir el nuevo se borran el original y la respuesta del bot.
+   Telegram pone un límite de 48 horas: si no se deja borrar, se queda y el
+   registro lo dice. **Descartar** no toca el mensaje.
+
+- El mismo cartel repetido o las demás fotos de un álbum no crean otro pendiente.
+- Se leen 100 fotos al día como mucho. Los archivos sin comprimir no se leen.
+- La imagen no se guarda hasta publicarla: el panel se la pide a Telegram.
+- El bot tiene que ser administrador del grupo con **Eliminar mensajes**: así ve
+  los mensajes y puede borrarlos.
+- Hacen falta los secretos de Cloudflare de [arriba](#rellenar-desde-un-enlace-o-un-cartel).
+
 Para conectarlo (sin los dos secretos no hace nada):
 
 1. En Telegram, `@BotFather` → `/newbot`. Da la clave del bot. Si ya hay uno

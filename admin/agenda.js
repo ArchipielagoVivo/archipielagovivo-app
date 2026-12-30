@@ -4,6 +4,8 @@
  * «agenda») crea las de una entidad verificada o las de quien no está en el
  * mapa, las cambia, las cancela o aplaza, las oculta o las borra. Quién puede lo deciden team_agenda(),
  * team_add_activity() y team_activity().
+ * Los carteles que alguien pone en el grupo de Telegram esperan aquí hasta que
+ * el equipo los publica o los descarta (team_agenda_tips()).
  */
 import { initActivityForm } from '../agenda/formulario.js';
 import { clearNotice, setNotice } from '../agenda/aviso.js';
@@ -29,6 +31,8 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
   let rows = [];
   let organizers = [];
   let follows = new Map();
+  let tips = [];
+  const pictures = new Map();   // cartel del grupo → Blob
   const followers = (a) => follows.get(a.id)?.followers ?? 0;
 
   const isPast = (a) => A.lastDay(a) < A.today();
@@ -87,18 +91,91 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
   const showForm = (on) => {
     formBox.hidden = !on;
     box.hidden = $('#view-agenda .toolbar').hidden = on;
+    $('#ag-tips').hidden = on || !tips.length;
     if (!on) formBox.replaceChildren();
   };
+
+  // ---------- Carteles del grupo de Telegram ----------
+  async function loadTips() {
+    const { data, error } = await sb.rpc('team_agenda_tips');
+    tips = error ? [] : data;
+    $('#ad-n-agenda').textContent = tips.length || '';
+  }
+  async function picture(t) {
+    if (!pictures.has(t.id)) {
+      const { data, error } = await sb.functions.invoke('event-draft', { body: { action: 'tip', id: t.id } });
+      if (error) throw new Error('No se ha podido traer el cartel de Telegram. Puede que ya no esté en el grupo.');
+      pictures.set(t.id, await (await fetch(data.image)).blob());
+    }
+    return pictures.get(t.id);
+  }
+  function renderTips() {
+    const el = $('#ag-tips');
+    el.hidden = !tips.length || !formBox.hidden;
+    el.innerHTML = tips.length ? `<h2>Carteles del grupo de Telegram (${tips.length})</h2>
+      <p class="hint">Alguien los ha puesto en el grupo. Al publicar uno, sale en la agenda y, unos 10 minutos después, en el grupo, con «Vía» y quien lo mandó. Entonces se quita el mensaje original. Si lo descartan, el mensaje se queda en el grupo.</p>
+      ${tips.map((t) => {
+        const d = t.draft || {};
+        const same = rows.filter((a) => a.starts_on === d.starts_on);
+        return `<article class="ann" data-tip="${t.id}"><header><strong>${esc(d.title)}</strong><span class="badge">Por revisar</span></header>
+          <div class="ag-facts"><img alt="Cartel" hidden><dl>
+            <div><dt>Cuándo</dt><dd>${esc(A.when({ open_ended: false, ends_on: null, starts_at: null, ends_at: null, ...d }))}</dd></div>
+            ${d.organizer ? `<div><dt>Organiza</dt><dd>${esc(d.organizer)}</dd></div>` : ''}
+            ${d.address || d.place ? `<div><dt>Lugar</dt><dd>${esc([d.address, d.place].filter(Boolean).join(', '))}</dd></div>` : ''}
+            <div><dt>Vía</dt><dd>${esc(t.via || 'Administración del grupo')}</dd></div>
+            ${same.length ? `<div><dt>Ese día ya hay</dt><dd>${esc(same.map((a) => a.title).join('; '))}</dd></div>` : ''}</dl></div>
+          <div class="row"><button type="button" class="primary" data-tip-act="review">Revisar y publicar</button><button type="button" data-tip-act="drop">Descartar</button></div></article>`;
+      }).join('')}` : '';
+    for (const t of tips) {
+      picture(t).then((blob) => {
+        const img = el.querySelector(`[data-tip="${t.id}"] img`);
+        if (img) { img.src = URL.createObjectURL(blob); img.hidden = false; }
+      }).catch(() => { /* se avisa al revisarlo */ });
+    }
+  }
+  $('#ag-tips').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-tip-act]');
+    if (!b) return;
+    const t = tips.find((x) => x.id === Number(b.closest('[data-tip]').dataset.tip));
+    if (b.dataset.tipAct === 'drop') {
+      if (!confirm(`¿Descartar «${t.draft.title}»? El mensaje se queda en el grupo.`)) return;
+      b.disabled = true;
+      const { error } = await sb.rpc('team_drop_tip', { p_id: t.id });
+      await load();
+      flash(msg, error ? 'No se ha podido descartar. Vuelvan a probar.' : 'Descartado.', error ? 'err' : 'ok');
+      return;
+    }
+    b.disabled = true;
+    let image = null, lost = '';
+    try { image = await picture(t); } catch (e) { lost = e.message; }
+    b.disabled = false;
+    flash(msg, lost, 'err');
+    showForm(true);
+    editor.open({
+      view: formBox, organizers, team: true, draft: t.draft, image,
+      bar: `<p class="hint">Vía ${esc(t.via || 'la administración del grupo')}. Revisen los datos antes de publicar.</p>`,
+      save: (payload) => sb.rpc('team_publish_tip', { p_id: t.id, payload }),
+      onSaved: async () => {
+        $('#ag-filter').value = 'recent';
+        await load();
+        flash(msg, 'Ya está en la agenda. Saldrá en el grupo en unos 10 minutos y después se quitará el mensaje original.', 'ok');
+        window.scrollTo({ top: 0 });
+      },
+      onBack: () => showForm(false),
+      onFail: (text) => { showForm(false); flash(msg, text, 'err'); }
+    });
+  });
 
   async function load() {
     flash(msg, '');
     showForm(false);
-    const [{ data, error }, info] = await Promise.all([sb.rpc('team_agenda'), followInfo(sb)]);
+    const [{ data, error }, info] = await Promise.all([sb.rpc('team_agenda'), followInfo(sb), loadTips()]);
     follows = info;
     if (error) { box.innerHTML = `<p class="empty">No se han podido cargar las actividades (${esc(error.message)}).</p>`; return; }
     rows = data.activities;
     organizers = data.organizers;
     render();
+    renderTips();
   }
 
   const act = (a, action, more = {}) => sb.rpc('team_activity', { p_id: a.id, p_updated_at: a.updated_at, p_action: action, ...more });
@@ -177,5 +254,5 @@ export function initAgenda({ sb, cfg, esc, flash, bucket, canOpen, open }) {
     await done(a, action);
   });
 
-  return { load };
+  return { load, loadTips };
 }

@@ -29,9 +29,10 @@ export function initActivityForm({ sb, cfg, esc }) {
   // team    la lleva el equipo: puede poner una fecha que ya pasó
   // organizers  [{ id, name }], solo el equipo: elige una de esas entidades o
   //         escribe el nombre de quien no está en el mapa
+  // draft   lo leído de un cartel, para proponerlo; image, ese cartel (Blob)
   // save    (payload) → { data, error } de la base de datos
   // onSaved (data), onBack () y onFail (texto) si no se puede abrir
-  async function open({ view, bar = '', item, organizers = null, a = null, copy = false, at = null, team = false, save, onSaved, onBack, onFail }) {
+  async function open({ view, bar = '', item, organizers = null, a = null, copy = false, at = null, team = false, draft = null, image = null, save, onSaved, onBack, onFail }) {
     if (!locations) {
       const { data, error } = await sb.from('locations').select('label,area,locality,level');
       if (error) { onFail('No se ha podido abrir el formulario. Vuelve a probar en un momento.'); return; }
@@ -170,6 +171,8 @@ export function initActivityForm({ sb, cfg, esc }) {
       paintImage();
     }
     if (reads) reader = connectReader({ sb, f, esc, organizers, locations, sync, noItem: NO_ITEM, poster: () => blob, setPoster: useImage });
+    if (reads && image) await useImage(image);
+    if (reads && draft) await reader.propose(draft);
     if (organizers) {
       f.addEventListener('paste', (ev) => {
         const file = [...(ev.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));

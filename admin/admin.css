@@ -215,6 +215,7 @@ div.item-pick { display: grid; gap: .3rem; align-content: start; }
 
 /* ---------- Agenda ---------- */
 #view-agenda .toolbar { align-items: center; }
+#ag-tips { margin-bottom: 2rem; } #ag-tips h2, #ag-tips .hint { margin: 0; }
 .ag-facts { display: flex; gap: 1rem; align-items: flex-start; }
 .ag-facts img { display: block; width: 140px; max-height: 200px; object-fit: contain; border-radius: 8px; background: #eef1ef; }
 .ag-facts dl { flex: 1; display: grid; gap: .3rem; margin: 0; min-width: 0; }

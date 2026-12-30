@@ -10,13 +10,16 @@
  *        image, el cartel de la página en data:
  *   POST {action:"poster", image, text?, kinds, topics} → { draft }
  *        image, data:image/jpeg;base64,… (como mucho, 3 MB)
+ *  Solo quien lleva la agenda:
+ *   POST {action:"tip", id}             → { image }  cartel que llegó al grupo de Telegram
  *
  * Secretos opcionales: CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN. Sin ellos,
  * los enlaces se leen igual y los carteles se rellenan a mano.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { canaryToday, pageUrl, publicIp, readPage, withoutContacts } from './page.ts';
-import { readAnswer, request } from './poster.ts';
+import { askReader, dataUrl, readAnswer, readerKeys, request } from './poster.ts';
+import { telegramPhoto } from '../_shared/telegram.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
 const MAX_HTML = 2_000_000;
@@ -104,11 +107,6 @@ async function get(raw: string, accept: string, max: number): Promise<{ url: str
 }
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-function dataUrl(type: string, bytes: Uint8Array) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return `data:${type};base64,${btoa(s)}`;
-}
 
 async function link(raw: string) {
   const page = await get(raw, 'text/html,application/xhtml+xml', MAX_HTML);
@@ -133,21 +131,16 @@ async function link(raw: string) {
 
 /* ---------- Carteles ---------- */
 
-const account = env('CLOUDFLARE_ACCOUNT_ID').trim();
-const token = env('CLOUDFLARE_AI_TOKEN').trim();
-const canRead = /^[0-9a-f]{32}$/i.test(account) && !!token;
+const keys = readerKeys(env);
 
 async function poster(body: Record<string, unknown>) {
-  if (!canRead) throw new Problem('La lectura de carteles no está activada. Rellénalo a mano.');
+  if (!keys) throw new Problem('La lectura de carteles no está activada. Rellénalo a mano.');
   const image = String(body.image ?? '');
   if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 4_000_000) throw new Problem('Esa imagen no se puede leer.');
   const names = (v: unknown) => (Array.isArray(v) ? v : []).filter((k): k is string => typeof k === 'string' && k.length <= 60).slice(0, 30);
   const kinds = names(body.kinds), topics = names(body.topics);
   const today = canaryToday();
-  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1/chat/completions`, {
-    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify(request(image, String(body.text ?? ''), kinds, topics, today)), signal: AbortSignal.timeout(60000)
-  });
+  const res = await askReader(keys, request(image, String(body.text ?? ''), kinds, topics, today));
   if (!res.ok) {
     console.error('Workers AI', res.status, (await res.text()).slice(0, 500));
     throw new Problem(res.status === 429 ? 'Hoy ya se han leído todos los carteles que permite el plan gratuito. Rellénalo a mano.'
@@ -157,6 +150,16 @@ async function poster(body: Record<string, unknown>) {
   const draft = readAnswer(await res.json(), kinds, topics, today);
   if (!draft) throw new Problem('No se ha entendido el cartel. Rellénalo a mano.');
   return { draft };
+}
+
+// El cartel que alguien mandó al grupo de Telegram, para revisarlo en el panel.
+async function tipImage(user: string, id: number) {
+  const { data: role } = await db.rpc('event_draft_role', { p_user: user });
+  if (role !== 'team' || !Number.isSafeInteger(id)) throw new Problem(DENIED.none);
+  const { data: tip, error } = await db.from('agenda_tips').select('file_id').eq('id', id).eq('status', 'pending').maybeSingle();
+  if (error) throw error;
+  if (!tip) throw new Problem('Ese cartel ya lo ha revisado otra persona.');
+  return { image: dataUrl('image/jpeg', await telegramPhoto(env('TELEGRAM_BOT_TOKEN'), tip.file_id)) };
 }
 
 if (import.meta.main) {
@@ -170,8 +173,9 @@ if (import.meta.main) {
       if (body.action === 'state') {
         const { data: role, error } = await db.rpc('event_draft_role', { p_user: user });
         if (error) throw error;
-        return json({ poster: canRead && !!role });
+        return json({ poster: !!keys && !!role });
       }
+      if (body.action === 'tip') return json(await tipImage(user, Number(body.id)));
       if (body.action !== 'link' && body.action !== 'poster') return json({ error: 'Acción desconocida' }, 400);
       const { data: got, error } = await db.rpc('claim_event_draft', { p_user: user });
       if (error) throw error;

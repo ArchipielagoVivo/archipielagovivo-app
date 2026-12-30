@@ -10,12 +10,18 @@
  *
  * Las dos piden x-notify-secret.
  *
- * Secretos: TELEGRAM_BOT_TOKEN, NOTIFY_SECRET, SITE_URL.
+ * En el grupo de la agenda, lee los carteles que alguien pone (tips.ts).
+ *
+ * Secretos: TELEGRAM_BOT_TOKEN, NOTIFY_SECRET, SITE_URL. Para los carteles,
+ * además TELEGRAM_AGENDA_CHAT_ID, CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN.
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { telegram, TelegramError } from '../_shared/telegram.ts';
+import { canaryToday } from '../event-draft/page.ts';
+import { askReader, dataUrl, readAnswer, readerKeys, request } from '../event-draft/poster.ts';
+import { chatId, telegram, TelegramError, telegramPhoto } from '../_shared/telegram.ts';
 import { type Activity, ALLOWED_UPDATES, answer, askMessage, COMMANDS, type Follows, isPast, sendEvent, type TelegramUpdate, unreachable, type Update, updateMessage } from './bot.ts';
+import { type GroupMessage, takeTip, type Tips } from './tips.ts';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
 
@@ -36,7 +42,6 @@ const telegramSite = () => ({ agendaUrl: agendaUrl(), supabaseUrl: env('SUPABASE
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
-const canaryToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format(new Date());
 async function shown(db: Db, id: number): Promise<Activity | null> {
   const { data, error } = await db.from('public_activities').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
@@ -103,6 +108,38 @@ function botFollows(db: Db): Follows {
       return data;
     }
   };
+}
+
+async function groupTip(db: Db, m: GroupMessage) {
+  const keys = readerKeys(env);
+  if (!keys) return;
+  const token = env('TELEGRAM_BOT_TOKEN');
+  const today = canaryToday();
+  const table = () => db.from('agenda_tips');
+  const tips: Tips = {
+    async claim(t) {
+      const { data, error } = await db.rpc('claim_agenda_tip', { p_chat: String(t.chat), p_message: t.message, p_group: t.group, p_file: t.file, p_unique: t.unique, p_via: t.via });
+      if (error) throw error;
+      return data;
+    },
+    async save(id, draft, reply) {
+      const { error } = await table().update({ draft, reply_id: reply, status: 'pending' }).eq('id', id).neq('status', 'published');
+      if (error) throw error;
+    },
+    async drop(id) {
+      const { error } = await table().delete().eq('id', id);
+      if (error) throw error;
+    }
+  };
+  await takeTip(m, {
+    call: telegram(token), tips, group: chatId(env('TELEGRAM_AGENDA_CHAT_ID')), today,
+    async read(file, caption) {
+      const image = dataUrl('image/jpeg', await telegramPhoto(token, file));
+      const res = await askReader(keys, request(image, caption, [], [], today));
+      if (!res.ok) { await res.body?.cancel(); throw new Error(`Workers AI ${res.status}`); }
+      return readAnswer(await res.json(), [], [], today);
+    }
+  });
 }
 
 // El botón de la web sale cuando esto ha guardado el nombre del bot.
@@ -228,7 +265,8 @@ if (import.meta.main) {
       const call = telegram(env('TELEGRAM_BOT_TOKEN'));
       const update = body as TelegramUpdate;
       try {
-        await answer(update, { call, follows: botFollows(db), site: telegramSite(), today: canaryToday() });
+        if (update.message && update.message.chat.type !== 'private') await groupTip(db, update.message as unknown as GroupMessage);
+        else await answer(update, { call, follows: botFollows(db), site: telegramSite(), today: canaryToday() });
       } catch (err) {
         console.error('event-follow bot', (err as Error).message);
         const chat = (update.message ?? update.callback_query?.message)?.chat;

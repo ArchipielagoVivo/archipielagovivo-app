@@ -44,3 +44,18 @@ export const telegram = (token: string): TelegramCall => async (method, payload)
   if (!json.ok) throw new TelegramError(`Telegram ${method}: ${json.description}`, json.error_code ?? 0);
   return json.result;
 };
+
+/** Una foto enviada en Telegram. Su dirección lleva la clave del bot: no sale de aquí. */
+export async function telegramPhoto(token: string, fileId: string, max = 3_000_000): Promise<Uint8Array> {
+  const { file_path } = await telegram(token)('getFile', { file_id: fileId });
+  let bytes: Uint8Array;
+  try {
+    const res = await fetch(`https://api.telegram.org/file/bot${token}/${file_path}`, { signal: AbortSignal.timeout(20000) });
+    if (!res.ok) { await res.body?.cancel(); throw new Error(); }
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch {
+    throw new TelegramError('Telegram: no se ha podido descargar la foto', 0);
+  }
+  if (bytes.length > max || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new TelegramError('Telegram: la foto no vale', 400);
+  return bytes;
+}
