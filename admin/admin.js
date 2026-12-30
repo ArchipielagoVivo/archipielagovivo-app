@@ -1107,10 +1107,10 @@ function picFallback(img) {
   const note = img.closest('figure').querySelector('figcaption');
   if (img.dataset.own && img.src !== img.dataset.own) {
     img.src = img.dataset.own;
-    note.textContent = 'La tarjeta con el mapa aún no está lista (se prepara al publicar la web, en unos minutos). La bienvenida la espera hasta 40 minutos; si no llega, sale con esta imagen.';
+    note.textContent = 'La tarjeta con el mapa aún no está lista (se prepara al publicar la web, en unos minutos). La bienvenida la espera hasta 30 minutos; si no llega, sale con esta imagen.';
   } else {
     img.hidden = true;
-    note.textContent = 'Aún no hay imagen. La bienvenida espera a la tarjeta de la ficha hasta 40 minutos; si no llega, sale solo el texto (y en Pixelfed no sale).';
+    note.textContent = 'Aún no hay imagen. La bienvenida espera a la tarjeta de la ficha hasta 30 minutos; si no llega, sale solo el texto (y en Pixelfed no sale).';
   }
 }
 
@@ -1120,7 +1120,7 @@ function picFallback(img) {
 function whenHint(iso) {
   const t = iso ? new Date(iso) : null;
   if (t && t > new Date()) return `Saldrá a partir del ${esc(t.toLocaleString(cfg.locale || 'es', { dateStyle: 'full', timeStyle: 'short' }))}. Para que salga ya, pulsen «Publicar ahora».`;
-  return 'Saldrá en la próxima publicación automática, que puede tardar unas horas. Para que salga ya, pulsen «Publicar ahora».';
+  return 'Ya le toca: sale en la próxima pasada automática (cada 5 minutos). Si espera a la tarjeta de la ficha, puede tardar hasta 30 minutos; «Ver cómo queda en cada red» dice si la tarjeta está lista.';
 }
 
 async function publishNow(a, patch, btn) {

@@ -249,6 +249,6 @@ Al abrir una ficha con un vídeo de YouTube, el panel dice si saldrá en [Archip
 | No me deja publicar una actividad online | Si el enlace se da al apuntarse, hace falta un enlace de inscripción o un contacto |
 | Equipo: «Alguien ha cambiado esta ficha mientras la tenían abierta» | Cierren la ficha, vuelvan a abrirla y repitan el cambio |
 | Equipo: un enlace de Facebook o Instagram no se lee | Suele pasar. Suban el cartel o rellenen a mano; el enlace se conserva |
-| Equipo: una bienvenida aprobada no ha salido | Comprueben su hora. Si falta la imagen de la ficha, puede esperar hasta 40 minutos. En «Con error» se ve si ha fallado |
+| Equipo: una bienvenida aprobada no ha salido | Comprueben su hora. Si falta la imagen de la ficha, puede esperar hasta 30 minutos. En «Con error» se ve si ha fallado |
 
 Si nada de esto lo resuelve, escriban a <hola@archipielagovivo.org> con el nombre de la ficha o de la actividad y lo que estaban haciendo.
