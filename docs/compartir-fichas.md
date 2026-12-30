@@ -58,7 +58,8 @@ red.
 ## Copias ligeras de las imágenes
 
 En la misma publicación se guarda en `fotos/` una copia reducida de cada imagen
-de las fichas verificadas y de la agenda. El mapa y la agenda usan esas copias,
+de las fichas que se ven en el mapa, también las pendientes y las de oficio, y
+de la agenda. El mapa y la agenda usan esas copias,
 que sirve GitHub Pages, y no las de Supabase, cuyo plan gratuito limita las
 descargas al mes.
 
@@ -69,11 +70,11 @@ descargas al mes.
 | 1200 px | Cartel ampliado de la agenda |
 
 - `fotos/indice.json` dice qué copia es la de cada imagen. Si una imagen es
-  nueva, está pendiente de verificar o su copia falla, se ve la de Supabase
+  nueva o su copia falla, se ve la de Supabase
   (`sitio/fotos.js`).
 - La copia lleva en el nombre una huella de la imagen: si la imagen cambia,
   cambia el nombre.
-- Al retirar una ficha o su imagen, su copia desaparece en la siguiente
+- Al retirar, ocultar o rechazar una ficha, o al quitar su imagen, su copia desaparece en la siguiente
   publicación, como la tarjeta.
 - Lo que no ha cambiado no se vuelve a bajar de Supabase: se pregunta si sigue
   igual y se toma la copia ya publicada. Si Supabase falla, se conserva.
