@@ -78,5 +78,18 @@
     return feature ? { feature: feature, partial: !!rule.partial } : null;
   };
 
-  root.AVScope = { zoneOf: zoneOf };
+  /**
+   * Ámbitos en los que sale una ficha al filtrar: el suyo y, si es más amplio
+   * que `from`, también los que incluye desde ahí («Macaronesia» sale en
+   * «Isla»). Por debajo de `from` cada uno sale solo en el suyo.
+   * options: los valores del campo, de menor a mayor.
+   */
+  const within = function (value, options, from) {
+    const own = options.indexOf(value);
+    if (own === -1) return [];
+    const start = options.indexOf(from);
+    return start === -1 || own <= start ? [value] : options.slice(start, own + 1);
+  };
+
+  root.AVScope = { zoneOf: zoneOf, within: within };
 })(typeof window === 'undefined' ? globalThis : window);
