@@ -133,6 +133,7 @@ Las fichas estaban en una hoja de Google con Apps Script y el mapa, en uMap. Las
 
 ## Documentación
 
+- [Guía de funcionamiento](docs/guia-de-funcionamiento.md): cómo se usa la web, para entidades, personas y equipo.
 - [Puesta en marcha](docs/puesta-en-marcha.md): Supabase, secretos, despliegue, dominio y acceso al panel.
 - [Inscripción y verificación](docs/inscripcion-y-verificacion.md): formulario, avisos, moderación, agenda, fichas de oficio, difusión y boletín.
 - [Compartir una ficha](docs/compartir-fichas.md): páginas e imágenes para redes.
