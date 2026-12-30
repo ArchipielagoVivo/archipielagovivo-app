@@ -1120,7 +1120,7 @@ function picFallback(img) {
 function whenHint(iso) {
   const t = iso ? new Date(iso) : null;
   if (t && t > new Date()) return `Saldrá a partir del ${esc(t.toLocaleString(cfg.locale || 'es', { dateStyle: 'full', timeStyle: 'short' }))}. Para que salga ya, pulsen «Publicar ahora».`;
-  return 'Saldrá en la próxima publicación automática, que puede tardar unas horas. Para que salga ya, pulsen «Publicar ahora».';
+  return 'Ya le toca: sale en la próxima pasada automática (cada 5 minutos). Si espera a la tarjeta de la ficha, puede tardar hasta 30 minutos; «Ver cómo queda en cada red» dice si la tarjeta está lista.';
 }
 
 async function publishNow(a, patch, btn) {
