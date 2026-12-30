@@ -55,6 +55,33 @@ historial: al retirar una ficha, su página y su imagen desaparecen en la
 siguiente publicación. Lo que una red social ya haya copiado depende de esa
 red.
 
+## Copias ligeras de las imágenes
+
+En la misma publicación se guarda en `fotos/` una copia reducida de cada imagen
+de las fichas verificadas y de la agenda. El mapa y la agenda usan esas copias,
+que sirve GitHub Pages, y no las de Supabase, cuyo plan gratuito limita las
+descargas al mes.
+
+| Copia | Dónde se usa |
+| --- | --- |
+| 160 px | Marcadores y listado del mapa |
+| 640 px | Ficha del mapa y lista de la agenda |
+| 1200 px | Cartel ampliado de la agenda |
+
+- `fotos/indice.json` dice qué copia es la de cada imagen. Si una imagen es
+  nueva, está pendiente de verificar o su copia falla, se ve la de Supabase
+  (`sitio/fotos.js`).
+- La copia lleva en el nombre una huella de la imagen: si la imagen cambia,
+  cambia el nombre.
+- Al retirar una ficha o su imagen, su copia desaparece en la siguiente
+  publicación, como la tarjeta.
+- Lo que no ha cambiado no se vuelve a bajar de Supabase: se pregunta si sigue
+  igual y se toma la copia ya publicada. Si Supabase falla, se conserva.
+- El registro de *Preparar la web y las fichas* dice cuánto pesan las originales
+  y las copias, y cuánto se ha bajado esta vez.
+
+El código está en `scripts/fichas/fotos.mjs`.
+
 ## Actividades de la agenda
 
 Cada actividad publicada tiene también su página, con la isla u online, el día y

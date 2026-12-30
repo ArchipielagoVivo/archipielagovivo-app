@@ -6,7 +6,8 @@
  *   ficha/<ID>/tarjeta.jpg   imagen de 1200 × 630
  * y ficha/estado.json, con la huella de lo que se ha dibujado. Lo mismo por cada
  * actividad de la agenda, en agenda/<ruta>/ (actividad.mjs); agenda/estado.json
- * dice qué versión de cada una está publicada.
+ * dice qué versión de cada una está publicada. En fotos/ deja copias ligeras de
+ * las imágenes, para el mapa y la agenda (fotos.mjs).
  *
  * Se parte siempre de cero y solo de la vista public_items con la clave
  * pública: lo que se retira, se oculta o se marca como privado no llega aquí,
@@ -22,12 +23,13 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { gzipSync } from 'node:zlib';
 import { carpetasAgenda, comun, paginaActividad, tarjetaActividad } from './actividad.mjs';
 import { agendaActiva } from '../sitio/agenda.mjs';
+import { dataUri, prepararFotos } from './fotos.mjs';
 import { ALTO, ANCHO, ajustar, esc, lugar, tarjetaHtml } from './tarjeta.mjs';
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
-const MAX_IMAGEN = 12 * 1024 * 1024;
 
 export async function leerConfig() {
   const window = {};
@@ -79,28 +81,11 @@ export function huella({ tipos, fichas, actividades = [] }, version, dia = new D
 
 /* ---------- Imagen ---------- */
 
-const dataUri = (tipo, buf) => `data:${tipo};base64,${Buffer.from(buf).toString('base64')}`;
-
 export function urlImagen(img, cfg) {
   if (!img) return null;
   if (/^https?:\/\//i.test(img)) return img;
   return `${cfg.supabaseUrl}/storage/v1/object/public/${cfg.imagesBucket || 'item-images'}/` +
     String(img).split('/').map(encodeURIComponent).join('/');
-}
-
-async function descargar(url) {
-  if (!url) return null;
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    const tipo = (res.headers.get('content-type') || '').split(';')[0].trim();
-    if (!res.ok || !/^image\/[\w.+-]+$/.test(tipo)) throw new Error(`${res.status} ${tipo}`);
-    if (Number(res.headers.get('content-length')) > MAX_IMAGEN) throw new Error('pesa demasiado');
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength > MAX_IMAGEN) throw new Error('pesa demasiado');
-    return dataUri(tipo, buf);
-  } catch (e) {
-    return { error: e.message };
-  }
 }
 
 /* ---------- Página ---------- */
@@ -162,7 +147,12 @@ a { color: #0f5c6e; font-weight: 600; }
 
 /* ---------- Generación ---------- */
 
-export async function generar({ salida, cfg, datos, version = '' }) {
+const kb = (n) => `${Math.round((n ?? 0) / 1024)} KB`;
+const resumenFotos = (r) => `${r.imagenes} imágenes: las originales suman ${kb(r.originales)}; las copias, ` +
+  `${Object.entries(r.copias).map(([l, n]) => `${kb(n)} a ${l} px`).join(', ') || '0 KB'}. ` +
+  `Bajadas ahora de su origen: ${r.bajadas} (${kb(r.bytesBajados)}).`;
+
+export async function generar({ salida, cfg, datos, version = '', fotosPublicadas = null }) {
   // Aquí y no arriba: --comprobar se ejecuta sin instalar nada.
   const { chromium } = await import('playwright-core');
   const mundo = await import('./mundo.mjs');
@@ -183,13 +173,17 @@ export async function generar({ salida, cfg, datos, version = '' }) {
     // Todo va incrustado: nada de lo que escriba una ficha puede pedir algo fuera.
     await pagina.route('**/*', (r) => r.abort());
 
+    // Las tarjetas se dibujan con la copia, venga o no de lo ya publicado: así no
+    // cambian de una publicación a otra si la imagen es la misma.
+    const fotos = await prepararFotos({ salida, pagina, datos, urlImagen: (img) => urlImagen(img, cfg), base: fotosPublicadas });
+    console.log(resumenFotos(fotos.resumen));
+    // Lo que sigue saliendo de Supabase en cada visita al mapa, sin las pendientes.
+    console.log(`Datos de las fichas, comprimidos: ${kb(gzipSync(JSON.stringify(datos.fichas)).length)}; de la agenda: ${kb(gzipSync(JSON.stringify(datos.actividades ?? [])).length)}.`);
+
     // Dibuja la tarjeta y deja en `dir` la imagen y la página.
     const compartir = async ({ id, img: suya, dir, url, html, paginaDe }) => {
-      let imagen = await descargar(urlImagen(suya, cfg));
-      if (imagen?.error) {
-        console.warn(`${id}: sin su imagen (${imagen.error})`);
-        imagen = null;
-      }
+      const imagen = fotos.copia(suya);
+      if (suya && !imagen) console.warn(`${id}: sin su imagen`);
       const pintar = async (img) => {
         await pagina.setContent(html(img), { waitUntil: 'load' });
         await pagina.evaluate(() => document.fonts.ready);
@@ -263,7 +257,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(cambios ? 'Hay cambios por publicar.' : 'Todo está al día.');
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cambios=${cambios}\n`);
   } else {
-    const n = await generar({ salida: path.resolve(opcion('--salida') ?? path.join(RAIZ, '_site')), cfg, datos, version });
+    const n = await generar({ salida: path.resolve(opcion('--salida') ?? path.join(RAIZ, '_site')), cfg, datos, version,
+      fotosPublicadas: `${conBarra(cfg.siteUrl)}fotos/` });
     console.log(`${n} fichas y ${datos.actividades.length} actividades preparadas para compartir.`);
   }
 }
